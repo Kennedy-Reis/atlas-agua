@@ -1,0 +1,8 @@
+{
+  "name": "Remix O Atlas das Águas — Denis e o Coração da Amazônia",
+  "description": "Uma aventura educativa em 3D pela Amazônia brasileira entre municípios do Amazonas, unindo exploração fluvial, folclore amazônico e matemática aplicada.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

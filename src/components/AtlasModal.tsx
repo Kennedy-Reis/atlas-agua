@@ -1,0 +1,336 @@
+import { useState } from 'react';
+import { ATLAS_PAGES, MUNICIPALITIES, MUNICIPALITY_ORDER } from '../data/worldData';
+import type { GuardianSealId, LiveTelemetry, MunicipalityId } from '../types/game';
+
+interface AtlasModalProps {
+  initialTab?: 'map' | 'pages';
+  initialPageId?: string;
+  collectedPageIds: string[];
+  seals: Record<GuardianSealId, boolean>;
+  trackedMunicipality: MunicipalityId;
+  telemetry: LiveTelemetry;
+  onTrackMunicipality: (id: MunicipalityId) => void;
+  onClose: () => void;
+}
+
+function worldToMapSvg(x: number, z: number): { cx: number; cy: number } {
+  // World coords roughly [-110..110] -> SVG [0..520] x [0..320]
+  const cx = 260 + x * 2.1;
+  const cy = 165 + z * 1.55;
+  return { cx: Math.max(30, Math.min(490, cx)), cy: Math.max(25, Math.min(295, cy)) };
+}
+
+export function AtlasModal({
+  initialTab = 'map',
+  initialPageId,
+  collectedPageIds,
+  seals,
+  trackedMunicipality,
+  telemetry,
+  onTrackMunicipality,
+  onClose,
+}: AtlasModalProps) {
+  const [tab, setTab] = useState<'map' | 'pages'>(initialTab);
+  const [selectedPageId, setSelectedPageId] = useState<string>(
+    initialPageId || collectedPageIds[0] || ATLAS_PAGES[0].id,
+  );
+
+  const selectedPage = ATLAS_PAGES.find((p) => p.id === selectedPageId) ?? ATLAS_PAGES[0];
+  const isSelectedUnlocked = collectedPageIds.includes(selectedPage.id);
+  const playerSvg = worldToMapSvg(telemetry.playerX, telemetry.playerZ);
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/70">
+      <div className="w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl">
+        {/* Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-[#241d15]/12 bg-[#efe5d2]">
+          <div>
+            <div className="text-xs font-medium text-[#7b5d33]">
+              Caderno de Campo do Professor Samuel Benchimol
+            </div>
+            <h2
+              className="text-2xl font-bold text-[#1d1710]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              O Atlas das Águas
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex items-center p-1 rounded-lg bg-[#e2d5bc]">
+              <button
+                type="button"
+                onClick={() => setTab('map')}
+                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  tab === 'map'
+                    ? 'bg-[#143329] text-[#f6efe2]'
+                    : 'text-[#4e4030] hover:text-[#1d1710]'
+                }`}
+              >
+                Carta Fluvial do Amazonas
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('pages')}
+                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  tab === 'pages'
+                    ? 'bg-[#143329] text-[#f6efe2]'
+                    : 'text-[#4e4030] hover:text-[#1d1710]'
+                }`}
+              >
+                Páginas &amp; Folclore ({collectedPageIds.length}/{ATLAS_PAGES.length})
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-md text-xs font-medium text-[#5c4d3c] hover:bg-[#241d15]/10 cursor-pointer"
+            >
+              Fechar [M]
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto journal-scroll p-6">
+          {tab === 'map' ? (
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+              {/* Interactive Illustrated SVG River Chart of Amazonas Municipalities */}
+              <div className="lg:col-span-3 rounded-xl border border-[#241d15]/15 bg-[#e6dbc4] p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs text-[#5d4e3b]">
+                  <span className="font-semibold">Bacia Amazônica Navegável</span>
+                  <span className="font-mono tabular-nums">Norte ↑ · Clique em um município para traçar rumo</span>
+                </div>
+
+                <svg viewBox="0 0 520 320" className="w-full h-auto rounded-lg bg-[#d9e5dc]">
+                  {/* Rio Negro dark blue-teal channel (NW -> Center) */}
+                  <path
+                    d="M 40 20 Q 150 70 260 165 T 495 190"
+                    fill="none"
+                    stroke="#1c4445"
+                    strokeWidth="36"
+                    strokeLinecap="round"
+                    opacity="0.82"
+                  />
+                  {/* Rio Solimões warm ochre channel (SW -> Encontro das Águas -> Amazonas) */}
+                  <path
+                    d="M 20 295 Q 130 235 235 182 T 505 205"
+                    fill="none"
+                    stroke="#b98b56"
+                    strokeWidth="34"
+                    strokeLinecap="round"
+                    opacity="0.85"
+                  />
+                  {/* Encontro das Águas dashed highlight */}
+                  <path
+                    d="M 110 245 Q 200 205 290 185"
+                    fill="none"
+                    stroke="#f6efe2"
+                    strokeWidth="2"
+                    strokeDasharray="5 5"
+                  />
+
+                  {/* River labels */}
+                  <text x="58" y="38" fill="#f6efe2" fontSize="10" fontFamily="IBM Plex Mono">
+                    RIO NEGRO
+                  </text>
+                  <text x="38" y="295" fill="#241d15" fontSize="10" fontFamily="IBM Plex Mono">
+                    RIO SOLIMÕES
+                  </text>
+                  <text x="375" y="220" fill="#f6efe2" fontSize="10" fontFamily="IBM Plex Mono">
+                    RIO AMAZONAS
+                  </text>
+
+                  {/* Municipality Nodes */}
+                  {MUNICIPALITY_ORDER.map((id) => {
+                    const m = MUNICIPALITIES[id];
+                    const pt = worldToMapSvg(m.islandCenter[0], m.islandCenter[1]);
+                    const isTracked = trackedMunicipality === id;
+                    const done = seals[id];
+                    return (
+                      <g
+                        key={id}
+                        onClick={() => onTrackMunicipality(id)}
+                        className="cursor-pointer"
+                      >
+                        <circle
+                          cx={pt.cx}
+                          cy={pt.cy}
+                          r={isTracked ? 20 : 16}
+                          fill={done ? '#1f7a58' : '#2a453b'}
+                          stroke={isTracked ? '#e5a93c' : '#f6efe2'}
+                          strokeWidth={isTracked ? 3.5 : 2}
+                        />
+                        <text
+                          x={pt.cx}
+                          y={pt.cy + 30}
+                          textAnchor="middle"
+                          fill="#1d1710"
+                          fontSize="12"
+                          fontWeight="700"
+                        >
+                          {m.name} {done ? '✓' : ''}
+                        </text>
+                        <text
+                          x={pt.cx}
+                          y={pt.cy + 43}
+                          textAnchor="middle"
+                          fill="#5c4d3c"
+                          fontSize="9.5"
+                          fontFamily="IBM Plex Mono"
+                        >
+                          {m.distanceFromManausKm === 0
+                            ? 'Base Central'
+                            : `${m.distanceFromManausKm} km de Manaus`}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Live Boat / Denis Position */}
+                  <g transform={`translate(${playerSvg.cx}, ${playerSvg.cy})`}>
+                    <circle r="7" fill="#e5a93c" stroke="#142019" strokeWidth="2" />
+                    <text y="-11" textAnchor="middle" fill="#142019" fontSize="9.5" fontWeight="700">
+                      Denis
+                    </text>
+                  </g>
+                </svg>
+              </div>
+
+              {/* Municipality Guide List */}
+              <div className="lg:col-span-2 space-y-3">
+                {MUNICIPALITY_ORDER.map((id) => {
+                  const m = MUNICIPALITIES[id];
+                  const done = seals[id];
+                  const active = trackedMunicipality === id;
+                  return (
+                    <div
+                      key={id}
+                      className={`p-3.5 rounded-lg border ${
+                        active
+                          ? 'bg-[#143329] text-[#f6efe2] border-[#e5a93c]'
+                          : 'bg-[#fbf7ee] text-[#241d15] border-[#241d15]/14'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-bold text-sm">{m.name}</div>
+                        <span
+                          className={`text-xs font-mono tabular-nums ${
+                            done ? 'text-[#26c6b8]' : active ? 'text-[#e5a93c]' : 'text-[#7b5d33]'
+                          }`}
+                        >
+                          {done ? 'Selo Conquistado' : m.pillarName}
+                        </span>
+                      </div>
+                      <div className={`text-xs mt-1 ${active ? 'text-[#cfe0d8]' : 'text-[#5b4d3e]'}`}>
+                        {m.regionSubtitle}
+                      </div>
+                      <div className="flex items-center justify-between mt-2.5">
+                        <span className={`text-[11px] ${active ? 'text-[#e5a93c]' : 'text-[#7b5d33]'}`}>
+                          Guardião: {m.guardianName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onTrackMunicipality(id)}
+                          className={`text-xs font-semibold px-2.5 py-1 rounded cursor-pointer ${
+                            active
+                              ? 'bg-[#e5a93c] text-[#142019]'
+                              : 'bg-[#e6dac3] text-[#241d15] hover:bg-[#dacab0]'
+                          }`}
+                        >
+                          {active ? 'Rumo Ativo' : 'Traçar Rumo'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+              {/* Pages Index */}
+              <div className="md:col-span-5 space-y-2 max-h-[58vh] overflow-y-auto journal-scroll pr-1">
+                {ATLAS_PAGES.map((p) => {
+                  const unlocked = collectedPageIds.includes(p.id);
+                  const active = selectedPage.id === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setSelectedPageId(p.id)}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#143329] text-[#f6efe2] border-[#e5a93c]'
+                          : 'bg-[#fbf7ee] text-[#241d15] border-[#241d15]/12 hover:border-[#241d15]/30'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-mono tabular-nums opacity-75">
+                          Página {String(p.number).padStart(2, '0')}
+                        </span>
+                        <span className={unlocked ? 'text-[#26c6b8]' : 'opacity-60'}>
+                          {unlocked ? MUNICIPALITIES[p.municipality].name : 'Ainda não encontrada'}
+                        </span>
+                      </div>
+                      <div className="font-semibold text-sm mt-0.5 truncate">
+                        {unlocked ? p.title : `Página oculta em ${MUNICIPALITIES[p.municipality].name}`}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Selected Page Detail */}
+              <div className="md:col-span-7 p-6 rounded-xl bg-[#fbf7ee] border border-[#241d15]/14 space-y-4">
+                {isSelectedUnlocked ? (
+                  <>
+                    <div className="flex items-center justify-between text-xs text-[#7b5d33]">
+                      <span>
+                        {selectedPage.category} · {MUNICIPALITIES[selectedPage.municipality].name}
+                      </span>
+                      {selectedPage.pillarTag && (
+                        <span className="font-semibold text-[#186e66]">{selectedPage.pillarTag}</span>
+                      )}
+                    </div>
+                    <h3
+                      className="text-2xl font-bold text-[#1d1710]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      {selectedPage.title}
+                    </h3>
+                    <p className="text-sm font-medium text-[#564737]">{selectedPage.summary}</p>
+                    <p className="text-sm leading-relaxed text-[#2d241b]">{selectedPage.legendText}</p>
+                    <div className="p-4 rounded-lg bg-[#efe5d2] border border-[#241d15]/10 text-sm italic text-[#2f251b]">
+                      {selectedPage.samuelNote}
+                    </div>
+                    <div className="pt-2 border-t border-[#241d15]/10 text-xs text-[#186e66]">
+                      <strong>Conexão Matemática:</strong> {selectedPage.mathInsight}
+                    </div>
+                  </>
+                ) : (
+                  <div className="py-12 text-center space-y-3">
+                    <div className="text-xs font-mono text-[#7b5d33]">
+                      PÁGINA {String(selectedPage.number).padStart(2, '0')} · NÃO DESCOBERTA
+                    </div>
+                    <h3
+                      className="text-xl font-bold text-[#1d1710]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      Explore {MUNICIPALITIES[selectedPage.municipality].name}
+                    </h3>
+                    <p className="text-sm text-[#5b4d3e] max-w-md mx-auto leading-relaxed">
+                      Converse com os moradores ribeirinhos ou procure páginas douradas brilhando
+                      pelas trilhas de <strong>{MUNICIPALITIES[selectedPage.municipality].name}</strong>{' '}
+                      para restaurar esta folha do Atlas do Professor Samuel.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

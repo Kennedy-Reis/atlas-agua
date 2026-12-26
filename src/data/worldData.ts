@@ -1,0 +1,458 @@
+import type {
+  AgeProfileInfo,
+  AtlasPage,
+  DialogueSpeaker,
+  ExpeditionItem,
+  MunicipalityId,
+  MunicipalityMeta,
+  PersistedExpeditionState,
+} from '../types/game';
+
+export const AGE_PROFILES: AgeProfileInfo[] = [
+  {
+    id: 'mirim_5_8',
+    label: 'Explorador Mirim',
+    ageRange: '5 a 8 anos',
+    focus: 'Contagem, soma, subtração, peso e padrões visuais',
+  },
+  {
+    id: 'cartografo_9_11',
+    label: 'Cartógrafo Jovem',
+    ageRange: '9 a 11 anos',
+    focus: 'Multiplicação, divisão, medidas, rotas e frações',
+  },
+  {
+    id: 'naturalista_12_14',
+    label: 'Naturalista',
+    ageRange: '12 a 14+ anos',
+    focus: 'Proporções, velocidade fluvial, simetria e razões',
+  },
+];
+
+export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
+  manaus: {
+    id: 'manaus',
+    name: 'Manaus',
+    regionSubtitle: 'Porto do Professor Samuel · Rio Negro',
+    riverName: 'Rio Negro',
+    guardianName: 'Uirapuru & Feira Flutuante',
+    sealTitle: 'Selo I · Sabedoria de Manaus',
+    pillarName: 'Economicamente Viável',
+    distanceFromManausKm: 0,
+    islandCenter: [0, 0],
+    islandRadius: 21,
+    pierPosition: [0, 21],
+    boatDockPosition: [0, 26.5],
+    boatDockHeading: 0,
+    accentHex: '#E5A93C',
+  },
+  careiro: {
+    id: 'careiro',
+    name: 'Careiro da Várzea',
+    regionSubtitle: 'Encontro das Águas · Negro e Solimões',
+    riverName: 'Encontro das Águas',
+    guardianName: 'Cobra Grande (Boiúna)',
+    sealTitle: 'Selo II · Guardiã das Águas',
+    pillarName: 'Ecologicamente Adequado',
+    distanceFromManausKm: 28,
+    islandCenter: [-76, 54],
+    islandRadius: 20,
+    pierPosition: [-60, 42],
+    boatDockPosition: [-55, 38],
+    boatDockHeading: -2.35,
+    accentHex: '#26C6B8',
+  },
+  novo_airao: {
+    id: 'novo_airao',
+    name: 'Novo Airão',
+    regionSubtitle: 'Arquipélago de Anavilhanas · Floresta de Igapó',
+    riverName: 'Alto Rio Negro',
+    guardianName: 'Curupira & Boto-Cor-de-Rosa',
+    sealTitle: 'Selo III · Guardião da Floresta',
+    pillarName: 'Socialmente Justo',
+    distanceFromManausKm: 115,
+    islandCenter: [-62, -74],
+    islandRadius: 21,
+    pierPosition: [-46, -60],
+    boatDockPosition: [-42, -55],
+    boatDockHeading: -0.78,
+    accentHex: '#4FA85D',
+  },
+  parintins: {
+    id: 'parintins',
+    name: 'Parintins',
+    regionSubtitle: 'Ilha Tupinambarana & Cachoeiras da Iara',
+    riverName: 'Rio Amazonas',
+    guardianName: 'Iara & Coração da Amazônia',
+    sealTitle: 'Selo IV · Harmonia das Águas',
+    pillarName: 'Politicamente Equilibrado',
+    distanceFromManausKm: 369,
+    islandCenter: [80, 20],
+    islandRadius: 23,
+    pierPosition: [58, 16],
+    boatDockPosition: [52, 15],
+    boatDockHeading: 1.45,
+    accentHex: '#D45B3E',
+  },
+};
+
+export const MUNICIPALITY_ORDER: MunicipalityId[] = [
+  'manaus',
+  'careiro',
+  'novo_airao',
+  'parintins',
+];
+
+export const EXPEDITION_ITEMS: ExpeditionItem[] = [
+  {
+    id: 'bussola_solar',
+    name: 'Bússola Solar de Samuel',
+    category: 'instrumento',
+    weightKg: 6,
+    cost: 15,
+    essential: true,
+    description: 'Indica rumo exato entre Manaus, Careiro, Novo Airão e Parintins.',
+  },
+  {
+    id: 'sonda_fluvial',
+    name: 'Sonda Hidrométrica',
+    category: 'instrumento',
+    weightKg: 12,
+    cost: 20,
+    essential: true,
+    description: 'Mede temperatura, pH e velocidade no Encontro das Águas.',
+  },
+  {
+    id: 'lanterna_igapo',
+    name: 'Lanterna de Igapó',
+    category: 'instrumento',
+    weightKg: 8,
+    cost: 15,
+    essential: true,
+    description: 'Revela marcas ocultas e pegadas na mata alagada de Anavilhanas.',
+  },
+  {
+    id: 'galao_extra',
+    name: 'Galão de Biocombustível',
+    category: 'suprimento',
+    weightKg: 14,
+    cost: 15,
+    essential: false,
+    fuelBonus: 40,
+    description: 'Amplia a autonomia do barco para cruzar os grandes rios.',
+  },
+  {
+    id: 'cesta_farinha',
+    name: 'Cesta de Castanha e Farinha',
+    category: 'suprimento',
+    weightKg: 10,
+    cost: 10,
+    essential: false,
+    description: 'Provisões da bioeconomia local para compartilhar com ribeirinhos.',
+  },
+  {
+    id: 'maraca_festiva',
+    name: 'Maracá de Parintins',
+    category: 'cultura',
+    weightKg: 5,
+    cost: 10,
+    essential: false,
+    description: 'Instrumento artesanal que ressoa com os cantos da Ilha Tupinambarana.',
+  },
+  {
+    id: 'ancora_ferro',
+    name: 'Âncora Pesada de Ferro',
+    category: 'suprimento',
+    weightKg: 28,
+    cost: 25,
+    essential: false,
+    description: 'Pesada demais para um barco regional leve — cuidado com a carga!',
+  },
+];
+
+export const DIALOGUES: Record<string, DialogueSpeaker> = {
+  dona_raimunda: {
+    id: 'dona_raimunda',
+    name: 'Dona Raimunda',
+    role: 'Feirante Ribeirinha · Porto de Manaus',
+    municipality: 'manaus',
+    greeting: [
+      'Denis, meu neto querido! Que alegria ver o atlas do Professor Samuel em suas mãos. Desde cedo ouvi o canto do uirapuru sobre o trapiche — sinal de boa travessia!',
+      'Seu avô dizia sempre: "Para cuidar da Amazônia, precisamos, antes, compreendê-la." E tudo começa no porto, sabendo equilibrar o barco e os recursos com sabedoria.',
+      'Antes de zarpar rumo a Careiro da Várzea, Novo Airão e Parintins, venha à prancheta de embarque escolher os instrumentos essenciais sem estourar o orçamento nem afundar a linha d\'água!',
+    ],
+    afterSealLines: [
+      'O barco "Esperança do Negro" está tinindo, equilibrado e abastecido! O Selo de Manaus já brilha no seu Atlas.',
+      'Suba no barco no trapiche com [E]. Rumo ao sudoeste fica Careiro da Várzea e o Encontro das Águas — onde a Cobra Grande guarda os segredos dos dois rios!',
+    ],
+    actionLabel: 'Preparar o Barco no Porto',
+    actionType: 'boat_prep',
+    grantsPageId: 'page_samuel_pilares',
+  },
+  seu_raimundo: {
+    id: 'seu_raimundo',
+    name: 'Seu Raimundo Barqueiro',
+    role: 'Prático do Encontro das Águas · Careiro da Várzea',
+    municipality: 'careiro',
+    greeting: [
+      'Salve, jovem explorador! Atravessou bem a fronteira entre o Rio Negro escuro e o Solimões barrento? Eles correm juntos por quilômetros sem se misturar!',
+      'Os antigos contam que é a Cobra Grande — a Boiúna — quem molda esses canais com suas escamas luminosas. O Professor Samuel mediu as boias aqui e percebeu padrões matemáticos exatos na temperatura e na velocidade das águas.',
+      'Suba até o Santuário da Boiúna no alto da várzea. Se decifrar os padrões dos dois rios, os anéis da serpente vão se iluminar!',
+    ],
+    afterSealLines: [
+      'Olhe só o brilho da Boiúna sobre as águas! Você compreendeu o equilíbrio ecológico do encontro dos rios.',
+      'Se quiser reabastecer o barco, pode contar comigo. Depois, navegue ao norte pelo Rio Negro até Novo Airão e as ilhas alagadas de Anavilhanas!',
+    ],
+    actionLabel: 'Ativar Santuário da Cobra Grande',
+    actionType: 'guardian_puzzle',
+    grantsPageId: 'page_encontro_aguas',
+  },
+  mestre_joaquim: {
+    id: 'mestre_joaquim',
+    name: 'Mestre Joaquim',
+    role: 'Construtor Naval · Novo Airão (Anavilhanas)',
+    municipality: 'novo_airao',
+    greeting: [
+      'Bem-vindo a Novo Airão, Denis! Viu os botos-cor-de-rosa escoltando sua embarcação entre as vitórias-régias de Anavilhanas?',
+      'Aqui a floresta vive metade do ano dentro d\'água — é o igapó. Quem tenta cortar caminho desrespeitando a mata se perde nas trilhas do Curupira, o guardião de cabelos de fogo e pés voltados para trás.',
+      'Seu avô anotou que o Curupira respeita quem mede o caminho com cuidado e protege quem vive da floresta. Siga pela passarela até o Altar do Curupira!',
+    ],
+    afterSealLines: [
+      'O Curupira abriu a névoa de Anavilhanas! Você provou que logística, respeito à floresta e justiça social caminham juntos.',
+      'Agora desça o grande rio rumo ao leste, até a Ilha Tupinambarana em Parintins, onde as cachoeiras da Iara guardam o Coração da Amazônia!',
+    ],
+    actionLabel: 'Enfrentar a Trilha do Curupira',
+    actionType: 'guardian_puzzle',
+    grantsPageId: 'page_boto_anavilhanas',
+  },
+  cantadora_iracema: {
+    id: 'cantadora_iracema',
+    name: 'Cantadora Iracema',
+    role: 'Guardiã das Lendas · Parintins (Ilha Tupinambarana)',
+    municipality: 'parintins',
+    greeting: [
+      'A Ilha Tupinambarana te recebe em festa, Denis! Aqui em Parintins, o azul e o vermelho se unem no compasso dos tambores para celebrar todas as lendas da nossa Amazônia.',
+      'Nas águas cristalinas desta cachoeira canta a Iara, a Mãe d\'Água. Ela só desperta o Coração da Amazônia quando os quatro pilares do seu avô vibram em perfeita proporção.',
+      'Aproxime-se do Altar da Iara para afinar os cristais d\'água e revelar o segredo final do Atlas!',
+    ],
+    afterSealLines: [
+      'A Samaúma do Coração da Amazônia floresceu sobre toda a bacia! O legado do Professor Samuel vive em cada rio e em cada comunidade que você conectou.',
+      'Continue navegando livremente entre Manaus, Careiro da Várzea, Novo Airão e Parintins para completar todas as 12 páginas do Atlas!',
+    ],
+    actionLabel: 'Afinar o Santuário da Iara',
+    actionType: 'guardian_puzzle',
+    grantsPageId: 'page_parintins_festa',
+  },
+};
+
+export const ATLAS_PAGES: AtlasPage[] = [
+  {
+    id: 'page_samuel_pilares',
+    number: 1,
+    title: 'Os Quatro Pilares de Samuel Benchimol',
+    category: 'Saberes da Amazônia',
+    municipality: 'manaus',
+    summary: 'O equilíbrio que sustenta a floresta em pé e seu povo próspero.',
+    legendText:
+      'Na mesa do ateliê em Manaus, o Professor Samuel deixou uma bússola desenhada com quatro pontas douradas. Ela lembra que a Amazônia não é um museu vazio: é casa viva de milhões de pessoas.',
+    samuelNote:
+      '"Para cuidar da Amazônia, precisamos, antes, compreendê-la. Todo projeto duradouro precisa ser economicamente viável, ecologicamente adequado, socialmente justo e politicamente equilibrado."',
+    mathInsight: 'Equilíbrio de sistemas: somas de recursos, limites de carga e orçamento sustentável.',
+    pillarTag: 'Legado Samuel Benchimol & Denis Minev',
+  },
+  {
+    id: 'page_uirapuru',
+    number: 2,
+    title: 'O Canto do Uirapuru',
+    category: 'Folclore & Guardiões',
+    municipality: 'manaus',
+    summary: 'O pequeno pássaro da mata cujo canto silencia toda a floresta.',
+    legendText:
+      'Diz a lenda amazônica que, quando o uirapuru canta, até o vento e as folhas param para ouvir sua melodia rara. Os ribeirinhos acreditam que escutá-lo ao zarpar traz sorte e clareza de pensamento.',
+    samuelNote:
+      'Anotação de campo #14: O canto do uirapuru tem intervalos musicais precisos que lembram escalas matemáticas naturais.',
+    mathInsight: 'Intervalos e ritmo: padrões repetitivos ajudam a prever fenômenos da natureza.',
+  },
+  {
+    id: 'page_bioeconomia_manaus',
+    number: 3,
+    title: 'Porto de Manaus e a Bioeconomia',
+    category: 'Saberes da Amazônia',
+    municipality: 'manaus',
+    summary: 'Castanha, açaí, barcos regionais e tecnologia a serviço da floresta.',
+    legendText:
+      'Do porto flutuante de Manaus partem embarcações que ligam dezenas de municípios do Amazonas. Cada quilo de carga bem planejado economiza combustível e leva alimento, ciência e trabalho às comunidades.',
+    samuelNote:
+      'Anotação de campo #21: Pesando cada caixa antes da partida, a embarcação navega mais rápido e segura nas cheias e vazantes.',
+    mathInsight: 'Capacidade de carga (kg) e orçamento: otimização com restrições.',
+    pillarTag: 'Pilar I · Economicamente Viável',
+  },
+  {
+    id: 'page_encontro_aguas',
+    number: 4,
+    title: 'O Encontro das Águas',
+    category: 'Saberes da Amazônia',
+    municipality: 'careiro',
+    summary: 'Onde o Rio Negro (escuro) e o Solimões (barrento) correm lado a lado.',
+    legendText:
+      'Diante de Manaus e Careiro da Várzea acontece um dos espetáculos mais famosos do planeta: o Rio Negro, escuro e ácido (~28 °C, 2 km/h), encontra o Rio Solimões, barrento e denso (~22 °C, 6 km/h), caminhando juntos por mais de 6 km sem se misturar.',
+    samuelNote:
+      'Anotação de campo #37: Diferenças de temperatura, velocidade e densidade explicam por que os dois rios dançam lado a lado.',
+    mathInsight: 'Comparação de grandezas: diferença de temperatura (°C), velocidade (km/h) e proporções.',
+    pillarTag: 'Pilar II · Ecologicamente Adequado',
+  },
+  {
+    id: 'page_cobra_grande',
+    number: 5,
+    title: 'A Cobra Grande (Boiúna)',
+    category: 'Folclore & Guardiões',
+    municipality: 'careiro',
+    summary: 'A serpente colossal guardiã dos canais e das curvas dos rios.',
+    legendText:
+      'Nas narrativas amazônicas, a Boiúna é a grande cobra d\'água cujos olhos brilham como tochas na noite do rio. Dizem que seu corpo sinuoso esculpiu os furos, igarapés e curvas por onde os barcos navegam.',
+    samuelNote:
+      'Anotação de campo #42: A sinuosidade dos rios (meandros) segue padrões geométricos regulares observáveis do alto.',
+    mathInsight: 'Sequências numéricas e medições de altura/comprimento.',
+  },
+  {
+    id: 'page_varzea_careiro',
+    number: 6,
+    title: 'As Terras de Várzea do Careiro',
+    category: 'Saberes da Amazônia',
+    municipality: 'careiro',
+    summary: 'O pulso das cheias e vazantes que fertiliza as margens do Solimões.',
+    legendText:
+      'Todos os anos, as águas barrentas ricas em nutrientes dos Andes sobem e descem, renovando o solo de Careiro da Várzea. As casas em palafita acompanham o ritmo do rio com engenhosidade.',
+    samuelNote:
+      'Anotação de campo #49: Medir a régua linimétrica do rio permite às famílias planejar o plantio e a colheita no tempo exato.',
+    mathInsight: 'Leitura de escalas, variação de nível (metros) e ciclos sazonais.',
+  },
+  {
+    id: 'page_boto_anavilhanas',
+    number: 7,
+    title: 'O Boto-Cor-de-Rosa de Novo Airão',
+    category: 'Folclore & Guardiões',
+    municipality: 'novo_airao',
+    summary: 'O encantado das águas negras e símbolo vivo do Rio Negro.',
+    legendText:
+      'Em Novo Airão, o boto-cor-de-rosa nada graciosamente perto dos trapiches. O folclore conta que nas noites de festa ele se transforma em jovem elegante de chapéu branco, sempre ligado ao mistério dos rios.',
+    samuelNote:
+      'Anotação de campo #63: O boto navega usando ecolocalização sonora — calculando distâncias pelo tempo do eco sob as águas escuras.',
+    mathInsight: 'Tempo, velocidade e distância percorrida nos canais fluviais.',
+  },
+  {
+    id: 'page_curupira',
+    number: 8,
+    title: 'O Curupira e as Pegadas Invertidas',
+    category: 'Folclore & Guardiões',
+    municipality: 'novo_airao',
+    summary: 'O protetor da floresta com cabelos de fogo e pés voltados para trás.',
+    legendText:
+      'O Curupira defende árvores e animais da destruição. Seus pés virados para trás enganam invasores que tentam rastreá-lo, mas quem conhece simetria e respeita a mata entende seu aviso.',
+    samuelNote:
+      'Anotação de campo #71: Inverter uma direção no plano cartesiano (Norte ↔ Sul, Leste ↔ Oeste) revela o caminho verdadeiro do guardião.',
+    mathInsight: 'Simetria espacial, coordenadas e lógica inversa.',
+    pillarTag: 'Pilar III · Socialmente Justo',
+  },
+  {
+    id: 'page_vitoria_regia',
+    number: 9,
+    title: 'A Vitória-Régia e a Lenda de Naiá',
+    category: 'Folclore & Guardiões',
+    municipality: 'novo_airao',
+    summary: 'A estrela das águas nascida do encontro com o reflexo da lua.',
+    legendText:
+      'Conta a lenda indígena que a jovem Naiá admirava tanto a lua (Jaci) que mergulhou no igapó ao ver seu reflexo na água. Tocada por seu encanto, Jaci transformou Naiá na vitória-régia, a rainha das águas.',
+    samuelNote:
+      'Anotação de campo #78: As nervuras sob a folha circular da vitória-régia distribuem o peso de maneira extraordinária — verdadeira engenharia geométrica.',
+    mathInsight: 'Círculos, área e distribuição uniforme de peso na superfície.',
+  },
+  {
+    id: 'page_parintins_festa',
+    number: 10,
+    title: 'Parintins e a Ilha Tupinambarana',
+    category: 'Folclore & Guardiões',
+    municipality: 'parintins',
+    summary: 'O encontro do azul e do vermelho na maior celebração folclórica da floresta.',
+    legendText:
+      'Na Ilha Tupinambarana, em Parintins, a cultura amazônica ganha vida nos ritmos de toadas, alegorias e histórias dos povos da floresta — celebrando a união entre tradição, arte e respeito à natureza.',
+    samuelNote:
+      'Anotação de campo #88: Cultura e identidade fortalecem o cuidado com a Amazônia tanto quanto a ciência.',
+    mathInsight: 'Simetria, ritmo musical e organização coletiva.',
+  },
+  {
+    id: 'page_iara',
+    number: 11,
+    title: 'Iara, a Mãe d\'Água',
+    category: 'Folclore & Guardiões',
+    municipality: 'parintins',
+    summary: 'A guardiã das cachoeiras cuja canção harmoniza todos os rios.',
+    legendText:
+      'Nas quedas d\'água luminosas da Amazônia, Iara entoa melodias que ecoam pelas pedras e espelhos d\'água. Sua música nasce quando cada correnteza encontra sua proporção certa.',
+    samuelNote:
+      'Anotação de campo #95: As notas musicais harmônicas correspondem a frações simples de comprimento e volume d\'água.',
+    mathInsight: 'Frações equivalentes, proporções e razões harmônicas.',
+    pillarTag: 'Pilar IV · Politicamente Equilibrado',
+  },
+  {
+    id: 'page_coracao_amazonia',
+    number: 12,
+    title: 'A Samaúma e o Coração da Amazônia',
+    category: 'Saberes da Amazônia',
+    municipality: 'parintins',
+    summary: 'A árvore-mãe que conecta rios voadores, solo, povos e futuro.',
+    legendText:
+      'A samaúma — conhecida como a Rainha da Floresta — ergue sua copa acima de todas as árvores e bombeia rios invisíveis de vapor para o céu. Ela simboliza o Coração da Amazônia: tudo está conectado.',
+    samuelNote:
+      'Última página do Atlas: "Compreender os padrões das águas, da floresta e das pessoas é a chave para proteger o Coração da Amazônia. O futuro agora navega com você, Denis."',
+    mathInsight: 'Síntese de padrões, equilíbrio de sistemas e visão integrada.',
+    pillarTag: 'O Coração da Amazônia',
+  },
+];
+
+export const WORLD_COLLECTIBLE_PAGES: Array<{
+  pageId: string;
+  municipality: MunicipalityId;
+  offset: [number, number];
+}> = [
+  { pageId: 'page_uirapuru', municipality: 'manaus', offset: [-10, -7] },
+  { pageId: 'page_bioeconomia_manaus', municipality: 'manaus', offset: [11, 5] },
+  { pageId: 'page_varzea_careiro', municipality: 'careiro', offset: [-9, -8] },
+  { pageId: 'page_cobra_grande', municipality: 'careiro', offset: [10, 8] },
+  { pageId: 'page_vitoria_regia', municipality: 'novo_airao', offset: [-11, 6] },
+  { pageId: 'page_curupira', municipality: 'novo_airao', offset: [9, -9] },
+  { pageId: 'page_iara', municipality: 'parintins', offset: [-8, -11] },
+  { pageId: 'page_coracao_amazonia', municipality: 'parintins', offset: [12, 8] },
+];
+
+export function createInitialExpeditionState(
+  ageProfile: PersistedExpeditionState['ageProfile'] = 'cartografo_9_11',
+): PersistedExpeditionState {
+  return {
+    ageProfile,
+    adaptive: {
+      profile: ageProfile,
+      level: 2,
+      streak: 0,
+      mistakes: 0,
+      hintsUsed: 0,
+      solvedCount: 0,
+    },
+    coins: 70,
+    maxCargoKg: 42,
+    fuel: 100,
+    maxFuel: 100,
+    selectedItemIds: ['bussola_solar'],
+    boatPrepared: false,
+    seals: {
+      manaus: false,
+      careiro: false,
+      novo_airao: false,
+      parintins: false,
+    },
+    collectedPageIds: [],
+    visitedMunicipalities: ['manaus'],
+    trackedMunicipality: 'manaus',
+    heartAwakened: false,
+  };
+}
