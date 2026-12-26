@@ -271,11 +271,57 @@ class AmazonAudioEngine {
   }
 
   public playFishCast(): void {
-    this.playTone(460, 0.14, 'sine', 0.08, 0, 210);
-    this.playTone(180, 0.16, 'triangle', 0.06, 0.1, 110);
+    // Crisp rod whip swoosh
+    this.playTone(320, 0.12, 'triangle', 0.08, 0, 720);
+    this.playTone(680, 0.16, 'sine', 0.07, 0.07, 260);
+  }
+
+  public playWaterPlop(heavy = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Hollow water droplet plop + filtered noise splash burst
+    this.playTone(heavy ? 185 : 310, heavy ? 0.22 : 0.14, 'sine', heavy ? 0.14 : 0.09, 0, heavy ? 78 : 165);
+    this.playTone(heavy ? 360 : 540, heavy ? 0.16 : 0.11, 'sine', heavy ? 0.1 : 0.07, 0.04, heavy ? 220 : 410);
+
+    const dur = heavy ? 0.34 : 0.18;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = 1 - i / bufferSize;
+      data[i] = (Math.random() * 2 - 1) * env * env;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = heavy ? 680 : 1050;
+    filter.Q.value = 1.2;
+    const gain = ctx.createGain();
+    gain.gain.value = heavy ? 0.16 : 0.09;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+  }
+
+  public playReelTick(tension01: number): void {
+    const pitch = 740 + Math.min(1, Math.max(0, tension01)) * 520;
+    this.playTone(pitch, 0.032, 'square', 0.035, 0, pitch * 0.85);
+  }
+
+  public playLineCreak(tension01: number): void {
+    const pitch = 290 + Math.min(1, Math.max(0, tension01)) * 310;
+    this.playTone(pitch, 0.09, 'sawtooth', 0.055, 0, pitch * 1.12);
+  }
+
+  public playLineSnap(): void {
+    this.playTone(980, 0.08, 'sawtooth', 0.14, 0, 140);
+    this.playTone(210, 0.24, 'triangle', 0.11, 0.08, 120);
   }
 
   public playFishBite(): void {
+    this.playWaterPlop(true);
     this.playTone(580, 0.09, 'triangle', 0.12, 0, 860);
     this.playTone(760, 0.12, 'sine', 0.12, 0.08, 980);
   }

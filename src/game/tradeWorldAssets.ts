@@ -16,6 +16,7 @@ import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAsset
 export interface FishingSpotHandle {
   spec: FishingSpotSpec;
   group: THREE.Group;
+  propRod: THREE.Mesh;
   rippleRing: THREE.Mesh;
   jumpingFish: THREE.Mesh;
   pos: THREE.Vector3;
@@ -172,6 +173,7 @@ export function buildTradeAndFishingWorld(
     fishingSpots.set(spec.id, {
       spec,
       group,
+      propRod: rod,
       rippleRing,
       jumpingFish,
       pos: new THREE.Vector3(fx, h, fz),

@@ -3,7 +3,7 @@ import { amazonAudio } from './audio/amazonAudio';
 import { AtlasModal } from './components/AtlasModal';
 import { BoatPrepModal } from './components/BoatPrepModal';
 import { DialogueModal } from './components/DialogueModal';
-import { FishingModal } from './components/FishingModal';
+import { FishingOverlay } from './components/FishingOverlay';
 import { GameHUD } from './components/GameHUD';
 import { GuardianPuzzleModal } from './components/GuardianPuzzleModal';
 import { InventoryModal } from './components/InventoryModal';
@@ -143,7 +143,10 @@ export default function App() {
     wildlifeAlert: null,
     inForestZone: false,
     inFloodedWater: false,
+    fishing: null,
   });
+
+  const [useBaitPref, setUseBaitPref] = useState<boolean>(true);
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AmazonWorldEngine | null>(null);
@@ -252,8 +255,7 @@ export default function App() {
   const handleWorldInteract = useCallback(
     (hint: InteractableHint) => {
       if (hint.kind === 'fishing' && hint.spotId) {
-        amazonAudio.playClick();
-        setModal({ type: 'fishing', spotId: hint.spotId, municipality: hint.municipality });
+        engineRef.current?.startFishingAtSpot(hint.spotId);
         return;
       }
 
@@ -495,6 +497,23 @@ export default function App() {
     }));
   }, []);
 
+  const fishingPrefsRef = useRef({ useBaitPref, baitCount: expedition.baitCount });
+  useEffect(() => {
+    fishingPrefsRef.current = { useBaitPref, baitCount: expedition.baitCount };
+  }, [useBaitPref, expedition.baitCount]);
+
+  const handleCastFishingLine = useCallback(() => {
+    const { useBaitPref: pref, baitCount } = fishingPrefsRef.current;
+    const actuallyUseBait = pref && baitCount > 0;
+    if (actuallyUseBait) {
+      setExpedition((prev) => ({
+        ...prev,
+        baitCount: Math.max(0, prev.baitCount - 1),
+      }));
+    }
+    engineRef.current?.castFishingLine(actuallyUseBait);
+  }, []);
+
   const callbacksRef = useRef({
     onInteract: handleWorldInteract,
     onActionPhaseCompleted: handleActionPhaseCompleted,
@@ -506,6 +525,7 @@ export default function App() {
     onPlayerDefeated: handlePlayerDefeated,
     onConsumableUsed: handleConsumableUsed,
     onSurvivalToast: showToast,
+    onFishingQuickCast: handleCastFishingLine,
     onFuelDelta: (delta: number) => {
       setExpedition((prev) => ({
         ...prev,
@@ -538,6 +558,7 @@ export default function App() {
     callbacksRef.current.onPlayerDefeated = handlePlayerDefeated;
     callbacksRef.current.onConsumableUsed = handleConsumableUsed;
     callbacksRef.current.onSurvivalToast = showToast;
+    callbacksRef.current.onFishingQuickCast = handleCastFishingLine;
   }, [
     handleWorldInteract,
     handleActionPhaseCompleted,
@@ -549,6 +570,7 @@ export default function App() {
     handlePlayerDefeated,
     handleConsumableUsed,
     showToast,
+    handleCastFishingLine,
   ]);
 
   // Mount isolated Three.js engine ONCE
@@ -579,6 +601,7 @@ export default function App() {
       onPlayerDefeated: (m) => callbacksRef.current.onPlayerDefeated(m),
       onConsumableUsed: (k) => callbacksRef.current.onConsumableUsed(k),
       onSurvivalToast: (msg) => callbacksRef.current.onSurvivalToast(msg),
+      onFishingQuickCast: () => callbacksRef.current.onFishingQuickCast(),
       onContextLost: (lost) => setContextLost(lost),
     });
 
@@ -604,13 +627,21 @@ export default function App() {
     });
   }, []);
 
-  // Global keyboard shortcuts (Esc, M, U, T, H)
+  // Global keyboard shortcuts (Esc, M, U, I, T, H)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (screen !== 'playing') return;
+      const fishingActive = engineRef.current?.isFishingActive() ?? false;
+
       if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
+        if (fishingActive && !modal) {
+          engineRef.current?.exitFishing();
+          return;
+        }
         setModal((prev) => (prev ? null : { type: 'pause' }));
+      } else if (fishingActive) {
+        return;
       } else if (e.code === 'KeyM') {
         e.preventDefault();
         setModal((prev) => (prev?.type === 'atlas' ? null : { type: 'atlas', tab: 'missions' }));
@@ -797,13 +828,7 @@ export default function App() {
     }));
   };
 
-  // Part 2: Fishing, Market (Montanha do Tesouro) & Inventory Handlers
-  const handleConsumeBait = useCallback(() => {
-    setExpedition((prev) => ({
-      ...prev,
-      baitCount: Math.max(0, prev.baitCount - 1),
-    }));
-  }, []);
+  // Part 2 & 3: Live 3D Fishing, Market (Montanha do Tesouro) & Inventory Handlers
 
   const handleKeepFish = useCallback(
     (fishId: TradeItemId, qty: number) => {
@@ -1144,19 +1169,29 @@ export default function App() {
         />
       )}
 
-      {modal?.type === 'fishing' && (
-        <FishingModal
-          spotId={modal.spotId}
-          municipality={modal.municipality}
+      {/* Live 3D Animated Fishing Overlay */}
+      {screen === 'playing' && !modal && telemetry.fishing?.active && (
+        <FishingOverlay
+          fishing={telemetry.fishing}
           timeOfDay={expedition.timeOfDay}
           gear={expedition.gear}
           baitCount={expedition.baitCount}
+          useBait={useBaitPref}
           currentCargoKg={currentCargoKg}
           maxCargoKg={effectiveMaxCargoKg}
-          onConsumeBait={handleConsumeBait}
-          onKeepFish={handleKeepFish}
-          onEatFishNow={handleEatFishNow}
-          onClose={() => setModal(null)}
+          onToggleUseBait={setUseBaitPref}
+          onCast={handleCastFishingLine}
+          onSetReeling={(reeling) => engineRef.current?.setFishingReeling(reeling)}
+          onKeepFish={(fishId, qty) => {
+            handleKeepFish(fishId, qty);
+            engineRef.current?.retryFishing();
+          }}
+          onEatFishNow={(fish) => {
+            handleEatFishNow(fish);
+            engineRef.current?.retryFishing();
+          }}
+          onRetry={() => engineRef.current?.retryFishing()}
+          onExit={() => engineRef.current?.exitFishing()}
         />
       )}
 

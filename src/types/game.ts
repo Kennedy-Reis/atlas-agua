@@ -260,6 +260,27 @@ export interface RadarBlip {
     | 'market';
 }
 
+export interface LiveFishingTelemetry {
+  active: boolean;
+  spotId: string;
+  spotLabel: string;
+  waterType: 'rio' | 'igarape';
+  municipality: MunicipalityId;
+  phase: 'ready' | 'casting' | 'waiting' | 'bite' | 'fighting' | 'caught' | 'escaped';
+  tension: number; // 0..100
+  redZoneRatio: number; // 0..1 danger progress toward line snap
+  slackRatio: number; // 0..1 danger progress toward fish escape
+  distanceM: number;
+  startDistanceM: number;
+  fishPulling: boolean;
+  isReeling: boolean;
+  fishJumping: boolean;
+  escapeReason: 'snapped' | 'slack' | null;
+  caughtFishId: TradeItemId | null;
+  caughtQty: number;
+  cleanCaptureBonus: boolean;
+}
+
 export interface LiveTelemetry {
   playerMode: PlayerMode;
   currentMunicipality: MunicipalityId | 'rio';
@@ -294,6 +315,8 @@ export interface LiveTelemetry {
   wildlifeAlert: WildlifeAlertInfo | null;
   inForestZone: boolean;
   inFloodedWater: boolean;
+  // Live 3D animated fishing session telemetry
+  fishing: LiveFishingTelemetry | null;
 }
 
 export interface MissionBannerEvent {

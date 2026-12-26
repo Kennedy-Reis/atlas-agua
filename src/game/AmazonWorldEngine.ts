@@ -58,6 +58,7 @@ import {
   type ForestWorldHandles,
 } from './forestExplorerAssets';
 import { buildTradeAndFishingWorld, type TradeWorldHandles } from './tradeWorldAssets';
+import { FishingSceneController } from './fishingSceneController';
 import {
   computeBoatStats,
   computeWantedStars,
@@ -124,6 +125,7 @@ export interface EngineCallbacks {
   onPlayerDefeated: (municipality: MunicipalityId) => void;
   onConsumableUsed: (kind: 'food' | 'antidote') => void;
   onSurvivalToast: (message: string) => void;
+  onFishingQuickCast: () => void;
   onContextLost: (lost: boolean) => void;
 }
 
@@ -230,6 +232,7 @@ export class AmazonWorldEngine {
   private isFootSprinting = false;
   private inForestZone = false;
   private inFloodedWater = false;
+  private fishingController: FishingSceneController;
 
   // Sonic pulse expanding shockwave VFX
   private sonicRingMesh: THREE.Mesh;
@@ -383,6 +386,7 @@ export class AmazonWorldEngine {
     this.enhanced = buildEnhancedAmazonProps(this.scene, this.textures);
     this.forestWorld = buildForestPeninsulasAndWildlife(this.scene, this.textures);
     this.tradeWorld = buildTradeAndFishingWorld(this.scene, this.textures);
+    this.fishingController = new FishingSceneController(this.scene);
 
     // Denis & Boat (+ Flashlight & Sucuri Grapple Coil VFX)
     this.denis = buildDenisModel();
@@ -988,7 +992,50 @@ export class AmazonWorldEngine {
       return;
     }
 
+    if (this.currentInteractable.kind === 'fishing' && this.currentInteractable.spotId) {
+      this.startFishingAtSpot(this.currentInteractable.spotId);
+      return;
+    }
+
     this.callbacks.onInteract(this.currentInteractable);
+  }
+
+  public startFishingAtSpot(spotId: string): void {
+    const spot = this.tradeWorld.fishingSpots.get(spotId);
+    if (!spot) return;
+    amazonAudio.playClick();
+    this.grappledByWildlifeId = null;
+    this.grappleCoil.visible = false;
+    this.fishingController.start(spot, this.denis, this.syncState.gear);
+    this.emitTelemetry();
+  }
+
+  public castFishingLine(useBait: boolean): void {
+    if (!this.fishingController.active) return;
+    this.fishingController.cast(useBait, this.syncState.gear);
+    this.emitTelemetry();
+  }
+
+  public setFishingReeling(reeling: boolean): void {
+    if (!this.fishingController.active) return;
+    this.fishingController.setReeling(reeling);
+  }
+
+  public retryFishing(): void {
+    if (!this.fishingController.active) return;
+    this.fishingController.retry(this.denis, this.syncState.gear);
+    this.emitTelemetry();
+  }
+
+  public exitFishing(): void {
+    if (!this.fishingController.active) return;
+    amazonAudio.playClick();
+    this.fishingController.stop(this.denis);
+    this.emitTelemetry();
+  }
+
+  public isFishingActive(): boolean {
+    return this.fishingController.active;
   }
 
   public applyDirectVitalsBoost(hungerDelta: number, healthDelta = 0, energyDelta = 0): void {
@@ -1126,6 +1173,7 @@ export class AmazonWorldEngine {
   }
 
   public resetToManaus(): void {
+    this.fishingController.stop(this.denis);
     this.repairBoatFull();
     this.vitals = {
       health: 100,
@@ -1183,6 +1231,22 @@ export class AmazonWorldEngine {
     this.keys[e.code] = true;
     if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
 
+    // Dedicated live 3D Fishing controls!
+    if (this.fishingController.active) {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (this.fishingController.phase === 'fighting') {
+          this.fishingController.setReeling(true);
+        } else if (
+          !e.repeat &&
+          (this.fishingController.phase === 'ready' || this.fishingController.phase === 'escaped')
+        ) {
+          this.callbacks.onFishingQuickCast();
+        }
+      }
+      return;
+    }
+
     if (e.code === 'Space' && this.mode === 'foot') {
       e.preventDefault();
       if (this.grappledByWildlifeId) {
@@ -1213,6 +1277,9 @@ export class AmazonWorldEngine {
 
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys[e.code] = false;
+    if (e.code === 'Space' && this.fishingController.active) {
+      this.fishingController.setReeling(false);
+    }
   };
 
   private onPointerDown = (e: PointerEvent) => {
@@ -1242,12 +1309,14 @@ export class AmazonWorldEngine {
   private onBlur = () => {
     this.keys = {};
     this.isPointerDragging = false;
+    this.fishingController.setReeling(false);
   };
 
   private onVisibilityChange = () => {
     if (document.hidden) {
       this.keys = {};
       this.isPointerDragging = false;
+      this.fishingController.setReeling(false);
     }
   };
 
@@ -1362,20 +1431,37 @@ export class AmazonWorldEngine {
 
     // Active Gameplay Simulation
     if (!this.syncState.modalOpen) {
-      if (this.keys['KeyQ']) this.camOrbitOffsetYaw += dt * 1.9;
-      if (this.keys['KeyC']) this.camOrbitOffsetYaw -= dt * 1.9;
-
-      if (this.mode === 'foot') {
-        this.updateFootMovement(dt);
-      } else {
+      if (this.fishingController.active) {
         this.isFootMoving = false;
         this.isFootSprinting = false;
-        this.updateBoatMovement(dt);
-      }
+        this.fishingController.update(
+          dt,
+          this.elapsed,
+          this.denis,
+          this.syncState.gear,
+          this.camera,
+          this.camPos,
+          this.camLook,
+          (t) => {
+            this.trauma = Math.min(1, this.trauma + t);
+          },
+        );
+      } else {
+        if (this.keys['KeyQ']) this.camOrbitOffsetYaw += dt * 1.9;
+        if (this.keys['KeyC']) this.camOrbitOffsetYaw -= dt * 1.9;
 
-      this.updateMissionGameplay(dt);
-      this.updateWildlifeAndVitals(dt);
-      this.checkCrateAutoCollect();
+        if (this.mode === 'foot') {
+          this.updateFootMovement(dt);
+        } else {
+          this.isFootMoving = false;
+          this.isFootSprinting = false;
+          this.updateBoatMovement(dt);
+        }
+
+        this.updateMissionGameplay(dt);
+        this.updateWildlifeAndVitals(dt);
+        this.checkCrateAutoCollect();
+      }
     }
 
     // Gentle boat buoyancy when docked
@@ -1393,10 +1479,21 @@ export class AmazonWorldEngine {
       );
     }
 
-    this.updateFollowCamera(dt);
-    this.evaluateInteractable();
+    if (this.fishingController.active) {
+      this.camera.position.copy(this.camPos);
+      if (this.trauma > 0.01) {
+        const shake = this.trauma * this.trauma * 0.45;
+        this.camera.position.x += (Math.random() - 0.5) * shake;
+        this.camera.position.y += (Math.random() - 0.5) * shake;
+      }
+      this.camera.lookAt(this.camLook);
+    } else {
+      this.updateFollowCamera(dt);
+      this.evaluateInteractable();
+    }
 
-    if (nowMs - this.lastTelemetryEmit > 85) {
+    const telemetryInterval = this.fishingController.active ? 50 : 85;
+    if (nowMs - this.lastTelemetryEmit > telemetryInterval) {
       this.lastTelemetryEmit = nowMs;
       this.emitTelemetry();
     }
@@ -2659,6 +2756,7 @@ export class AmazonWorldEngine {
       wildlifeAlert: this.wildlifeAlert,
       inForestZone: this.inForestZone,
       inFloodedWater: this.inFloodedWater,
+      fishing: this.fishingController.getTelemetry(),
     });
   }
 
@@ -2682,6 +2780,7 @@ export class AmazonWorldEngine {
     this.enhanced.dispose();
     this.forestWorld.dispose();
     this.tradeWorld.dispose();
+    this.fishingController.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();

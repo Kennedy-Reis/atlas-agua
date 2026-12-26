@@ -144,6 +144,17 @@ export function GameHUD({
     : null;
   const headingDeg = (-telemetry.headingRad * 180) / Math.PI + 180;
 
+  // During the live 3D fishing scene, FishingOverlay owns the minimal perimeter HUD
+  if (telemetry.fishing?.active) {
+    return toastMessage ? (
+      <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+        <div className="bg-[#102921]/95 border border-[#e5a93c]/65 text-[#f6efe2] text-xs sm:text-sm font-medium px-4 py-2 rounded-lg shadow-lg">
+          {toastMessage}
+        </div>
+      </div>
+    ) : null;
+  }
+
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3.5 md:p-5">
       {/* Subtle Peripheral Danger / Poison Vignette */}

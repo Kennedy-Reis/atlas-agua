@@ -320,10 +320,13 @@ export function createDualRiverWater(isSoftwareGl: boolean): {
 
 export interface DenisRig {
   group: THREE.Group;
+  upperBody: THREE.Group;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
+  rightHandAnchor: THREE.Group;
+  trophyAnchor: THREE.Group;
 }
 
 export function buildDenisModel(): DenisRig {
@@ -352,30 +355,34 @@ export function buildDenisModel(): DenisRig {
   const leftLeg = makeLeg(-0.17);
   const rightLeg = makeLeg(0.17);
 
-  // Torso + belt
+  // Upper body group pivoted at waist (y = 0.84) for realistic leaning back during fishing fights!
+  const upperBody = new THREE.Group();
+  upperBody.position.set(0, 0.84, 0);
+
+  // Torso + belt (local Y offset = worldY - 0.84)
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.78, 12), tunicMat);
-  torso.position.y = 1.22;
+  torso.position.y = 0.38;
   torso.castShadow = true;
   const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.325, 0.325, 0.1, 12), leatherMat);
-  belt.position.y = 0.92;
+  belt.position.y = 0.08;
   const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.06), goldMat);
-  buckle.position.set(0, 0.92, 0.31);
+  buckle.position.set(0, 0.08, 0.31);
 
   // Explorer backpack + rolled Atlas tube
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.24), leatherMat);
-  pack.position.set(0, 1.26, -0.32);
+  pack.position.set(0, 0.42, -0.32);
   pack.castShadow = true;
   const atlasRoll = new THREE.Mesh(
     new THREE.CylinderGeometry(0.08, 0.08, 0.56, 10),
     new THREE.MeshStandardMaterial({ color: 0xf2e3c0, roughness: 0.85 }),
   );
   atlasRoll.rotation.z = Math.PI / 2;
-  atlasRoll.position.set(0, 1.56, -0.34);
+  atlasRoll.position.set(0, 0.72, -0.34);
 
   // Arms
   const makeArm = (x: number) => {
     const pivot = new THREE.Group();
-    pivot.position.set(x, 1.5, 0);
+    pivot.position.set(x, 0.66, 0);
     const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.52, 8), tunicMat);
     sleeve.position.y = -0.26;
     sleeve.castShadow = true;
@@ -387,36 +394,35 @@ export function buildDenisModel(): DenisRig {
   const leftArm = makeArm(-0.37);
   const rightArm = makeArm(0.37);
 
+  // Hand anchor for holding the 3D fishing rod
+  const rightHandAnchor = new THREE.Group();
+  rightHandAnchor.position.set(0, -0.55, 0.06);
+  rightArm.add(rightHandAnchor);
+
+  // Trophy anchor centered in front of chest/raised hands for displaying caught 3D fish
+  const trophyAnchor = new THREE.Group();
+  trophyAnchor.position.set(0, 0.52, 0.76);
+  upperBody.add(trophyAnchor);
+
   // Head + explorer hat
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), skinMat);
-  head.position.y = 1.84;
+  head.position.y = 1.0;
   head.castShadow = true;
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1b1917, roughness: 0.2 });
   const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
-  leftEye.position.set(-0.09, 1.86, 0.23);
+  leftEye.position.set(-0.09, 1.02, 0.23);
   const rightEye = leftEye.clone();
   rightEye.position.x = 0.09;
 
   const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.06, 16), hatMat);
-  hatBrim.position.y = 2.04;
+  hatBrim.position.y = 1.2;
   hatBrim.castShadow = true;
   const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.28, 0.24, 14), hatMat);
-  hatCrown.position.y = 2.18;
+  hatCrown.position.y = 1.34;
   const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.285, 0.06, 14), goldMat);
-  hatBand.position.y = 2.09;
+  hatBand.position.y = 1.25;
 
-  // Soft contact shadow disc
-  const shadowDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(0.45, 16),
-    new THREE.MeshBasicMaterial({ color: 0x091612, transparent: true, opacity: 0.35, depthWrite: false }),
-  );
-  shadowDisc.rotation.x = -Math.PI / 2;
-  shadowDisc.position.y = 0.03;
-
-  group.add(
-    shadowDisc,
-    leftLeg,
-    rightLeg,
+  upperBody.add(
     torso,
     belt,
     buckle,
@@ -432,7 +438,17 @@ export function buildDenisModel(): DenisRig {
     hatBand,
   );
 
-  return { group, leftLeg, rightLeg, leftArm, rightArm };
+  // Soft contact shadow disc
+  const shadowDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.45, 16),
+    new THREE.MeshBasicMaterial({ color: 0x091612, transparent: true, opacity: 0.35, depthWrite: false }),
+  );
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.03;
+
+  group.add(shadowDisc, leftLeg, rightLeg, upperBody);
+
+  return { group, upperBody, leftLeg, rightLeg, leftArm, rightArm, rightHandAnchor, trophyAnchor };
 }
 
 export interface BoatRig {
