@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MUNICIPALITIES } from '../data/worldData';
 import type { MunicipalityId } from '../types/game';
+import { MUNICIPALITY_BIOMES } from './survivalLogic';
 
 export interface ProceduralTexturePack {
   woodPlanks: THREE.CanvasTexture;
@@ -175,8 +176,14 @@ export function getIslandHeightAt(x: number, z: number): {
   height: number;
   municipality: MunicipalityId | null;
 } {
+  let bestHeight = 0;
+  let bestMunicipality: MunicipalityId | null = null;
+
   for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
     const m = MUNICIPALITIES[id];
+    const biome = MUNICIPALITY_BIOMES[id];
+
+    // Port island disc
     const dx = x - m.islandCenter[0];
     const dz = z - m.islandCenter[1];
     const dist = Math.hypot(dx, dz);
@@ -184,18 +191,37 @@ export function getIslandHeightAt(x: number, z: number): {
       const t = Math.max(0, 1 - dist / (m.islandRadius + 1.2));
       const smooth = t * t * (3 - 2 * t);
       const undulation = Math.sin(dx * 0.14) * Math.cos(dz * 0.14) * 0.35;
-      const baseH = 0.25 + smooth * 2.15 + undulation * smooth;
-      return { height: Math.max(0.22, baseH), municipality: id };
+      const h = Math.max(0.22, 0.25 + smooth * 2.15 + undulation * smooth);
+      if (h > bestHeight) {
+        bestHeight = h;
+        bestMunicipality = id;
+      }
+    }
+
+    // Attached walkable rainforest hinterland lobe
+    const fdx = x - biome.forestCenter[0];
+    const fdz = z - biome.forestCenter[1];
+    const fdist = Math.hypot(fdx, fdz);
+    if (fdist < biome.forestRadius + 1.5) {
+      const t = Math.max(0, 1 - fdist / (biome.forestRadius + 1.2));
+      const smooth = t * t * (3 - 2 * t);
+      const undulation = Math.sin(fdx * 0.11) * Math.cos(fdz * 0.11) * 0.42;
+      const h = Math.max(0.25, 0.28 + smooth * 1.95 + undulation * smooth);
+      if (h > bestHeight) {
+        bestHeight = h;
+        bestMunicipality = id;
+      }
     }
   }
-  return { height: 0, municipality: null };
+
+  return { height: bestHeight, municipality: bestMunicipality };
 }
 
 export function createDualRiverWater(isSoftwareGl: boolean): {
   mesh: THREE.Mesh;
   uniforms: { uTime: { value: number }; uSunDir: { value: THREE.Vector3 }; uSunColor: { value: THREE.Color } };
 } {
-  const geo = new THREE.PlaneGeometry(560, 560, isSoftwareGl ? 36 : 96, isSoftwareGl ? 36 : 96);
+  const geo = new THREE.PlaneGeometry(680, 680, isSoftwareGl ? 38 : 96, isSoftwareGl ? 38 : 96);
   geo.rotateX(-Math.PI / 2);
 
   const uniforms = {
@@ -1187,9 +1213,13 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
       const r = m.islandRadius * (0.64 + seeded(idx++) * 0.27);
       const x = m.islandCenter[0] + Math.cos(ang) * r;
       const z = m.islandCenter[1] + Math.sin(ang) * r;
-      // Keep pier approaches, NPC stalls, and Manaus spawn plaza completely open
+      // Keep pier approaches, NPC stalls, trail gateway, and Manaus spawn plaza completely open
       const dPier = Math.hypot(x - m.pierPosition[0], z - m.pierPosition[1]);
       if (dPier < 9.5) continue;
+      const biome = MUNICIPALITY_BIOMES[id];
+      const gateX = (m.islandCenter[0] + biome.forestCenter[0]) * 0.5;
+      const gateZ = (m.islandCenter[1] + biome.forestCenter[1]) * 0.5;
+      if (Math.hypot(x - gateX, z - gateZ) < 7.5) continue;
       if (id === 'manaus') {
         if (Math.hypot(x - 0, z - 11.5) < 11.0) continue; // Spawn & camera sightline corridor
         if (Math.hypot(x - 6, z - 7) < 7.0) continue; // Dona Raimunda stall
@@ -1217,7 +1247,7 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
 
   for (let b = 0; b < bankCount; b++) {
     const ang = (b / bankCount) * Math.PI * 2 + seeded(idx++) * 0.16;
-    const dist = 152 + seeded(idx++) * 18;
+    const dist = 180 + seeded(idx++) * 20;
     const bx = Math.cos(ang) * dist;
     const bz = Math.sin(ang) * dist;
     const scaleX = 1.0 + seeded(idx++) * 0.8;

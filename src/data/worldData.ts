@@ -1,8 +1,14 @@
+import { DEFAULT_GEAR } from '../game/economyLogic';
 import type {
   AgeProfileInfo,
   AtlasPage,
+  BlockedTrailSpec,
   DialogueSpeaker,
   ExpeditionItem,
+  FishingSpotSpec,
+  ForageSpotSpec,
+  ForestChestSpec,
+  MarketStallSpec,
   MunicipalityId,
   MunicipalityMeta,
   PersistedExpeditionState,
@@ -440,6 +446,273 @@ export const WORLD_TREASURE_CRATES: Array<{
   { id: 'crate_parintins', label: 'Relíquia Festiva de Parintins', municipality: 'parintins', pos: [66, 32], rewardCoins: 90 },
 ];
 
+export const WORLD_FOREST_CHESTS: ForestChestSpec[] = [
+  // Manaus (Fácil · Tutorial — Trilhas sinalizadas)
+  {
+    id: 'chest_manaus_clareira',
+    municipality: 'manaus',
+    label: 'Baú da Clareira das Samaúmas',
+    pos: [-8, -28],
+    rewardCoins: 65,
+    rewardFood: 2,
+    rewardAntidotes: 1,
+  },
+  {
+    id: 'chest_manaus_igarape',
+    municipality: 'manaus',
+    label: 'Baú do Igarapé Tranquilo',
+    pos: [12, -31],
+    rewardCoins: 75,
+    rewardFood: 1,
+    rewardAntidotes: 1,
+  },
+  // Careiro da Várzea (Médio — Várzea alagada & Jacarés)
+  {
+    id: 'chest_careiro_varzea',
+    municipality: 'careiro',
+    label: 'Baú da Várzea Alagada',
+    pos: [-103, 68],
+    rewardCoins: 95,
+    rewardFood: 2,
+    rewardAntidotes: 1,
+  },
+  {
+    id: 'chest_careiro_cipo',
+    municipality: 'careiro',
+    label: 'Baú das Raízes do Solimões',
+    pos: [-106, 87],
+    rewardCoins: 115,
+    rewardFood: 2,
+    rewardAntidotes: 2,
+  },
+  // Novo Airão (Difícil — Mata fechada, Neblina & Cobras)
+  {
+    id: 'chest_novo_neblina',
+    municipality: 'novo_airao',
+    label: 'Baú da Trilha da Neblina',
+    pos: [-94, -88],
+    rewardCoins: 130,
+    rewardFood: 2,
+    rewardAntidotes: 2,
+  },
+  {
+    id: 'chest_novo_samauma',
+    municipality: 'novo_airao',
+    label: 'Baú da Grande Samaúma',
+    pos: [-88, -110],
+    rewardCoins: 155,
+    rewardFood: 3,
+    rewardAntidotes: 2,
+  },
+  // Parintins (Muito Difícil — Todos os perigos juntos)
+  {
+    id: 'chest_parintins_selva',
+    municipality: 'parintins',
+    label: 'Baú da Clareira Rubro-Azul',
+    pos: [108, 14],
+    rewardCoins: 175,
+    rewardFood: 2,
+    rewardAntidotes: 2,
+  },
+  {
+    id: 'chest_parintins_tesouro',
+    municipality: 'parintins',
+    label: 'Tesouro Ancestral de Tupinambarana',
+    pos: [121, 38],
+    rewardCoins: 240,
+    rewardFood: 3,
+    rewardAntidotes: 3,
+  },
+];
+
+export const WORLD_FISHING_SPOTS: FishingSpotSpec[] = [
+  // Manaus (Rio Negro + Igarapé da mata)
+  {
+    id: 'fish_manaus_porto',
+    municipality: 'manaus',
+    label: 'Deck de Pesca do Rio Negro',
+    waterType: 'rio',
+    pos: [10.8, 12.2],
+  },
+  {
+    id: 'fish_manaus_igarape',
+    municipality: 'manaus',
+    label: 'Igarapé das Samaúmas',
+    waterType: 'igarape',
+    pos: [6.8, -23.5],
+  },
+  // Careiro da Várzea (Rio Solimões + Igarapé da Várzea)
+  {
+    id: 'fish_careiro_porto',
+    municipality: 'careiro',
+    label: 'Margem de Pesca do Solimões',
+    waterType: 'rio',
+    pos: [-64.5, 45.5],
+  },
+  {
+    id: 'fish_careiro_varzea',
+    municipality: 'careiro',
+    label: 'Lagoa dos Tambaquis',
+    waterType: 'igarape',
+    pos: [-94, 71],
+  },
+  // Novo Airão (Anavilhanas + Igarapé da Neblina)
+  {
+    id: 'fish_novo_porto',
+    municipality: 'novo_airao',
+    label: 'Canal de Pesca de Anavilhanas',
+    waterType: 'rio',
+    pos: [-49.5, -66.5],
+  },
+  {
+    id: 'fish_novo_igarape',
+    municipality: 'novo_airao',
+    label: 'Igarapé dos Tucunarés',
+    waterType: 'igarape',
+    pos: [-82, -91],
+  },
+  // Parintins (Rio Amazonas + Igarapé Tupinambarana)
+  {
+    id: 'fish_parintins_porto',
+    municipality: 'parintins',
+    label: 'Enseada dos Pirarucus',
+    waterType: 'rio',
+    pos: [67.5, 29.5],
+  },
+  {
+    id: 'fish_parintins_igarape',
+    municipality: 'parintins',
+    label: 'Poço Profundo de Tupinambarana',
+    waterType: 'igarape',
+    pos: [102, 24],
+  },
+];
+
+export const WORLD_MARKET_STALLS: MarketStallSpec[] = [
+  {
+    id: 'market_manaus',
+    municipality: 'manaus',
+    vendorName: 'Seu Raimundo da Feira',
+    stallTitle: 'Feira da Banana & Porto de Manaus',
+    pos: [-6.8, 10.2],
+  },
+  {
+    id: 'market_careiro',
+    municipality: 'careiro',
+    vendorName: 'Dona Marinalva da Várzea',
+    stallTitle: 'Feira Flutuante de Careiro',
+    pos: [-70.5, 47.5],
+  },
+  {
+    id: 'market_novo_airao',
+    municipality: 'novo_airao',
+    vendorName: 'Mestre Bento de Anavilhanas',
+    stallTitle: 'Mercado Ribeirinho de Novo Airão',
+    pos: [-55.5, -67.5],
+  },
+  {
+    id: 'market_parintins',
+    municipality: 'parintins',
+    vendorName: 'Tia Cleonice da Ilha',
+    stallTitle: 'Feira Grande de Parintins',
+    pos: [71.5, 13.5],
+  },
+];
+
+export const WORLD_FORAGE_SPOTS: ForageSpotSpec[] = [
+  {
+    id: 'forage_manaus_acai',
+    municipality: 'manaus',
+    itemId: 'fruit_acai',
+    label: 'Palmeira de Açaí',
+    pos: [-5.5, -16.5],
+  },
+  {
+    id: 'forage_manaus_cupuacu',
+    municipality: 'manaus',
+    itemId: 'fruit_cupuacu',
+    label: 'Pé de Cupuaçu',
+    pos: [10.5, -19.0],
+  },
+  {
+    id: 'forage_careiro_acai',
+    municipality: 'careiro',
+    itemId: 'fruit_acai',
+    label: 'Açaizeiro da Várzea',
+    pos: [-88, 63],
+  },
+  {
+    id: 'forage_careiro_castanha',
+    municipality: 'careiro',
+    itemId: 'fruit_castanha',
+    label: 'Castanheira do Solimões',
+    pos: [-110, 77],
+  },
+  {
+    id: 'forage_novo_resina',
+    municipality: 'novo_airao',
+    itemId: 'forest_resina',
+    label: 'Tronco de Breu-Branco',
+    pos: [-78, -83],
+  },
+  {
+    id: 'forage_novo_castanha',
+    municipality: 'novo_airao',
+    itemId: 'fruit_castanha',
+    label: 'Ouriço de Castanha',
+    pos: [-99, -98],
+  },
+  {
+    id: 'forage_parintins_cupuacu',
+    municipality: 'parintins',
+    itemId: 'fruit_cupuacu',
+    label: 'Cupuaçuzeiro da Ilha',
+    pos: [95, 17],
+  },
+  {
+    id: 'forage_parintins_ceramica',
+    municipality: 'parintins',
+    itemId: 'forest_ceramica',
+    label: 'Vestígio de Cerâmica Ribeirinha',
+    pos: [117, 21],
+  },
+];
+
+export const WORLD_BLOCKED_TRAILS: BlockedTrailSpec[] = [
+  {
+    id: 'trail_manaus_cipo',
+    municipality: 'manaus',
+    label: 'Cipós Fechados da Clareira Norte',
+    pos: [-1.5, -31.5],
+    rewardItemId: 'forest_orquidea',
+    rewardCoins: 35,
+  },
+  {
+    id: 'trail_careiro_cipo',
+    municipality: 'careiro',
+    label: 'Matagal Fechado da Várzea',
+    pos: [-108, 82],
+    rewardItemId: 'forest_orquidea',
+    rewardCoins: 55,
+  },
+  {
+    id: 'trail_novo_cipo',
+    municipality: 'novo_airao',
+    label: 'Barreira de Cipós de Anavilhanas',
+    pos: [-94, -104],
+    rewardItemId: 'forest_ceramica',
+    rewardCoins: 75,
+  },
+  {
+    id: 'trail_parintins_cipo',
+    municipality: 'parintins',
+    label: 'Trilha Secreta de Tupinambarana',
+    pos: [115, 34],
+    rewardItemId: 'forest_ceramica',
+    rewardCoins: 95,
+  },
+];
+
 export function createInitialExpeditionState(
   ageProfile: PersistedExpeditionState['ageProfile'] = 'cartografo_9_11',
 ): PersistedExpeditionState {
@@ -476,6 +749,16 @@ export function createInitialExpeditionState(
     },
     collectedPageIds: [],
     collectedCrateIds: [],
+    openedChestIds: [],
+    clearedTrailIds: [],
+    collectedForageIds: [],
+    foodCount: 2,
+    antidoteCount: 2,
+    baitCount: 2,
+    inventory: {
+      fruit_acai: 1,
+    },
+    gear: { ...DEFAULT_GEAR },
     visitedMunicipalities: ['manaus'],
     trackedMunicipality: 'manaus',
     heartAwakened: false,

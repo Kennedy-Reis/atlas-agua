@@ -71,8 +71,9 @@ export function PauseModal({
 
         <div className="p-3.5 rounded-lg bg-[#ede3cf] border border-[#241d15]/10 text-xs font-mono text-[#3a2f24] space-y-1">
           <div>WASD / Setas — Caminhar ou pilotar o barco · SHIFT — Correr / Turbo</div>
-          <div>E — Interagir, embarcar ou atracar · F / Clique — Pulso Sônico</div>
-          <div>U — Estaleiro · M — Atlas & Missões · T — Horário · Arrastar/Q/C — Câmera</div>
+          <div>E — Interagir, Feira, Pescar [E/G] ou atracar · F / Clique — Pulso Sônico</div>
+          <div>I — Inventário · L — Lanterna · 1/2 — Frutas e Antídoto · U — Estaleiro</div>
+          <div>M — Atlas &amp; Missões · T — Horário (muda preços da Feira) · Arrastar — Câmera</div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">

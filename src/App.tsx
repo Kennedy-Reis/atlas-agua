@@ -3,8 +3,11 @@ import { amazonAudio } from './audio/amazonAudio';
 import { AtlasModal } from './components/AtlasModal';
 import { BoatPrepModal } from './components/BoatPrepModal';
 import { DialogueModal } from './components/DialogueModal';
+import { FishingModal } from './components/FishingModal';
 import { GameHUD } from './components/GameHUD';
 import { GuardianPuzzleModal } from './components/GuardianPuzzleModal';
+import { InventoryModal } from './components/InventoryModal';
+import { MarketModal } from './components/MarketModal';
 import { GameOverModal, PauseModal, VictoryModal } from './components/PauseVictoryModals';
 import { TitleScreen } from './components/TitleScreen';
 import { WorkshopModal } from './components/WorkshopModal';
@@ -18,11 +21,19 @@ import {
 } from './data/worldData';
 import { AmazonWorldEngine, type EngineSyncState } from './game/AmazonWorldEngine';
 import {
+  computeTotalCargoKg,
+  DEFAULT_GEAR,
+  getEffectiveMaxCargoKg,
+  TRADE_ITEMS,
+  type TradeItemMeta,
+} from './game/economyLogic';
+import {
   applyUpgradePurchase,
   getNextMissionPhase,
   getPhaseAfterGuardianSeal,
   MISSION_PHASES,
 } from './game/missionLogic';
+import { computeDefeatCargoPenalty } from './game/survivalLogic';
 import type {
   ActiveModal,
   AgeProfile,
@@ -35,7 +46,9 @@ import type {
   MissionPhaseId,
   MunicipalityId,
   PersistedExpeditionState,
+  ShopItemId,
   TimeOfDayPreset,
+  TradeItemId,
 } from './types/game';
 
 const STORAGE_KEY = 'atlas_das_aguas_expedition_v2';
@@ -55,6 +68,15 @@ function loadSavedState(): PersistedExpeditionState | null {
       seals: { ...base.seals, ...parsed.seals },
       completedPhases: parsed.completedPhases ?? [],
       collectedCrateIds: parsed.collectedCrateIds ?? [],
+      openedChestIds: parsed.openedChestIds ?? [],
+      clearedTrailIds: parsed.clearedTrailIds ?? [],
+      collectedForageIds: parsed.collectedForageIds ?? [],
+      foodCount: typeof parsed.foodCount === 'number' ? parsed.foodCount : base.foodCount,
+      antidoteCount:
+        typeof parsed.antidoteCount === 'number' ? parsed.antidoteCount : base.antidoteCount,
+      baitCount: typeof parsed.baitCount === 'number' ? parsed.baitCount : base.baitCount,
+      inventory: { ...base.inventory, ...(parsed.inventory ?? {}) },
+      gear: { ...DEFAULT_GEAR, ...(parsed.gear ?? {}) },
     };
   } catch {
     return null;
@@ -111,6 +133,16 @@ export default function App() {
     activeObjectivePos: [5.5, 9.5],
     radarBlips: [],
     isBoosting: false,
+    playerHealth: 100,
+    playerHunger: 100,
+    playerEnergy: 100,
+    isPoisoned: false,
+    flashlightOn: false,
+    grappleActive: false,
+    grappleProgress: 0,
+    wildlifeAlert: null,
+    inForestZone: false,
+    inFloodedWater: false,
   });
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -152,7 +184,7 @@ export default function App() {
     }
   }, [expedition]);
 
-  const currentCargoKg = useMemo(
+  const expeditionItemsWeightKg = useMemo(
     () =>
       EXPEDITION_ITEMS.filter((i) => expedition.selectedItemIds.includes(i.id)).reduce(
         (acc, i) => acc + i.weightKg,
@@ -161,28 +193,76 @@ export default function App() {
     [expedition.selectedItemIds],
   );
 
+  const effectiveMaxCargoKg = useMemo(
+    () => getEffectiveMaxCargoKg(expedition.maxCargoKg, expedition.gear),
+    [expedition.maxCargoKg, expedition.gear],
+  );
+
+  const currentCargoKg = useMemo(
+    () =>
+      computeTotalCargoKg({
+        expeditionItemsWeightKg,
+        inventory: expedition.inventory,
+        gear: expedition.gear,
+        foodCount: expedition.foodCount,
+        antidoteCount: expedition.antidoteCount,
+        baitCount: expedition.baitCount,
+      }),
+    [
+      expeditionItemsWeightKg,
+      expedition.inventory,
+      expedition.gear,
+      expedition.foodCount,
+      expedition.antidoteCount,
+      expedition.baitCount,
+    ],
+  );
+
+  const cargoStateRef = useRef({ currentCargoKg, effectiveMaxCargoKg });
+  useEffect(() => {
+    cargoStateRef.current = { currentCargoKg, effectiveMaxCargoKg };
+  }, [currentCargoKg, effectiveMaxCargoKg]);
+
   const engineSyncState = useMemo<EngineSyncState>(
     () => ({
       screen,
       modalOpen: modal !== null,
       boatPrepared: expedition.boatPrepared,
-      cargoRatio: currentCargoKg / Math.max(1, expedition.maxCargoKg),
+      cargoRatio: currentCargoKg / Math.max(1, effectiveMaxCargoKg),
       cargoItemCount: expedition.selectedItemIds.length,
       fuel: expedition.fuel,
       seals: expedition.seals,
       collectedPageIds: expedition.collectedPageIds,
       collectedCrateIds: expedition.collectedCrateIds,
+      openedChestIds: expedition.openedChestIds,
+      clearedTrailIds: expedition.clearedTrailIds,
+      collectedForageIds: expedition.collectedForageIds,
+      foodCount: expedition.foodCount,
+      antidoteCount: expedition.antidoteCount,
+      gear: expedition.gear,
       trackedMunicipality: expedition.trackedMunicipality,
       heartAwakened: expedition.heartAwakened,
       missionPhase: expedition.missionPhase,
       upgrades: expedition.upgrades,
       timeOfDay: expedition.timeOfDay,
     }),
-    [screen, modal, expedition, currentCargoKg],
+    [screen, modal, expedition, currentCargoKg, effectiveMaxCargoKg],
   );
 
   const handleWorldInteract = useCallback(
     (hint: InteractableHint) => {
+      if (hint.kind === 'fishing' && hint.spotId) {
+        amazonAudio.playClick();
+        setModal({ type: 'fishing', spotId: hint.spotId, municipality: hint.municipality });
+        return;
+      }
+
+      if (hint.kind === 'market') {
+        amazonAudio.playClick();
+        setModal({ type: 'market', municipality: hint.municipality });
+        return;
+      }
+
       if (hint.kind === 'page' && hint.pageId) {
         const page = ATLAS_PAGES.find((p) => p.id === hint.pageId);
         amazonAudio.playPageCollect();
@@ -279,11 +359,153 @@ export default function App() {
     [showToast],
   );
 
+  const handleChestOpened = useCallback(
+    (
+      chestId: string,
+      rewardCoins: number,
+      rewardFood: number,
+      rewardAntidotes: number,
+      label: string,
+    ) => {
+      setExpedition((prev) => {
+        if (prev.openedChestIds.includes(chestId)) return prev;
+        return {
+          ...prev,
+          coins: prev.coins + rewardCoins,
+          respect: prev.respect + 35,
+          foodCount: prev.foodCount + rewardFood,
+          antidoteCount: prev.antidoteCount + rewardAntidotes,
+          openedChestIds: [...prev.openedChestIds, chestId],
+        };
+      });
+      const lootParts: string[] = [`+R$ ${rewardCoins}`];
+      if (rewardFood > 0) lootParts.push(`+${rewardFood} Frutas`);
+      if (rewardAntidotes > 0) lootParts.push(`+${rewardAntidotes} Antídoto`);
+      showToast(`${label} aberto · ${lootParts.join(' · ')}!`);
+    },
+    [showToast],
+  );
+
+  const handlePlayerDefeated = useCallback(
+    (municipality: MunicipalityId) => {
+      const essentialIds = EXPEDITION_ITEMS.filter((i) => i.essential).map((i) => i.id);
+      let penaltySummary = '';
+      setExpedition((prev) => {
+        const penalty = computeDefeatCargoPenalty({
+          selectedItemIds: prev.selectedItemIds,
+          essentialItemIds: essentialIds,
+          coins: prev.coins,
+          foodCount: prev.foodCount,
+        });
+        const lostItem = penalty.lostItemId
+          ? EXPEDITION_ITEMS.find((i) => i.id === penalty.lostItemId)?.name
+          : null;
+        const losses: string[] = [];
+        if (lostItem) losses.push(lostItem);
+        if (penalty.lostCoins > 0) losses.push(`R$ ${penalty.lostCoins}`);
+        if (penalty.lostFood > 0) losses.push(`${penalty.lostFood} ração`);
+        penaltySummary =
+          losses.length > 0
+            ? `Parte da carga foi perdida na mata: ${losses.join(', ')}.`
+            : 'Você voltou seguro ao porto para recuperar as forças.';
+        return {
+          ...prev,
+          selectedItemIds: penalty.selectedItemIds,
+          coins: penalty.coins,
+          foodCount: penalty.foodCount,
+        };
+      });
+
+      window.setTimeout(() => {
+        showMissionBanner({
+          kind: 'alert',
+          title: `Resgatado em ${MUNICIPALITIES[municipality].name}`,
+          subtitle:
+            penaltySummary || 'Você foi levado de volta ao último porto perdendo parte da carga.',
+        });
+      }, 20);
+    },
+    [showMissionBanner],
+  );
+
+  const handleForageCollected = useCallback(
+    (forageId: string, itemId: TradeItemId, label: string) => {
+      const meta = TRADE_ITEMS[itemId];
+      const { currentCargoKg: curKg, effectiveMaxCargoKg: maxKg } = cargoStateRef.current;
+      if (curKg + meta.weightKg > maxKg + 0.05) {
+        amazonAudio.playWrong();
+        showToast(
+          `Mochila cheia (${curKg}/${maxKg} kg)! Venda itens na Feira ou compre uma Mochila Maior.`,
+        );
+        return;
+      }
+      setExpedition((prev) => {
+        if (prev.collectedForageIds.includes(forageId)) return prev;
+        return {
+          ...prev,
+          respect: prev.respect + 15,
+          collectedForageIds: [...prev.collectedForageIds, forageId],
+          inventory: {
+            ...prev.inventory,
+            [itemId]: (prev.inventory[itemId] ?? 0) + 1,
+          },
+        };
+      });
+      showToast(`${label} coletado: +1 ${meta.name} (${meta.weightKg} kg)!`);
+    },
+    [showToast],
+  );
+
+  const handleTrailCleared = useCallback(
+    (trailId: string, rewardItemId: TradeItemId, rewardCoins: number, label: string) => {
+      const meta = TRADE_ITEMS[rewardItemId];
+      const { currentCargoKg: curKg, effectiveMaxCargoKg: maxKg } = cargoStateRef.current;
+      const fitsItem = curKg + meta.weightKg <= maxKg + 0.05;
+
+      setExpedition((prev) => {
+        if (prev.clearedTrailIds.includes(trailId)) return prev;
+        return {
+          ...prev,
+          coins: prev.coins + rewardCoins + (fitsItem ? 0 : 15),
+          respect: prev.respect + 40,
+          clearedTrailIds: [...prev.clearedTrailIds, trailId],
+          inventory: fitsItem
+            ? {
+                ...prev.inventory,
+                [rewardItemId]: (prev.inventory[rewardItemId] ?? 0) + 1,
+              }
+            : prev.inventory,
+        };
+      });
+      showToast(
+        fitsItem
+          ? `${label} aberta com o Facão! +1 ${meta.name} e +R$ ${rewardCoins}`
+          : `${label} aberta com o Facão! +R$ ${rewardCoins + 15} (mochila cheia)`,
+      );
+    },
+    [showToast],
+  );
+
+  const handleConsumableUsed = useCallback((kind: 'food' | 'antidote') => {
+    setExpedition((prev) => ({
+      ...prev,
+      foodCount: kind === 'food' ? Math.max(0, prev.foodCount - 1) : prev.foodCount,
+      antidoteCount:
+        kind === 'antidote' ? Math.max(0, prev.antidoteCount - 1) : prev.antidoteCount,
+    }));
+  }, []);
+
   const callbacksRef = useRef({
     onInteract: handleWorldInteract,
     onActionPhaseCompleted: handleActionPhaseCompleted,
     onActionPhaseFailed: handleActionPhaseFailed,
     onCrateCollected: handleCrateCollected,
+    onChestOpened: handleChestOpened,
+    onForageCollected: handleForageCollected,
+    onTrailCleared: handleTrailCleared,
+    onPlayerDefeated: handlePlayerDefeated,
+    onConsumableUsed: handleConsumableUsed,
+    onSurvivalToast: showToast,
     onFuelDelta: (delta: number) => {
       setExpedition((prev) => ({
         ...prev,
@@ -310,11 +532,23 @@ export default function App() {
     callbacksRef.current.onActionPhaseCompleted = handleActionPhaseCompleted;
     callbacksRef.current.onActionPhaseFailed = handleActionPhaseFailed;
     callbacksRef.current.onCrateCollected = handleCrateCollected;
+    callbacksRef.current.onChestOpened = handleChestOpened;
+    callbacksRef.current.onForageCollected = handleForageCollected;
+    callbacksRef.current.onTrailCleared = handleTrailCleared;
+    callbacksRef.current.onPlayerDefeated = handlePlayerDefeated;
+    callbacksRef.current.onConsumableUsed = handleConsumableUsed;
+    callbacksRef.current.onSurvivalToast = showToast;
   }, [
     handleWorldInteract,
     handleActionPhaseCompleted,
     handleActionPhaseFailed,
     handleCrateCollected,
+    handleChestOpened,
+    handleForageCollected,
+    handleTrailCleared,
+    handlePlayerDefeated,
+    handleConsumableUsed,
+    showToast,
   ]);
 
   // Mount isolated Three.js engine ONCE
@@ -329,7 +563,7 @@ export default function App() {
         showToast(
           mode === 'boat'
             ? 'No comando do barco! SHIFT Turbo · F / Clique Pulso Sônico.'
-            : 'Em terra firme — siga o feixe dourado ou pressione E para interagir.',
+            : 'Em terra firme — explore trilhas, decks de pesca e a Feira! [I] Mochila · [L] Lanterna.',
         );
       },
       onFuelDelta: (d) => callbacksRef.current.onFuelDelta(d),
@@ -337,6 +571,14 @@ export default function App() {
       onActionPhaseCompleted: (p) => callbacksRef.current.onActionPhaseCompleted(p),
       onActionPhaseFailed: (r, p) => callbacksRef.current.onActionPhaseFailed(r, p),
       onCrateCollected: (id, coins, lbl) => callbacksRef.current.onCrateCollected(id, coins, lbl),
+      onChestOpened: (id, c, f, a, lbl) => callbacksRef.current.onChestOpened(id, c, f, a, lbl),
+      onForageCollected: (id, itemId, lbl) =>
+        callbacksRef.current.onForageCollected(id, itemId, lbl),
+      onTrailCleared: (id, itemId, c, lbl) =>
+        callbacksRef.current.onTrailCleared(id, itemId, c, lbl),
+      onPlayerDefeated: (m) => callbacksRef.current.onPlayerDefeated(m),
+      onConsumableUsed: (k) => callbacksRef.current.onConsumableUsed(k),
+      onSurvivalToast: (msg) => callbacksRef.current.onSurvivalToast(msg),
       onContextLost: (lost) => setContextLost(lost),
     });
 
@@ -375,6 +617,9 @@ export default function App() {
       } else if (e.code === 'KeyU') {
         e.preventDefault();
         setModal((prev) => (prev?.type === 'workshop' ? null : { type: 'workshop' }));
+      } else if (e.code === 'KeyI') {
+        e.preventDefault();
+        setModal((prev) => (prev?.type === 'inventory' ? null : { type: 'inventory' }));
       } else if (e.code === 'KeyT' && !modal) {
         e.preventDefault();
         handleCycleTimeOfDay();
@@ -528,12 +773,159 @@ export default function App() {
     showToast('Casco 100% reparado e tanque cheio!');
   };
 
+  const handleBuySurvivalSupply = (kind: 'food' | 'antidote') => {
+    const cost = kind === 'food' ? 20 : 25;
+    if (expedition.coins < cost) return;
+    amazonAudio.playUpgrade();
+    setExpedition((prev) => ({
+      ...prev,
+      coins: prev.coins - cost,
+      foodCount: kind === 'food' ? prev.foodCount + 2 : prev.foodCount,
+      antidoteCount: kind === 'antidote' ? prev.antidoteCount + 2 : prev.antidoteCount,
+    }));
+    showToast(
+      kind === 'food'
+        ? '+2 Cestas de Açaí e Frutas adicionadas à mochila!'
+        : '+2 Kits de Antídoto adicionados à mochila!',
+    );
+  };
+
   const handleRecordMathAttempt = (wasCorrect: boolean, usedHint: boolean) => {
     setExpedition((prev) => ({
       ...prev,
       adaptive: updateAdaptiveState(prev.adaptive, wasCorrect, usedHint),
     }));
   };
+
+  // Part 2: Fishing, Market (Montanha do Tesouro) & Inventory Handlers
+  const handleConsumeBait = useCallback(() => {
+    setExpedition((prev) => ({
+      ...prev,
+      baitCount: Math.max(0, prev.baitCount - 1),
+    }));
+  }, []);
+
+  const handleKeepFish = useCallback(
+    (fishId: TradeItemId, qty: number) => {
+      const meta = TRADE_ITEMS[fishId];
+      amazonAudio.playForage();
+      setExpedition((prev) => ({
+        ...prev,
+        respect: prev.respect + 15 * qty,
+        inventory: {
+          ...prev.inventory,
+          [fishId]: (prev.inventory[fishId] ?? 0) + qty,
+        },
+      }));
+      showToast(`${qty}× ${meta.name} guardado na carga (${(meta.weightKg * qty).toFixed(1)} kg)!`);
+    },
+    [showToast],
+  );
+
+  const handleEatFishNow = useCallback(
+    (fish: TradeItemMeta) => {
+      amazonAudio.playCorrect();
+      engineRef.current?.applyDirectVitalsBoost(
+        fish.hungerRestore ?? 35,
+        fish.healthRestore ?? 8,
+        fish.energyRestore ?? 0,
+      );
+      showToast(`${fish.name} assado na hora! +${fish.hungerRestore ?? 35} Fome.`);
+    },
+    [showToast],
+  );
+
+  const handleCompleteMarketBuy = useCallback(
+    (itemId: ShopItemId, finalCost: number, solvedFirstTry: boolean) => {
+      setExpedition((prev) => {
+        const nextCoins = Math.max(0, prev.coins - finalCost);
+        const nextRespect = prev.respect + (solvedFirstTry ? 20 : 8);
+        const nextGear = { ...prev.gear };
+        let nextFood = prev.foodCount;
+        let nextAntidote = prev.antidoteCount;
+        let nextBait = prev.baitCount;
+
+        if (itemId === 'rod_upgrade') {
+          nextGear.rodLevel = Math.min(3, nextGear.rodLevel + 1) as 1 | 2 | 3;
+        } else if (itemId === 'bait_pack') {
+          nextBait += 3;
+        } else if (itemId === 'fishing_net') {
+          nextGear.hasNet = true;
+        } else if (itemId === 'machete') {
+          nextGear.hasMachete = true;
+        } else if (itemId === 'flashlight_upgrade') {
+          nextGear.hasStrongFlashlight = true;
+        } else if (itemId === 'antidote_pack') {
+          nextAntidote += 2;
+        } else if (itemId === 'food_pack') {
+          nextFood += 3;
+        } else if (itemId === 'swamp_boots') {
+          nextGear.hasBoots = true;
+        } else if (itemId === 'backpack_upgrade') {
+          nextGear.backpackLevel = Math.min(3, nextGear.backpackLevel + 1) as 1 | 2 | 3;
+        }
+
+        return {
+          ...prev,
+          coins: nextCoins,
+          respect: nextRespect,
+          gear: nextGear,
+          foodCount: nextFood,
+          antidoteCount: nextAntidote,
+          baitCount: nextBait,
+        };
+      });
+    },
+    [],
+  );
+
+  const handleCompleteMarketSell = useCallback(
+    (itemId: TradeItemId, qty: number, finalRevenue: number, solvedFirstTry: boolean) => {
+      setExpedition((prev) => {
+        const currentQty = prev.inventory[itemId] ?? 0;
+        const remaining = Math.max(0, currentQty - qty);
+        const nextInv = { ...prev.inventory };
+        if (remaining > 0) {
+          nextInv[itemId] = remaining;
+        } else {
+          delete nextInv[itemId];
+        }
+        return {
+          ...prev,
+          coins: prev.coins + finalRevenue,
+          respect: prev.respect + (solvedFirstTry ? 20 : 8),
+          inventory: nextInv,
+        };
+      });
+    },
+    [],
+  );
+
+  const handleEatInventoryItem = useCallback(
+    (itemId: TradeItemId) => {
+      const meta = TRADE_ITEMS[itemId];
+      if (!meta.hungerRestore) return;
+      amazonAudio.playCorrect();
+      setExpedition((prev) => {
+        const qty = prev.inventory[itemId] ?? 0;
+        if (qty <= 0) return prev;
+        const nextInv = { ...prev.inventory };
+        if (qty > 1) {
+          nextInv[itemId] = qty - 1;
+        } else {
+          delete nextInv[itemId];
+        }
+        return { ...prev, inventory: nextInv };
+      });
+      engineRef.current?.applyDirectVitalsBoost(
+        meta.hungerRestore,
+        meta.healthRestore ?? 6,
+        meta.energyRestore ?? 0,
+      );
+      showToast(`Consumiu ${meta.name}! +${meta.hungerRestore} Fome.`);
+    },
+    [showToast],
+  );
 
   const handleCompleteGuardianSeal = (municipality: Exclude<MunicipalityId, 'manaus'>) => {
     const grantedPageMap: Record<Exclude<MunicipalityId, 'manaus'>, string> = {
@@ -669,9 +1061,11 @@ export default function App() {
           collectedPagesCount={expedition.collectedPageIds.length}
           totalPagesCount={ATLAS_PAGES.length}
           cargoKg={currentCargoKg}
-          maxCargoKg={expedition.maxCargoKg}
+          maxCargoKg={effectiveMaxCargoKg}
           fuel={expedition.fuel}
           maxFuel={expedition.maxFuel}
+          foodCount={expedition.foodCount}
+          antidoteCount={expedition.antidoteCount}
           timeOfDay={expedition.timeOfDay}
           trackedMunicipality={expedition.trackedMunicipality}
           dockCollapsed={dockCollapsed}
@@ -689,12 +1083,20 @@ export default function App() {
             amazonAudio.playClick();
             setModal({ type: 'workshop' });
           }}
+          onOpenInventory={() => {
+            amazonAudio.playClick();
+            setModal({ type: 'inventory' });
+          }}
           onOpenPause={() => {
             amazonAudio.playClick();
             setModal({ type: 'pause' });
           }}
           onInteractClick={() => engineRef.current?.triggerInteract()}
           onSonicPulseClick={() => engineRef.current?.triggerSonicPulse()}
+          onToggleFlashlight={() => engineRef.current?.toggleFlashlight()}
+          onUseFood={() => engineRef.current?.useFoodItem()}
+          onUseAntidote={() => engineRef.current?.useAntidoteItem()}
+          onTapGrappleEscape={() => engineRef.current?.tapGrappleEscape()}
           onSelectTracked={(id) => {
             amazonAudio.playClick();
             setExpedition((prev) => ({ ...prev, trackedMunicipality: id }));
@@ -728,13 +1130,73 @@ export default function App() {
           coins={expedition.coins}
           respect={expedition.respect}
           upgrades={expedition.upgrades}
-          cargoRatio={currentCargoKg / Math.max(1, expedition.maxCargoKg)}
+          cargoRatio={currentCargoKg / Math.max(1, effectiveMaxCargoKg)}
           hullHp={telemetry.hullHp}
           maxHullHp={telemetry.maxHullHp}
           fuel={expedition.fuel}
           maxFuel={expedition.maxFuel}
+          foodCount={expedition.foodCount}
+          antidoteCount={expedition.antidoteCount}
           onBuyUpgrade={handleBuyUpgrade}
+          onBuySurvivalSupply={handleBuySurvivalSupply}
           onRepairAndRefuel={handleRepairAndRefuel}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.type === 'fishing' && (
+        <FishingModal
+          spotId={modal.spotId}
+          municipality={modal.municipality}
+          timeOfDay={expedition.timeOfDay}
+          gear={expedition.gear}
+          baitCount={expedition.baitCount}
+          currentCargoKg={currentCargoKg}
+          maxCargoKg={effectiveMaxCargoKg}
+          onConsumeBait={handleConsumeBait}
+          onKeepFish={handleKeepFish}
+          onEatFishNow={handleEatFishNow}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.type === 'market' && (
+        <MarketModal
+          municipality={modal.municipality}
+          timeOfDay={expedition.timeOfDay}
+          ageProfile={expedition.ageProfile}
+          coins={expedition.coins}
+          currentCargoKg={currentCargoKg}
+          maxCargoKg={effectiveMaxCargoKg}
+          inventory={expedition.inventory}
+          gear={expedition.gear}
+          foodCount={expedition.foodCount}
+          antidoteCount={expedition.antidoteCount}
+          baitCount={expedition.baitCount}
+          onCompleteBuy={handleCompleteMarketBuy}
+          onCompleteSell={handleCompleteMarketSell}
+          onRecordMathAttempt={handleRecordMathAttempt}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.type === 'inventory' && (
+        <InventoryModal
+          municipality={telemetry.nearestMunicipality}
+          timeOfDay={expedition.timeOfDay}
+          coins={expedition.coins}
+          currentCargoKg={currentCargoKg}
+          maxCargoKg={effectiveMaxCargoKg}
+          selectedExpeditionItemIds={expedition.selectedItemIds}
+          inventory={expedition.inventory}
+          gear={expedition.gear}
+          foodCount={expedition.foodCount}
+          antidoteCount={expedition.antidoteCount}
+          baitCount={expedition.baitCount}
+          isPoisoned={telemetry.isPoisoned}
+          onEatInventoryItem={handleEatInventoryItem}
+          onUseFood={() => engineRef.current?.useFoodItem()}
+          onUseAntidote={() => engineRef.current?.useAntidoteItem()}
           onClose={() => setModal(null)}
         />
       )}

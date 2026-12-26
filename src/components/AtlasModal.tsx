@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ATLAS_PAGES, MUNICIPALITIES, MUNICIPALITY_ORDER } from '../data/worldData';
 import { MISSION_PHASES, PHASE_SEQUENCE } from '../game/missionLogic';
+import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type { GuardianSealId, LiveTelemetry, MissionPhaseId, MunicipalityId } from '../types/game';
 
 interface AtlasModalProps {
@@ -218,20 +219,22 @@ export function AtlasModal({
                   />
 
                   {/* River labels */}
-                  <text x="58" y="38" fill="#f6efe2" fontSize="10" fontFamily="IBM Plex Mono">
+                  <text x="58" y="34" fill="#f6efe2" fontSize="9.5" fontFamily="IBM Plex Mono">
                     RIO NEGRO
                   </text>
-                  <text x="38" y="295" fill="#241d15" fontSize="10" fontFamily="IBM Plex Mono">
+                  <text x="155" y="292" fill="#5e4120" fontSize="9.5" fontWeight="600" fontFamily="IBM Plex Mono">
                     RIO SOLIMÕES
                   </text>
-                  <text x="375" y="220" fill="#f6efe2" fontSize="10" fontFamily="IBM Plex Mono">
+                  <text x="342" y="156" fill="#184749" fontSize="9.5" fontWeight="600" fontFamily="IBM Plex Mono">
                     RIO AMAZONAS
                   </text>
 
-                  {/* Municipality Nodes */}
+                  {/* Municipality Nodes + Forest Hinterland Lobes */}
                   {MUNICIPALITY_ORDER.map((id) => {
                     const m = MUNICIPALITIES[id];
+                    const b = MUNICIPALITY_BIOMES[id];
                     const pt = worldToMapSvg(m.islandCenter[0], m.islandCenter[1]);
+                    const fPt = worldToMapSvg(b.forestCenter[0], b.forestCenter[1]);
                     const isTracked = trackedMunicipality === id;
                     const done = seals[id];
                     return (
@@ -240,6 +243,15 @@ export function AtlasModal({
                         onClick={() => onTrackMunicipality(id)}
                         className="cursor-pointer"
                       >
+                        <circle
+                          cx={fPt.cx}
+                          cy={fPt.cy}
+                          r={18}
+                          fill="#205234"
+                          fillOpacity="0.65"
+                          stroke="#387d52"
+                          strokeWidth="1.2"
+                        />
                         <circle
                           cx={pt.cx}
                           cy={pt.cy}
@@ -253,6 +265,9 @@ export function AtlasModal({
                           y={pt.cy + 30}
                           textAnchor="middle"
                           fill="#1d1710"
+                          stroke="#e6dbc4"
+                          strokeWidth="3.5"
+                          paintOrder="stroke"
                           fontSize="12"
                           fontWeight="700"
                         >
@@ -262,7 +277,10 @@ export function AtlasModal({
                           x={pt.cx}
                           y={pt.cy + 43}
                           textAnchor="middle"
-                          fill="#5c4d3c"
+                          fill="#3f3326"
+                          stroke="#e6dbc4"
+                          strokeWidth="3"
+                          paintOrder="stroke"
                           fontSize="9.5"
                           fontFamily="IBM Plex Mono"
                         >
@@ -288,6 +306,8 @@ export function AtlasModal({
               <div className="lg:col-span-2 space-y-3">
                 {MUNICIPALITY_ORDER.map((id) => {
                   const m = MUNICIPALITIES[id];
+                  const b = MUNICIPALITY_BIOMES[id];
+                  const diffColors = getDifficultyBadgeColors(b.difficulty);
                   const done = seals[id];
                   const active = trackedMunicipality === id;
                   return (
@@ -302,19 +322,22 @@ export function AtlasModal({
                       <div className="flex items-center justify-between gap-2">
                         <div className="font-bold text-sm">{m.name}</div>
                         <span
-                          className={`text-xs font-mono tabular-nums ${
-                            done ? 'text-[#26c6b8]' : active ? 'text-[#e5a93c]' : 'text-[#7b5d33]'
-                          }`}
+                          className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border"
+                          style={{
+                            backgroundColor: diffColors.bg,
+                            color: diffColors.text,
+                            borderColor: diffColors.border,
+                          }}
                         >
-                          {done ? 'Selo Conquistado' : m.pillarName}
+                          {b.difficultyLabel}
                         </span>
                       </div>
                       <div className={`text-xs mt-1 ${active ? 'text-[#cfe0d8]' : 'text-[#5b4d3e]'}`}>
-                        {m.regionSubtitle}
+                        {b.hazardSummary}
                       </div>
                       <div className="flex items-center justify-between mt-2.5">
                         <span className={`text-[11px] ${active ? 'text-[#e5a93c]' : 'text-[#7b5d33]'}`}>
-                          Guardião: {m.guardianName}
+                          {done ? 'Selo Conquistado ✓' : `Guardião: ${m.guardianName}`}
                         </span>
                         <button
                           type="button"

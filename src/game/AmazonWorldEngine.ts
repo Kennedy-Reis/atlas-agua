@@ -9,6 +9,7 @@ import {
 import type {
   BoatUpgrades,
   GameScreen,
+  GearState,
   GuardianSealId,
   InteractableHint,
   LiveTelemetry,
@@ -17,6 +18,8 @@ import type {
   PlayerMode,
   RadarBlip,
   TimeOfDayPreset,
+  TradeItemId,
+  WildlifeAlertInfo,
 } from '../types/game';
 import { amazonAudio } from '../audio/amazonAudio';
 import {
@@ -44,9 +47,17 @@ import {
   buildPirateBoatModel,
   buildTreasureCrateModel,
   createAmazonSkyDome,
+  TIME_PRESETS,
   type EnhancedWorldHandles,
   type SkyDomeHandle,
 } from './amazonEnvironment';
+import {
+  buildDenisFlashlightBeam,
+  buildForestPeninsulasAndWildlife,
+  buildGrappleCoilVfx,
+  type ForestWorldHandles,
+} from './forestExplorerAssets';
+import { buildTradeAndFishingWorld, type TradeWorldHandles } from './tradeWorldAssets';
 import {
   computeBoatStats,
   computeWantedStars,
@@ -54,6 +65,15 @@ import {
   getMissionWaypoints,
   MISSION_PHASES,
 } from './missionLogic';
+import {
+  applyGrappleEscapePress,
+  consumeAntidote,
+  consumeFoodRation,
+  evaluateWildlifeAI,
+  MUNICIPALITY_BIOMES,
+  tickSurvivalVitals,
+  type SurvivalVitalsState,
+} from './survivalLogic';
 
 export interface EngineSyncState {
   screen: GameScreen;
@@ -65,6 +85,12 @@ export interface EngineSyncState {
   seals: Record<GuardianSealId, boolean>;
   collectedPageIds: string[];
   collectedCrateIds: string[];
+  openedChestIds: string[];
+  clearedTrailIds: string[];
+  collectedForageIds: string[];
+  foodCount: number;
+  antidoteCount: number;
+  gear: GearState;
   trackedMunicipality: MunicipalityId;
   heartAwakened: boolean;
   missionPhase: MissionPhaseId;
@@ -81,6 +107,23 @@ export interface EngineCallbacks {
   onActionPhaseCompleted: (phase: MissionPhaseId) => void;
   onActionPhaseFailed: (reason: 'hull' | 'timer', phase: MissionPhaseId) => void;
   onCrateCollected: (crateId: string, rewardCoins: number, label: string) => void;
+  onChestOpened: (
+    chestId: string,
+    rewardCoins: number,
+    rewardFood: number,
+    rewardAntidotes: number,
+    label: string,
+  ) => void;
+  onForageCollected: (forageId: string, itemId: TradeItemId, label: string) => void;
+  onTrailCleared: (
+    trailId: string,
+    rewardItemId: TradeItemId,
+    rewardCoins: number,
+    label: string,
+  ) => void;
+  onPlayerDefeated: (municipality: MunicipalityId) => void;
+  onConsumableUsed: (kind: 'food' | 'antidote') => void;
+  onSurvivalToast: (message: string) => void;
   onContextLost: (lost: boolean) => void;
 }
 
@@ -135,6 +178,10 @@ export class AmazonWorldEngine {
   private textures: ProceduralTexturePack;
   private rainforest: { dispose: () => void };
   private enhanced: EnhancedWorldHandles;
+  private forestWorld: ForestWorldHandles;
+  private tradeWorld: TradeWorldHandles;
+  private flashlightBeam: THREE.Group;
+  private grappleCoil: THREE.Group;
   private skyDome: SkyDomeHandle;
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
@@ -164,6 +211,25 @@ export class AmazonWorldEngine {
   private missionTimerActive = false;
   private activePhaseBuilt: MissionPhaseId | null = null;
   private appliedTimeOfDay: TimeOfDayPreset;
+  private baseFogDensity = 0.0021;
+
+  // Character Survival & Wildlife Exploration State
+  private vitals: SurvivalVitalsState = {
+    health: 100,
+    hunger: 100,
+    energy: 100,
+    poisoned: false,
+    flashlightOn: false,
+  };
+  private grappledByWildlifeId: string | null = null;
+  private grappleProgress = 0;
+  private wildlifeAlert: WildlifeAlertInfo | null = null;
+  private wildlifeAudioCooldown = 0;
+  private footDamageInvuln = 0;
+  private isFootMoving = false;
+  private isFootSprinting = false;
+  private inForestZone = false;
+  private inFloodedWater = false;
 
   // Sonic pulse expanding shockwave VFX
   private sonicRingMesh: THREE.Mesh;
@@ -315,9 +381,14 @@ export class AmazonWorldEngine {
     this.monuments = buildMunicipalityLandmarks(this.scene, this.textures);
     this.rainforest = buildRainforestInstances(this.scene);
     this.enhanced = buildEnhancedAmazonProps(this.scene, this.textures);
+    this.forestWorld = buildForestPeninsulasAndWildlife(this.scene, this.textures);
+    this.tradeWorld = buildTradeAndFishingWorld(this.scene, this.textures);
 
-    // Denis & Boat
+    // Denis & Boat (+ Flashlight & Sucuri Grapple Coil VFX)
     this.denis = buildDenisModel();
+    this.flashlightBeam = buildDenisFlashlightBeam();
+    this.grappleCoil = buildGrappleCoilVfx();
+    this.denis.group.add(this.flashlightBeam, this.grappleCoil);
     const startH = getIslandHeightAt(this.playerPos.x, this.playerPos.z).height;
     this.playerPos.y = startH;
     this.denis.group.position.copy(this.playerPos);
@@ -417,6 +488,7 @@ export class AmazonWorldEngine {
   private applyTimeOfDay(preset: TimeOfDayPreset): void {
     this.appliedTimeOfDay = preset;
     const cfg = this.skyDome.applyPreset(preset);
+    this.baseFogDensity = cfg.fogDensity;
     this.scene.background = cfg.horizon.clone();
     this.scene.fog = new THREE.FogExp2(cfg.fogColor.getHex(), cfg.fogDensity);
     this.sunLight.color.copy(cfg.sunColor);
@@ -703,6 +775,23 @@ export class AmazonWorldEngine {
     this.cratePickups.forEach((item, crateId) => {
       item.group.visible = !this.syncState.collectedCrateIds.includes(crateId);
     });
+    this.forestWorld.chests.forEach((chest, chestId) => {
+      const opened = this.syncState.openedChestIds.includes(chestId);
+      chest.opened = opened;
+      chest.lidPivot.rotation.x = opened ? -1.15 : 0;
+      chest.glowRing.visible = !opened;
+    });
+    this.tradeWorld.forageSpots.forEach((spot, forageId) => {
+      const collected = this.syncState.collectedForageIds.includes(forageId);
+      spot.collected = collected;
+      spot.group.visible = !collected;
+    });
+    this.tradeWorld.blockedTrails.forEach((trail, trailId) => {
+      const cleared = this.syncState.clearedTrailIds.includes(trailId);
+      trail.cleared = cleared;
+      trail.group.visible = !cleared;
+    });
+    this.flashlightBeam.scale.setScalar(this.syncState.gear.hasStrongFlashlight ? 1.32 : 1.0);
 
     this.monuments.cobraRings.forEach((ring) => {
       const mat = ring.material as THREE.MeshStandardMaterial;
@@ -848,13 +937,153 @@ export class AmazonWorldEngine {
       return;
     }
 
+    if (this.currentInteractable.kind === 'chest' && this.currentInteractable.chestId) {
+      const chest = this.forestWorld.chests.get(this.currentInteractable.chestId);
+      if (chest && !chest.opened) {
+        chest.opened = true;
+        chest.lidPivot.rotation.x = -1.15;
+        chest.glowRing.visible = false;
+        amazonAudio.playChestOpen();
+        this.spawnBurst(chest.pos, 26);
+        this.callbacks.onChestOpened(
+          chest.spec.id,
+          chest.spec.rewardCoins,
+          chest.spec.rewardFood,
+          chest.spec.rewardAntidotes,
+          chest.spec.label,
+        );
+      }
+      return;
+    }
+
+    if (this.currentInteractable.kind === 'forage' && this.currentInteractable.forageId) {
+      const spot = this.tradeWorld.forageSpots.get(this.currentInteractable.forageId);
+      if (spot && !spot.collected) {
+        this.callbacks.onForageCollected(spot.spec.id, spot.spec.itemId, spot.spec.label);
+      }
+      return;
+    }
+
+    if (this.currentInteractable.kind === 'blocked_trail' && this.currentInteractable.trailId) {
+      const trail = this.tradeWorld.blockedTrails.get(this.currentInteractable.trailId);
+      if (trail && !trail.cleared) {
+        if (!this.syncState.gear.hasMachete) {
+          amazonAudio.playWrong();
+          this.callbacks.onSurvivalToast(
+            'Trilha fechada por cipós! Compre o Facão da Mata na Feira do porto.',
+          );
+          return;
+        }
+        trail.cleared = true;
+        trail.group.visible = false;
+        amazonAudio.playMacheteSlash();
+        this.spawnBurst(trail.pos, 26);
+        this.callbacks.onTrailCleared(
+          trail.spec.id,
+          trail.spec.rewardItemId,
+          trail.spec.rewardCoins,
+          trail.spec.label,
+        );
+      }
+      return;
+    }
+
     this.callbacks.onInteract(this.currentInteractable);
+  }
+
+  public applyDirectVitalsBoost(hungerDelta: number, healthDelta = 0, energyDelta = 0): void {
+    this.vitals = {
+      ...this.vitals,
+      hunger: Math.min(100, Math.max(0, this.vitals.hunger + hungerDelta)),
+      health: Math.min(100, Math.max(1, this.vitals.health + healthDelta)),
+      energy: Math.min(100, Math.max(0, this.vitals.energy + energyDelta)),
+    };
+    amazonAudio.playEat();
+    this.spawnBurst(this.playerPos, 10);
+  }
+
+  public toggleFlashlight(): void {
+    if (this.mode !== 'foot' || this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
+    if (!this.vitals.flashlightOn && this.vitals.energy < 4) {
+      this.callbacks.onSurvivalToast('Energia baixa demais para a Lanterna!');
+      return;
+    }
+    this.vitals.flashlightOn = !this.vitals.flashlightOn;
+    this.flashlightBeam.visible = this.vitals.flashlightOn;
+    amazonAudio.playFlashlightToggle(this.vitals.flashlightOn);
+  }
+
+  public useFoodItem(): void {
+    if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
+    const res = consumeFoodRation(this.vitals, this.syncState.foodCount);
+    if (!res.used) {
+      this.callbacks.onSurvivalToast(
+        this.syncState.foodCount <= 0
+          ? 'Sem Frutas/Açaí! Encontre baús na floresta ou compre no Estaleiro [U].'
+          : 'Vida e Fome já estão cheias!',
+      );
+      return;
+    }
+    this.vitals = res.vitals;
+    amazonAudio.playEat();
+    this.spawnBurst(this.playerPos, 10);
+    this.callbacks.onConsumableUsed('food');
+    this.callbacks.onSurvivalToast('Açaí & Frutas consumidos · +45 Fome, +22 Vida!');
+  }
+
+  public useAntidoteItem(): void {
+    if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
+    const res = consumeAntidote(this.vitals, this.syncState.antidoteCount);
+    if (!res.used) {
+      this.callbacks.onSurvivalToast(
+        !this.vitals.poisoned
+          ? 'Você não está envenenado.'
+          : 'Sem Antídoto! Procure baús na floresta ou compre no Estaleiro [U].',
+      );
+      return;
+    }
+    this.vitals = res.vitals;
+    amazonAudio.playAntidote();
+    this.spawnBurst(this.playerPos, 14);
+    this.callbacks.onConsumableUsed('antidote');
+    this.callbacks.onSurvivalToast('Antídoto aplicado · Veneno de Jararaca curado!');
+  }
+
+  public tapGrappleEscape(): void {
+    if (!this.grappledByWildlifeId) return;
+    const biome = MUNICIPALITY_BIOMES[this.dockedMunicipality];
+    const res = applyGrappleEscapePress(this.grappleProgress, biome.difficulty);
+    this.grappleProgress = res.nextProgress;
+    if (res.escaped) {
+      const snake = this.forestWorld.wildlife.find((w) => w.id === this.grappledByWildlifeId);
+      if (snake) {
+        snake.state = 'cooldown';
+        snake.cooldownSec = 7.5;
+      }
+      this.grappledByWildlifeId = null;
+      this.grappleProgress = 0;
+      this.grappleCoil.visible = false;
+      this.footDamageInvuln = 1.6;
+      this.trauma = Math.min(1, this.trauma + 0.35);
+      amazonAudio.playGrappleBreak();
+      this.spawnBurst(this.playerPos, 18);
+      this.callbacks.onSurvivalToast('Você se soltou da Sucuri! Afaste-se rápido!');
+    } else {
+      amazonAudio.playGrappleTap();
+      this.trauma = Math.min(1, this.trauma + 0.14);
+    }
   }
 
   public enterBoat(): void {
     this.mode = 'boat';
     this.boatSpeed = 0;
     this.camOrbitOffsetYaw = 0;
+    this.vitals.flashlightOn = false;
+    this.flashlightBeam.visible = false;
+    this.grappledByWildlifeId = null;
+    this.grappleProgress = 0;
+    this.grappleCoil.visible = false;
+    this.wildlifeAlert = null;
     if (this.missionTimerSec !== null) {
       this.missionTimerActive = true;
     }
@@ -870,6 +1099,11 @@ export class AmazonWorldEngine {
     this.boatSpeed = 0;
     this.isBoosting = false;
     this.hullHp = this.maxHullHp; // Gentle dock hull repair!
+    this.vitals.health = Math.min(100, Math.max(this.vitals.health, 80));
+    this.vitals.energy = 100;
+    this.grappledByWildlifeId = null;
+    this.grappleProgress = 0;
+    this.grappleCoil.visible = false;
     this.boatPos.set(m.boatDockPosition[0], 0, m.boatDockPosition[1]);
     this.boatYaw = m.boatDockHeading;
     this.boat.group.position.copy(this.boatPos);
@@ -893,6 +1127,14 @@ export class AmazonWorldEngine {
 
   public resetToManaus(): void {
     this.repairBoatFull();
+    this.vitals = {
+      health: 100,
+      hunger: 100,
+      energy: 100,
+      poisoned: false,
+      flashlightOn: false,
+    };
+    this.flashlightBeam.visible = false;
     this.dockAtMunicipality('manaus');
     this.playerPos.set(0, getIslandHeightAt(0, 10).height, 10);
     this.playerYaw = Math.PI;
@@ -942,13 +1184,30 @@ export class AmazonWorldEngine {
     if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
 
     if (e.code === 'Space' && this.mode === 'foot') {
-      this.jumpBuffered = 0.14;
+      e.preventDefault();
+      if (this.grappledByWildlifeId) {
+        this.tapGrappleEscape();
+      } else {
+        this.jumpBuffered = 0.14;
+      }
     }
     if (e.code === 'KeyE') {
       this.triggerInteract();
     }
+    if (e.code === 'KeyG' && this.currentInteractable?.kind === 'fishing') {
+      this.triggerInteract();
+    }
     if (e.code === 'KeyF') {
       this.triggerSonicPulse();
+    }
+    if (e.code === 'KeyL') {
+      this.toggleFlashlight();
+    }
+    if (e.code === 'Digit1') {
+      this.useFoodItem();
+    }
+    if (e.code === 'Digit2') {
+      this.useAntidoteItem();
     }
   };
 
@@ -1109,10 +1368,13 @@ export class AmazonWorldEngine {
       if (this.mode === 'foot') {
         this.updateFootMovement(dt);
       } else {
+        this.isFootMoving = false;
+        this.isFootSprinting = false;
         this.updateBoatMovement(dt);
       }
 
       this.updateMissionGameplay(dt);
+      this.updateWildlifeAndVitals(dt);
       this.checkCrateAutoCollect();
     }
 
@@ -1227,6 +1489,30 @@ export class AmazonWorldEngine {
       item.group.position.y = item.pos.y + Math.sin(this.elapsed * 2.2 + idx.length) * 0.12;
     });
 
+    // Animate fishing spots, market stall lanterns & forage rings
+    this.tradeWorld.fishingSpots.forEach((spot, id) => {
+      const pulse = 0.85 + Math.sin(this.elapsed * 2.6 + id.length) * 0.28;
+      spot.rippleRing.scale.setScalar(pulse);
+      const jumpPhase = (this.elapsed * 0.9 + id.length * 0.7) % 3.2;
+      if (jumpPhase < 0.7) {
+        const arc = Math.sin((jumpPhase / 0.7) * Math.PI);
+        spot.jumpingFish.visible = true;
+        spot.jumpingFish.position.y = 0.12 + arc * 0.95;
+        spot.jumpingFish.rotation.y = this.elapsed * 2.5;
+      } else {
+        spot.jumpingFish.visible = false;
+      }
+    });
+    this.tradeWorld.marketStalls.forEach((stall, id) => {
+      stall.signLantern.rotation.y += dt * 1.6;
+      stall.signLantern.position.y = 3.05 + Math.sin(this.elapsed * 2.4 + id.length) * 0.08;
+    });
+    this.tradeWorld.forageSpots.forEach((spot, id) => {
+      if (!spot.group.visible) return;
+      const p = 0.92 + Math.sin(this.elapsed * 3.0 + id.length) * 0.12;
+      spot.glowRing.scale.setScalar(p);
+    });
+
     // Beacon & checkpoint animations
     if (this.missionBeacon.visible) {
       const dia = this.missionBeacon.getObjectByName('beaconDiamond');
@@ -1241,6 +1527,12 @@ export class AmazonWorldEngine {
         arrow.rotation.y += dt * 2.4;
         arrow.position.y = 7.4 + Math.sin(this.elapsed * 3.6) * 0.5;
       }
+    }
+
+    // Hanging forest vines gentle breeze sway
+    for (const vine of this.forestWorld.vines) {
+      const ph = (vine.userData.phase as number) || 0;
+      vine.rotation.z = Math.sin(this.elapsed * 1.35 + ph) * 0.08;
     }
   }
 
@@ -1468,15 +1760,271 @@ export class AmazonWorldEngine {
     });
   }
 
+  private handlePlayerFootDefeat(): void {
+    const portId = this.dockedMunicipality;
+    const m = MUNICIPALITIES[portId];
+
+    // Respawn safely at the last port with vitals restored & poison cured
+    this.vitals = {
+      health: 100,
+      hunger: 75,
+      energy: 100,
+      poisoned: false,
+      flashlightOn: false,
+    };
+    this.flashlightBeam.visible = false;
+    this.grappledByWildlifeId = null;
+    this.grappleProgress = 0;
+    this.grappleCoil.visible = false;
+    this.wildlifeAlert = null;
+    this.footDamageInvuln = 2.0;
+
+    // Brief cooldown on wildlife in this municipality
+    for (const w of this.forestWorld.wildlife) {
+      if (w.municipality === portId) {
+        w.cooldownSec = Math.max(w.cooldownSec, 5.0);
+        w.state = 'cooldown';
+      }
+    }
+
+    const dirX = m.islandCenter[0] - m.pierPosition[0];
+    const dirZ = m.islandCenter[1] - m.pierPosition[1];
+    const len = Math.max(0.01, Math.hypot(dirX, dirZ));
+    const px = m.pierPosition[0] + (dirX / len) * 5.2;
+    const pz = m.pierPosition[1] + (dirZ / len) * 5.2;
+    this.playerPos.set(px, getIslandHeightAt(px, pz).height, pz);
+    this.playerVelY = 0;
+    amazonAudio.playWrong();
+    this.callbacks.onPlayerDefeated(portId);
+  }
+
+  private updateWildlifeAndVitals(dt: number): void {
+    this.footDamageInvuln = Math.max(0, this.footDamageInvuln - dt);
+    this.wildlifeAudioCooldown = Math.max(0, this.wildlifeAudioCooldown - dt);
+
+    // Check if Denis is inside the municipality's forest hinterland zone & flooded várzea
+    const biome = MUNICIPALITY_BIOMES[this.dockedMunicipality];
+    const distToForest = Math.hypot(
+      this.playerPos.x - biome.forestCenter[0],
+      this.playerPos.z - biome.forestCenter[1],
+    );
+    this.inForestZone = this.mode === 'foot' && distToForest < biome.forestRadius + 3.5;
+    this.inFloodedWater = this.inForestZone && biome.hasFloodedVarzea;
+
+    // Dynamic biome fog (thick mist in Novo Airão & jungle haze in Parintins)
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      const targetFog = this.inForestZone
+        ? this.baseFogDensity + biome.extraFogDensity
+        : this.baseFogDensity;
+      this.scene.fog.density = THREE.MathUtils.damp(this.scene.fog.density, targetFog, 2.2, dt);
+      const basePreset = TIME_PRESETS[this.appliedTimeOfDay];
+      if (this.inForestZone && this.dockedMunicipality === 'novo_airao') {
+        this.scene.fog.color.lerp(new THREE.Color(0x88b3a8), 1 - Math.exp(-1.8 * dt));
+      } else {
+        this.scene.fog.color.lerp(basePreset.fogColor, 1 - Math.exp(-2.0 * dt));
+      }
+    }
+
+    // 1. Tick Survival Vitals (Health, Hunger, Energy, Poison, Grapple)
+    const tick = tickSurvivalVitals(this.vitals, {
+      dt,
+      isOnFoot: this.mode === 'foot',
+      isMoving: this.isFootMoving,
+      isSprinting: this.isFootSprinting,
+      isGrappled: this.grappledByWildlifeId !== null,
+      hasStrongFlashlight: this.syncState.gear.hasStrongFlashlight,
+    });
+    this.vitals = tick.vitals;
+    if (tick.flashlightAutoOff) {
+      this.flashlightBeam.visible = false;
+      this.callbacks.onSurvivalToast('Energia esgotada · Lanterna desligada!');
+    }
+    this.flashlightBeam.visible = this.mode === 'foot' && this.vitals.flashlightOn;
+    this.grappleCoil.visible = this.grappledByWildlifeId !== null;
+    if (this.grappleCoil.visible) {
+      this.grappleCoil.rotation.y += dt * 4.5;
+    }
+
+    if (tick.died) {
+      this.handlePlayerFootDefeat();
+      return;
+    }
+
+    // 2. Update Wildlife AI on current municipality (only active when player is on foot)
+    let closestAlert: WildlifeAlertInfo | null = null;
+    let closestAlertDist = Infinity;
+
+    const facingX = Math.sin(this.playerYaw);
+    const facingZ = Math.cos(this.playerYaw);
+
+    for (const w of this.forestWorld.wildlife) {
+      const isLocal = this.mode === 'foot' && w.municipality === this.dockedMunicipality;
+      w.cooldownSec = Math.max(0, w.cooldownSec - dt);
+
+      if (!isLocal) {
+        (w.warnRing.material as THREE.MeshBasicMaterial).opacity = 0;
+        continue;
+      }
+
+      const dx = this.playerPos.x - w.pos.x;
+      const dz = this.playerPos.z - w.pos.z;
+      const distToPlayer = Math.hypot(dx, dz);
+      const distToHome = Math.hypot(w.pos.x - w.homePos.x, w.pos.z - w.homePos.z);
+
+      // Check if player's flashlight cone is aimed toward this animal
+      const toAnimalX = -dx / Math.max(0.01, distToPlayer);
+      const toAnimalZ = -dz / Math.max(0.01, distToPlayer);
+      const flashlightFacingAnimal = facingX * toAnimalX + facingZ * toAnimalZ > 0.35;
+
+      const decision = evaluateWildlifeAI({
+        kind: w.kind,
+        distToPlayer,
+        distToHome,
+        playerSprinting: this.isFootSprinting,
+        playerFlashlightOn: this.vitals.flashlightOn,
+        flashlightFacingAnimal,
+        aggroMultiplier: biome.aggroMultiplier,
+        cooldownSec: w.cooldownSec,
+        currentState: this.grappledByWildlifeId === w.id ? 'grapple' : w.state,
+      });
+
+      w.state = decision.nextState;
+
+      // Movement according to state
+      if (w.state === 'advance' && distToPlayer > 0.4) {
+        const nx = dx / distToPlayer;
+        const nz = dz / distToPlayer;
+        w.pos.x += nx * w.baseSpeed * dt;
+        w.pos.z += nz * w.baseSpeed * dt;
+        w.yaw = Math.atan2(nx, nz);
+      } else if (w.state === 'retreat' && distToHome > 0.4) {
+        const hx = w.homePos.x - w.pos.x;
+        const hz = w.homePos.z - w.pos.z;
+        const hLen = Math.max(0.01, distToHome);
+        const retreatSpeed = decision.repelledByLightOrRun ? w.baseSpeed * 1.15 : w.baseSpeed * 0.72;
+        w.pos.x += (hx / hLen) * retreatSpeed * dt;
+        w.pos.z += (hz / hLen) * retreatSpeed * dt;
+        w.yaw = Math.atan2(hx / hLen, hz / hLen);
+      } else if (w.state === 'grapple') {
+        w.pos.x = THREE.MathUtils.damp(w.pos.x, this.playerPos.x, 8, dt);
+        w.pos.z = THREE.MathUtils.damp(w.pos.z, this.playerPos.z, 8, dt);
+      }
+
+      const wy = getIslandHeightAt(w.pos.x, w.pos.z).height;
+      w.pos.y = wy;
+      w.group.position.copy(w.pos);
+      w.group.rotation.y = w.yaw;
+
+      // Subtle procedural animal animations
+      if (w.kind === 'jacare' && w.bodyParts[0]) {
+        const tailFreq = w.state === 'advance' || w.state === 'retreat' ? 11 : 2.5;
+        w.bodyParts[0].rotation.y = Math.sin(this.elapsed * tailFreq + w.phase) * 0.35;
+      } else if (w.kind === 'sucuri') {
+        w.bodyParts.forEach((part, idx) => {
+          part.position.y =
+            (idx === w.bodyParts.length - 1 ? 0.72 : 0.34) +
+            Math.sin(this.elapsed * 4.5 + idx * 0.7 + w.phase) * 0.08;
+        });
+      } else if (w.kind === 'jararaca' && w.bodyParts[0]) {
+        const shake = decision.warnLevel !== 'none' ? Math.sin(this.elapsed * 26) * 0.14 : 0;
+        w.bodyParts[0].rotation.z = shake;
+      }
+
+      // Ground warning ring pulse
+      const ringMat = w.warnRing.material as THREE.MeshBasicMaterial;
+      if (decision.warnLevel === 'danger') {
+        ringMat.opacity = 0.55 + Math.sin(this.elapsed * 12) * 0.25;
+      } else if (decision.warnLevel === 'near') {
+        ringMat.opacity = 0.28 + Math.sin(this.elapsed * 6) * 0.14;
+      } else {
+        ringMat.opacity = 0;
+      }
+
+      // Apply strikes, grapple, or venom
+      if (decision.startGrapple && !this.grappledByWildlifeId && this.footDamageInvuln <= 0) {
+        this.grappledByWildlifeId = w.id;
+        this.grappleProgress = 10;
+        this.vitals.health = Math.max(0, this.vitals.health - decision.inflictBiteDamage);
+        this.trauma = Math.min(1, this.trauma + 0.55);
+        amazonAudio.playAnimalStrike();
+        this.callbacks.onSurvivalToast('A Sucuri te prendeu! Aperte [ESPAÇO] rapidamente!');
+      } else if (decision.inflictBiteDamage > 0 && this.footDamageInvuln <= 0) {
+        this.footDamageInvuln = 1.4;
+        w.cooldownSec = 3.8;
+        this.vitals.health = Math.max(0, this.vitals.health - decision.inflictBiteDamage);
+        this.trauma = Math.min(1, this.trauma + 0.5);
+        amazonAudio.playAnimalStrike();
+        this.spawnBurst(this.playerPos, 12);
+
+        if (decision.inflictPoison) {
+          this.vitals.poisoned = true;
+          this.callbacks.onSurvivalToast('Picada de Jararaca! Você foi envenenado — use Antídoto [2]!');
+        } else {
+          this.callbacks.onSurvivalToast('Mordida de Jacaré! Corra [SHIFT] ou use a Lanterna [L]!');
+        }
+      }
+
+      if (this.vitals.health <= 0.01) {
+        this.handlePlayerFootDefeat();
+        return;
+      }
+
+      // Track closest proximity alert for HUD + sound
+      if (decision.warnLevel !== 'none' && distToPlayer < closestAlertDist) {
+        closestAlertDist = distToPlayer;
+        const label =
+          w.kind === 'jacare'
+            ? 'Jacaré na Margem'
+            : w.kind === 'sucuri'
+              ? 'Sucuri Escondida'
+              : 'Jararaca na Trilha';
+        const tip =
+          w.kind === 'jacare'
+            ? 'Use a Lanterna [L] ou corra [SHIFT] para fazê-lo recuar'
+            : w.kind === 'sucuri'
+              ? 'Mantenha distância ou prepare [ESPAÇO] se for preso'
+              : 'Desvie da trilha — causa veneno (cure com Antídoto [2])';
+        closestAlert = {
+          kind: w.kind,
+          label,
+          tip,
+          level: decision.warnLevel,
+          distanceM: Math.max(1, Math.round(distToPlayer)),
+        };
+      }
+    }
+
+    if (closestAlert && this.wildlifeAudioCooldown <= 0) {
+      amazonAudio.playWildlifeWarn(closestAlert.kind);
+      this.wildlifeAudioCooldown = closestAlert.level === 'danger' ? 2.4 : 4.2;
+    }
+    this.wildlifeAlert = closestAlert;
+  }
+
   private updateFootMovement(dt: number): void {
+    // Locked in place while grappled by Sucuri
+    if (this.grappledByWildlifeId) {
+      this.isFootMoving = false;
+      this.isFootSprinting = false;
+      this.denis.group.position.copy(this.playerPos);
+      this.denis.group.rotation.set(0, this.playerYaw, Math.sin(this.elapsed * 22) * 0.08);
+      return;
+    }
+
     const forward =
       (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) -
       (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
     const right =
       (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) -
       (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
-    const sprinting = Boolean(this.keys['ShiftLeft'] || this.keys['ShiftRight']);
-    const speed = sprinting ? 13.2 : 9.4;
+    const wantsSprint = Boolean(this.keys['ShiftLeft'] || this.keys['ShiftRight']);
+    const sprinting = wantsSprint && this.vitals.energy > 4;
+    const floodedMult = this.inFloodedWater
+      ? this.syncState.gear.hasBoots
+        ? 1.18
+        : 0.68
+      : 1.0;
+    const speed = (sprinting ? 13.4 : 9.4) * floodedMult;
     let moving = false;
 
     if (forward !== 0 || right !== 0) {
@@ -1497,10 +2045,27 @@ export class AmazonWorldEngine {
       const candX = this.playerPos.x + nx * speed * dt;
       const candZ = this.playerPos.z + nz * speed * dt;
 
+      // Prevent walking straight through uncleared thorny vine barriers
+      let blockedByVine = false;
+      this.tradeWorld.blockedTrails.forEach((trail) => {
+        if (trail.cleared || trail.spec.municipality !== this.dockedMunicipality) return;
+        const distTrail = Math.hypot(candX - trail.pos.x, candZ - trail.pos.z);
+        if (distTrail < 2.2) {
+          blockedByVine = true;
+        }
+      });
+
       const m = MUNICIPALITIES[this.dockedMunicipality];
+      const biome = MUNICIPALITY_BIOMES[this.dockedMunicipality];
       const distCenter = Math.hypot(candX - m.islandCenter[0], candZ - m.islandCenter[1]);
+      const distForest = Math.hypot(candX - biome.forestCenter[0], candZ - biome.forestCenter[1]);
       const distPier = Math.hypot(candX - m.pierPosition[0], candZ - m.pierPosition[1]);
-      if (distCenter <= m.islandRadius - 0.5 || distPier <= 6.2) {
+      if (
+        !blockedByVine &&
+        (distCenter <= m.islandRadius - 0.4 ||
+          distForest <= biome.forestRadius - 0.5 ||
+          distPier <= 6.2)
+      ) {
         this.playerPos.x = candX;
         this.playerPos.z = candZ;
       }
@@ -1511,6 +2076,9 @@ export class AmazonWorldEngine {
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.playerYaw += diff * (1 - Math.exp(-12 * dt));
     }
+
+    this.isFootMoving = moving;
+    this.isFootSprinting = moving && sprinting;
 
     const groundInfo = getIslandHeightAt(this.playerPos.x, this.playerPos.z);
     const groundY = Math.max(0.95, groundInfo.height);
@@ -1606,11 +2174,13 @@ export class AmazonWorldEngine {
     const nextX = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt;
     const nextZ = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
 
-    let blocked = Math.hypot(nextX, nextZ) > 136;
+    let blocked = Math.hypot(nextX, nextZ) > 165;
     if (!blocked) {
       for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
         const m = MUNICIPALITIES[id];
+        const biome = MUNICIPALITY_BIOMES[id];
         const dist = Math.hypot(nextX - m.islandCenter[0], nextZ - m.islandCenter[1]);
+        const distForest = Math.hypot(nextX - biome.forestCenter[0], nextZ - biome.forestCenter[1]);
         if (dist < m.islandRadius + 3.2) {
           blocked = true;
           const pushAngle = Math.atan2(
@@ -1619,6 +2189,17 @@ export class AmazonWorldEngine {
           );
           this.boatPos.x = m.islandCenter[0] + Math.cos(pushAngle) * (m.islandRadius + 3.3);
           this.boatPos.z = m.islandCenter[1] + Math.sin(pushAngle) * (m.islandRadius + 3.3);
+          this.boatSpeed *= 0.62;
+          break;
+        }
+        if (distForest < biome.forestRadius + 3.0) {
+          blocked = true;
+          const pushAngle = Math.atan2(
+            this.boatPos.z - biome.forestCenter[1],
+            this.boatPos.x - biome.forestCenter[0],
+          );
+          this.boatPos.x = biome.forestCenter[0] + Math.cos(pushAngle) * (biome.forestRadius + 3.1);
+          this.boatPos.z = biome.forestCenter[1] + Math.sin(pushAngle) * (biome.forestRadius + 3.1);
           this.boatSpeed *= 0.62;
           break;
         }
@@ -1807,6 +2388,22 @@ export class AmazonWorldEngine {
       }
     });
 
+    this.forestWorld.chests.forEach((chest, chestId) => {
+      if (chest.opened || chest.spec.municipality !== this.dockedMunicipality) return;
+      const dist = Math.hypot(this.playerPos.x - chest.pos.x, this.playerPos.z - chest.pos.z);
+      if (dist < 3.9 && dist < bestDist) {
+        bestDist = dist;
+        best = {
+          id: `chest_${chestId}`,
+          kind: 'chest',
+          label: `Abrir ${chest.spec.label}`,
+          sublabel: `+R$ ${chest.spec.rewardCoins} · Frutas & Antídoto`,
+          municipality: chest.spec.municipality,
+          chestId,
+        };
+      }
+    });
+
     for (const npc of this.npcEntries) {
       const dist = Math.hypot(this.playerPos.x - npc.pos.x, this.playerPos.z - npc.pos.z);
       if (dist < 4.8 && dist < bestDist) {
@@ -1836,6 +2433,77 @@ export class AmazonWorldEngine {
         };
       }
     }
+
+    // Port Feira Market Stalls
+    this.tradeWorld.marketStalls.forEach((stall, stallId) => {
+      if (stall.spec.municipality !== this.dockedMunicipality) return;
+      const dist = Math.hypot(this.playerPos.x - stall.pos.x, this.playerPos.z - stall.pos.z);
+      if (dist < 4.8 && dist < bestDist) {
+        bestDist = dist;
+        best = {
+          id: stallId,
+          kind: 'market',
+          label: `Feira & Loja · ${MUNICIPALITIES[stall.spec.municipality].name}`,
+          sublabel: `${stall.spec.vendorName} · Venda de peixes/frutas e equipamentos`,
+          municipality: stall.spec.municipality,
+        };
+      }
+    });
+
+    // Fishing Spots (Rivers & Igarapés)
+    this.tradeWorld.fishingSpots.forEach((spot, spotId) => {
+      if (spot.spec.municipality !== this.dockedMunicipality) return;
+      const dist = Math.hypot(this.playerPos.x - spot.pos.x, this.playerPos.z - spot.pos.z);
+      if (dist < 4.5 && dist < bestDist) {
+        bestDist = dist;
+        best = {
+          id: spotId,
+          kind: 'fishing',
+          label: `Pescar · ${spot.spec.label}`,
+          sublabel: 'Minigame de pesca [E ou G] · Peixes locais',
+          municipality: spot.spec.municipality,
+          spotId,
+        };
+      }
+    });
+
+    // Wild Fruits & Forest Finds (Forage)
+    this.tradeWorld.forageSpots.forEach((spot, forageId) => {
+      if (spot.collected || spot.spec.municipality !== this.dockedMunicipality) return;
+      const dist = Math.hypot(this.playerPos.x - spot.pos.x, this.playerPos.z - spot.pos.z);
+      if (dist < 3.6 && dist < bestDist) {
+        bestDist = dist;
+        best = {
+          id: forageId,
+          kind: 'forage',
+          label: `Colher ${spot.spec.label}`,
+          sublabel: 'Vai para sua mochila (coma ou venda na Feira)',
+          municipality: spot.spec.municipality,
+          forageId,
+        };
+      }
+    });
+
+    // Blocked Thorny-Vine Trails (Requires Facão da Mata)
+    this.tradeWorld.blockedTrails.forEach((trail, trailId) => {
+      if (trail.cleared || trail.spec.municipality !== this.dockedMunicipality) return;
+      const dist = Math.hypot(this.playerPos.x - trail.pos.x, this.playerPos.z - trail.pos.z);
+      if (dist < 4.4 && dist < bestDist) {
+        bestDist = dist;
+        best = {
+          id: trailId,
+          kind: 'blocked_trail',
+          label: this.syncState.gear.hasMachete
+            ? `Cortar Cipós com Facão · ${trail.spec.label}`
+            : `Trilha Fechada · ${trail.spec.label}`,
+          sublabel: this.syncState.gear.hasMachete
+            ? 'Abre passagem e revela item raro da floresta!'
+            : 'Compre o Facão da Mata na Feira do porto para abrir',
+          municipality: trail.spec.municipality,
+          trailId,
+        };
+      }
+    });
 
     const curM = MUNICIPALITIES[this.dockedMunicipality];
     const distPier = Math.hypot(
@@ -1912,6 +2580,30 @@ export class AmazonWorldEngine {
       }
     });
 
+    // Show forest chests, active nearby wildlife, fishing decks & port Feira on radar when on foot
+    if (this.mode === 'foot') {
+      this.tradeWorld.marketStalls.forEach((stall, id) => {
+        if (stall.spec.municipality === this.dockedMunicipality) {
+          radarBlips.push({ id, x: stall.pos.x, z: stall.pos.z, kind: 'market' });
+        }
+      });
+      this.tradeWorld.fishingSpots.forEach((spot, id) => {
+        if (spot.spec.municipality === this.dockedMunicipality) {
+          radarBlips.push({ id, x: spot.pos.x, z: spot.pos.z, kind: 'fishing' });
+        }
+      });
+      this.forestWorld.chests.forEach((chest, id) => {
+        if (!chest.opened && chest.spec.municipality === this.dockedMunicipality) {
+          radarBlips.push({ id, x: chest.pos.x, z: chest.pos.z, kind: 'chest' });
+        }
+      });
+      for (const w of this.forestWorld.wildlife) {
+        if (w.municipality === this.dockedMunicipality) {
+          radarBlips.push({ id: w.id, x: w.pos.x, z: w.pos.z, kind: 'wildlife' });
+        }
+      }
+    }
+
     const nearbyHostiles =
       this.activeTargets.filter((t) => !t.disabled && Math.hypot(t.pos.x - px, t.pos.z - pz) < 55).length +
       this.pursuers.filter((p) => p.active && Math.hypot(p.pos.x - px, p.pos.z - pz) < 60).length;
@@ -1957,6 +2649,16 @@ export class AmazonWorldEngine {
       activeObjectivePos: objPos,
       radarBlips,
       isBoosting: this.isBoosting,
+      playerHealth: Math.round(this.vitals.health),
+      playerHunger: Math.round(this.vitals.hunger),
+      playerEnergy: Math.round(this.vitals.energy),
+      isPoisoned: this.vitals.poisoned,
+      flashlightOn: this.vitals.flashlightOn,
+      grappleActive: this.grappledByWildlifeId !== null,
+      grappleProgress: Math.round(this.grappleProgress),
+      wildlifeAlert: this.wildlifeAlert,
+      inForestZone: this.inForestZone,
+      inFloodedWater: this.inFloodedWater,
     });
   }
 
@@ -1978,6 +2680,8 @@ export class AmazonWorldEngine {
     this.textures.dispose();
     this.rainforest.dispose();
     this.enhanced.dispose();
+    this.forestWorld.dispose();
+    this.tradeWorld.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();

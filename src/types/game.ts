@@ -10,6 +10,42 @@ export type GameScreen = 'title' | 'playing';
 
 export type TimeOfDayPreset = 'manha' | 'entardecer' | 'crepusculo';
 
+export type BiomeDifficulty = 'facil' | 'medio' | 'dificil' | 'muito_dificil';
+
+export type WildlifeKind = 'jacare' | 'sucuri' | 'jararaca';
+
+export interface MunicipalityBiomeConfig {
+  municipality: MunicipalityId;
+  difficulty: BiomeDifficulty;
+  difficultyLabel: string;
+  biomeTitle: string;
+  hazardSummary: string;
+  forestCenter: [number, number];
+  forestRadius: number;
+  speedMultiplier: number;
+  aggroMultiplier: number;
+  extraFogDensity: number;
+  hasFloodedVarzea: boolean;
+}
+
+export interface ForestChestSpec {
+  id: string;
+  municipality: MunicipalityId;
+  label: string;
+  pos: [number, number];
+  rewardCoins: number;
+  rewardFood: number;
+  rewardAntidotes: number;
+}
+
+export interface WildlifeAlertInfo {
+  kind: WildlifeKind;
+  label: string;
+  tip: string;
+  level: 'near' | 'danger';
+  distanceM: number;
+}
+
 export type MissionPhaseId =
   | 'fase1_porto'
   | 'fase1_corrida'
@@ -22,11 +58,84 @@ export type MissionPhaseId =
   | 'fase5_coracao'
   | 'livre';
 
+export type FishRarity = 'comum' | 'incomum' | 'raro' | 'lendario';
+
+export type TradeItemId =
+  | 'fish_jaraqui'
+  | 'fish_matrinxa'
+  | 'fish_tucunare'
+  | 'fish_tambaqui'
+  | 'fish_pirarucu'
+  | 'fruit_acai'
+  | 'fruit_cupuacu'
+  | 'fruit_castanha'
+  | 'forest_resina'
+  | 'forest_orquidea'
+  | 'forest_ceramica';
+
+export type ShopItemId =
+  | 'rod_upgrade'
+  | 'bait_pack'
+  | 'fishing_net'
+  | 'machete'
+  | 'flashlight_upgrade'
+  | 'antidote_pack'
+  | 'food_pack'
+  | 'swamp_boots'
+  | 'backpack_upgrade';
+
+export type InventoryMap = Partial<Record<TradeItemId, number>>;
+
+export interface GearState {
+  rodLevel: 1 | 2 | 3;
+  hasNet: boolean;
+  hasMachete: boolean;
+  hasStrongFlashlight: boolean;
+  hasBoots: boolean;
+  backpackLevel: 1 | 2 | 3;
+}
+
+export interface FishingSpotSpec {
+  id: string;
+  municipality: MunicipalityId;
+  label: string;
+  waterType: 'rio' | 'igarape';
+  pos: [number, number];
+}
+
+export interface MarketStallSpec {
+  id: string;
+  municipality: MunicipalityId;
+  vendorName: string;
+  stallTitle: string;
+  pos: [number, number];
+}
+
+export interface BlockedTrailSpec {
+  id: string;
+  municipality: MunicipalityId;
+  label: string;
+  pos: [number, number];
+  rewardItemId: TradeItemId;
+  rewardCoins: number;
+}
+
+export interface ForageSpotSpec {
+  id: string;
+  municipality: MunicipalityId;
+  itemId: TradeItemId;
+  label: string;
+  pos: [number, number];
+}
+
 export type ActiveModal =
   | null
   | { type: 'dialogue'; targetId: string }
   | { type: 'boat_prep' }
   | { type: 'workshop' }
+  | { type: 'fishing'; spotId: string; municipality: MunicipalityId }
+  | { type: 'market'; municipality: MunicipalityId }
+  | { type: 'inventory' }
   | { type: 'guardian_puzzle'; municipality: Exclude<MunicipalityId, 'manaus'> }
   | { type: 'atlas'; tab?: 'map' | 'pages' | 'missions'; pageId?: string }
   | { type: 'pause' }
@@ -110,20 +219,45 @@ export interface DialogueSpeaker {
 
 export interface InteractableHint {
   id: string;
-  kind: 'npc' | 'pier_board' | 'pier_dock' | 'page' | 'shrine' | 'buoy' | 'crate';
+  kind:
+    | 'npc'
+    | 'pier_board'
+    | 'pier_dock'
+    | 'page'
+    | 'shrine'
+    | 'buoy'
+    | 'crate'
+    | 'chest'
+    | 'fishing'
+    | 'market'
+    | 'forage'
+    | 'blocked_trail';
   label: string;
   sublabel?: string;
   municipality: MunicipalityId;
   pageId?: string;
   speakerId?: string;
   crateId?: string;
+  chestId?: string;
+  spotId?: string;
+  trailId?: string;
+  forageId?: string;
 }
 
 export interface RadarBlip {
   id: string;
   x: number;
   z: number;
-  kind: 'checkpoint' | 'enemy' | 'objective' | 'crate' | 'boss';
+  kind:
+    | 'checkpoint'
+    | 'enemy'
+    | 'objective'
+    | 'crate'
+    | 'boss'
+    | 'wildlife'
+    | 'chest'
+    | 'fishing'
+    | 'market';
 }
 
 export interface LiveTelemetry {
@@ -149,6 +283,17 @@ export interface LiveTelemetry {
   activeObjectivePos: [number, number] | null;
   radarBlips: RadarBlip[];
   isBoosting: boolean;
+  // Character survival & wildlife exploration telemetry
+  playerHealth: number; // 0..100
+  playerHunger: number; // 0..100
+  playerEnergy: number; // 0..100
+  isPoisoned: boolean;
+  flashlightOn: boolean;
+  grappleActive: boolean;
+  grappleProgress: number; // 0..100
+  wildlifeAlert: WildlifeAlertInfo | null;
+  inForestZone: boolean;
+  inFloodedWater: boolean;
 }
 
 export interface MissionBannerEvent {
@@ -176,6 +321,14 @@ export interface PersistedExpeditionState {
   seals: Record<GuardianSealId, boolean>;
   collectedPageIds: string[];
   collectedCrateIds: string[];
+  openedChestIds: string[];
+  clearedTrailIds: string[];
+  collectedForageIds: string[];
+  foodCount: number;
+  antidoteCount: number;
+  baitCount: number;
+  inventory: InventoryMap;
+  gear: GearState;
   visitedMunicipalities: MunicipalityId[];
   trackedMunicipality: MunicipalityId;
   heartAwakened: boolean;

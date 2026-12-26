@@ -217,6 +217,90 @@ class AmazonAudioEngine {
     this.playTone(523.25, 0.14, 'triangle', 0.1, 0.08);
     this.playTone(783.99, 0.26, 'sine', 0.12, 0.16);
   }
+
+  public playWildlifeWarn(kind: 'jacare' | 'sucuri' | 'jararaca'): void {
+    if (kind === 'jacare') {
+      // Deep low guttural caiman growl
+      this.playTone(92, 0.34, 'sawtooth', 0.09, 0, 68);
+      this.playTone(62, 0.36, 'triangle', 0.08, 0.04, 52);
+    } else if (kind === 'sucuri') {
+      // Low slithering rustle & coil warning
+      this.playTone(170, 0.22, 'sawtooth', 0.07, 0, 125);
+      this.playTone(310, 0.16, 'triangle', 0.05, 0.14, 210);
+    } else {
+      // Sharp pit-viper hiss/rattle
+      this.playTone(1380, 0.06, 'sawtooth', 0.055, 0, 960);
+      this.playTone(1520, 0.06, 'sawtooth', 0.055, 0.07, 1020);
+      this.playTone(1340, 0.08, 'sawtooth', 0.05, 0.14, 880);
+    }
+  }
+
+  public playAnimalStrike(): void {
+    this.playTone(165, 0.22, 'sawtooth', 0.15, 0, 58);
+    this.playTone(98, 0.26, 'square', 0.1, 0.02, 42);
+  }
+
+  public playGrappleTap(): void {
+    this.playTone(310, 0.06, 'triangle', 0.09, 0, 440);
+  }
+
+  public playGrappleBreak(): void {
+    this.playTone(440, 0.12, 'triangle', 0.11, 0, 660);
+    this.playTone(660, 0.2, 'sine', 0.12, 0.07, 880);
+  }
+
+  public playFlashlightToggle(on: boolean): void {
+    this.playTone(on ? 680 : 460, 0.055, 'triangle', 0.07, 0, on ? 880 : 320);
+  }
+
+  public playEat(): void {
+    this.playTone(390, 0.09, 'sine', 0.08, 0, 510);
+    this.playTone(510, 0.12, 'triangle', 0.08, 0.08, 620);
+  }
+
+  public playAntidote(): void {
+    this.playTone(523.25, 0.14, 'sine', 0.09, 0, 659.25);
+    this.playTone(783.99, 0.22, 'sine', 0.1, 0.1, 1046.5);
+  }
+
+  public playChestOpen(): void {
+    const notes = [392, 523.25, 659.25, 783.99];
+    notes.forEach((f, idx) => {
+      this.playTone(f, 0.2, 'triangle', 0.1, idx * 0.06);
+    });
+  }
+
+  public playFishCast(): void {
+    this.playTone(460, 0.14, 'sine', 0.08, 0, 210);
+    this.playTone(180, 0.16, 'triangle', 0.06, 0.1, 110);
+  }
+
+  public playFishBite(): void {
+    this.playTone(580, 0.09, 'triangle', 0.12, 0, 860);
+    this.playTone(760, 0.12, 'sine', 0.12, 0.08, 980);
+  }
+
+  public playFishCatch(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, idx) => {
+      this.playTone(f, 0.18, 'triangle', 0.11, idx * 0.065);
+    });
+  }
+
+  public playMacheteSlash(): void {
+    this.playTone(520, 0.09, 'sawtooth', 0.11, 0, 140);
+    this.playTone(260, 0.12, 'triangle', 0.09, 0.05, 95);
+  }
+
+  public playCoins(): void {
+    this.playTone(987.77, 0.1, 'sine', 0.09, 0);
+    this.playTone(1318.51, 0.18, 'sine', 0.1, 0.07);
+  }
+
+  public playForage(): void {
+    this.playTone(440, 0.1, 'triangle', 0.08, 0, 560);
+    this.playTone(620, 0.14, 'sine', 0.09, 0.07);
+  }
 }
 
 export const amazonAudio = new AmazonAudioEngine();

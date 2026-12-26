@@ -1,4 +1,4 @@
-import { Wrench, Zap, Shield, Radio, Fuel } from 'lucide-react';
+import { Apple, FlaskConical, Wrench, Zap, Shield, Radio, Fuel } from 'lucide-react';
 import {
   canPurchaseUpgrade,
   computeBoatStats,
@@ -16,7 +16,10 @@ interface WorkshopModalProps {
   maxHullHp: number;
   fuel: number;
   maxFuel: number;
+  foodCount: number;
+  antidoteCount: number;
   onBuyUpgrade: (key: keyof BoatUpgrades) => void;
+  onBuySurvivalSupply: (kind: 'food' | 'antidote') => void;
   onRepairAndRefuel: () => void;
   onClose: () => void;
 }
@@ -36,7 +39,10 @@ export function WorkshopModal({
   maxHullHp,
   fuel,
   maxFuel,
+  foodCount,
+  antidoteCount,
   onBuyUpgrade,
+  onBuySurvivalSupply,
   onRepairAndRefuel,
   onClose,
 }: WorkshopModalProps) {
@@ -171,6 +177,56 @@ export function WorkshopModal({
               </div>
             );
           })}
+        </div>
+
+        {/* Jungle Exploration Supplies (Food & Antidote) */}
+        <div className="pt-2 border-t border-[#241d15]/12 space-y-2.5">
+          <div className="text-xs font-semibold text-[#5c4d3c]">
+            Suprimentos de Sobrevivência na Floresta
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="p-3.5 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 font-bold text-xs text-[#1d1710]">
+                  <Apple className="w-3.5 h-3.5 text-[#c97a16]" />
+                  <span>Cesta de Açaí &amp; Frutas</span>
+                  <span className="font-mono text-[11px] text-[#174635]">(x{foodCount})</span>
+                </div>
+                <p className="text-[11px] text-[#5c4d3c]">
+                  Tecla [1] · Restaura +55 Fome e +10 Vida na mata.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={coins < 20}
+                onClick={() => onBuySurvivalSupply('food')}
+                className="px-3 py-2 rounded-lg bg-[#143329] text-[#f6efe2] text-xs font-semibold hover:bg-[#1e4b3d] disabled:opacity-45 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                +2 · R$ 20
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 font-bold text-xs text-[#1d1710]">
+                  <FlaskConical className="w-3.5 h-3.5 text-[#1a7a42]" />
+                  <span>Kit de Antídoto</span>
+                  <span className="font-mono text-[11px] text-[#174635]">(x{antidoteCount})</span>
+                </div>
+                <p className="text-[11px] text-[#5c4d3c]">
+                  Tecla [2] · Cura veneno de Jararaca e +15 Vida.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={coins < 25}
+                onClick={() => onBuySurvivalSupply('antidote')}
+                className="px-3 py-2 rounded-lg bg-[#143329] text-[#f6efe2] text-xs font-semibold hover:bg-[#1e4b3d] disabled:opacity-45 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                +2 · R$ 25
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Emergency Field Repair & Refuel */}

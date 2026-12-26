@@ -320,9 +320,9 @@ export function getMissionWaypoints(phase: MissionPhaseId): Array<[number, numbe
       return [
         [24, 34],
         [36, 12],
-        [26, -24],
-        [-14, -30],
-        [-22, 18],
+        [34, -30],
+        [-22, -48],
+        [-26, 16],
       ];
     case 'fase4_comboio':
       return [

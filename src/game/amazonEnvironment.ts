@@ -159,7 +159,7 @@ export function createAmazonSkyDome(initial: TimeOfDayPreset): SkyDomeHandle {
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(320, 28, 18), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(400, 28, 18), mat);
   mesh.frustumCulled = false;
 
   return {

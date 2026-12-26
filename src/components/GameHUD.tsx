@@ -1,8 +1,13 @@
 import {
+  AlertTriangle,
+  Apple,
+  Backpack,
   BookOpen,
   ChevronDown,
   ChevronUp,
   Compass,
+  Flashlight,
+  FlaskConical,
   Pause,
   Radio,
   Sun,
@@ -12,6 +17,7 @@ import {
 } from 'lucide-react';
 import { MUNICIPALITIES, MUNICIPALITY_ORDER } from '../data/worldData';
 import { getRankTitle, MISSION_PHASES } from '../game/missionLogic';
+import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type {
   GuardianSealId,
   LiveTelemetry,
@@ -33,6 +39,8 @@ interface GameHUDProps {
   maxCargoKg: number;
   fuel: number;
   maxFuel: number;
+  foodCount: number;
+  antidoteCount: number;
   timeOfDay: TimeOfDayPreset;
   trackedMunicipality: MunicipalityId;
   dockCollapsed: boolean;
@@ -44,9 +52,14 @@ interface GameHUDProps {
   onCycleTimeOfDay: () => void;
   onOpenAtlas: () => void;
   onOpenWorkshop: () => void;
+  onOpenInventory: () => void;
   onOpenPause: () => void;
   onInteractClick: () => void;
   onSonicPulseClick: () => void;
+  onToggleFlashlight: () => void;
+  onUseFood: () => void;
+  onUseAntidote: () => void;
+  onTapGrappleEscape: () => void;
   onSelectTracked: (id: MunicipalityId) => void;
 }
 
@@ -62,13 +75,14 @@ function formatTimer(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+const RADAR_WORLD_EXTENT = 152;
+
 function worldToRadar(x: number, z: number): { rx: number; ry: number } {
-  // World spans roughly [-140..140] -> map to [10..150] inside 160x160 SVG
-  const clampedX = Math.max(-135, Math.min(135, x));
-  const clampedZ = Math.max(-135, Math.min(135, z));
+  const clampedX = Math.max(-RADAR_WORLD_EXTENT, Math.min(RADAR_WORLD_EXTENT, x));
+  const clampedZ = Math.max(-RADAR_WORLD_EXTENT, Math.min(RADAR_WORLD_EXTENT, z));
   return {
-    rx: 80 + (clampedX / 135) * 68,
-    ry: 80 + (clampedZ / 135) * 68,
+    rx: 80 + (clampedX / RADAR_WORLD_EXTENT) * 70,
+    ry: 80 + (clampedZ / RADAR_WORLD_EXTENT) * 70,
   };
 }
 
@@ -84,6 +98,8 @@ export function GameHUD({
   maxCargoKg,
   fuel,
   maxFuel,
+  foodCount,
+  antidoteCount,
   timeOfDay,
   trackedMunicipality,
   dockCollapsed,
@@ -95,16 +111,32 @@ export function GameHUD({
   onCycleTimeOfDay,
   onOpenAtlas,
   onOpenWorkshop,
+  onOpenInventory,
   onOpenPause,
   onInteractClick,
   onSonicPulseClick,
+  onToggleFlashlight,
+  onUseFood,
+  onUseAntidote,
+  onTapGrappleEscape,
   onSelectTracked,
 }: GameHUDProps) {
   const phaseMeta = MISSION_PHASES[missionPhase];
   const sealsDone = Object.values(seals).filter(Boolean).length;
-  const hpPct = Math.max(0, Math.min(100, Math.round((telemetry.hullHp / Math.max(1, telemetry.maxHullHp)) * 100)));
+  const hpPct = Math.max(
+    0,
+    Math.min(100, Math.round((telemetry.hullHp / Math.max(1, telemetry.maxHullHp)) * 100)),
+  );
   const fuelPct = Math.max(0, Math.min(100, Math.round((fuel / Math.max(1, maxFuel)) * 100)));
+
+  const playerHealthPct = Math.max(0, Math.min(100, Math.round(telemetry.playerHealth)));
+  const playerHungerPct = Math.max(0, Math.min(100, Math.round(telemetry.playerHunger)));
+  const playerEnergyPct = Math.max(0, Math.min(100, Math.round(telemetry.playerEnergy)));
+
   const lowHullDanger = telemetry.playerMode === 'boat' && hpPct <= 30;
+  const lowLifeDanger = playerHealthPct <= 30;
+  const biome = MUNICIPALITY_BIOMES[telemetry.nearestMunicipality];
+  const diffColors = getDifficultyBadgeColors(biome.difficulty);
 
   const playerRadar = worldToRadar(telemetry.playerX, telemetry.playerZ);
   const objRadar = telemetry.activeObjectivePos
@@ -114,19 +146,27 @@ export function GameHUD({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3.5 md:p-5">
-      {/* Subtle Peripheral Low-HP Danger Vignette */}
-      {lowHullDanger && (
+      {/* Subtle Peripheral Danger / Poison Vignette */}
+      {(lowHullDanger || lowLifeDanger) && (
         <div
           className="fixed inset-0 pointer-events-none"
           style={{
-            boxShadow: 'inset 0 0 90px rgba(217, 56, 41, 0.55)',
+            boxShadow: 'inset 0 0 95px rgba(217, 56, 41, 0.58)',
+          }}
+        />
+      )}
+      {telemetry.isPoisoned && !(lowHullDanger || lowLifeDanger) && (
+        <div
+          className="fixed inset-0 pointer-events-none"
+          style={{
+            boxShadow: 'inset 0 0 85px rgba(68, 214, 92, 0.42)',
           }}
         />
       )}
 
       {/* ── TOP PERIMETER ROW ── */}
       <div className="flex items-start justify-between gap-3">
-        {/* Top-Left: Active Mission / Phase Tracker */}
+        {/* Top-Left: Active Mission / Phase Tracker + Biome Difficulty */}
         <div className="bg-[#0b1c17]/92 border border-[#e5a93c]/35 rounded-lg px-3.5 py-2.5 max-w-md shadow-lg">
           <div className="flex items-center justify-between gap-3 text-[11px] font-mono tabular-nums">
             <span className="text-[#e5a93c] font-semibold truncate">{phaseMeta.chapterName}</span>
@@ -159,10 +199,30 @@ export function GameHUD({
           <div className="text-xs text-[#d7e5df] leading-snug mt-0.5">
             {phaseMeta.shortObjective}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-[#8fb8ab] mt-1 flex items-center gap-2">
-            <span>Distância: {telemetry.targetDistanceM} m</span>
-            <span aria-hidden="true">·</span>
-            <span>{telemetry.playerMode === 'boat' ? `${telemetry.speedKnots} nós` : 'A pé'}</span>
+
+          {/* Location + Difficulty Tier Strip */}
+          <div className="mt-1.5 pt-1.5 border-t border-[#f6efe2]/10 flex flex-wrap items-center gap-2 text-[10px] font-mono tabular-nums">
+            <span
+              className="px-1.5 py-0.5 rounded font-semibold border"
+              style={{
+                backgroundColor: diffColors.bg,
+                color: diffColors.text,
+                borderColor: diffColors.border,
+              }}
+              title={biome.hazardSummary}
+            >
+              {MUNICIPALITIES[telemetry.nearestMunicipality].name} · {biome.difficultyLabel}
+            </span>
+            {telemetry.inForestZone && (
+              <span className="text-[#78e6a8] font-semibold">Mata Explorável</span>
+            )}
+            {telemetry.inFloodedWater && (
+              <span className="text-[#5cd6f5] font-semibold">Várzea Alagada</span>
+            )}
+            <span className="text-[#8fb8ab]">
+              {telemetry.targetDistanceM}m ·{' '}
+              {telemetry.playerMode === 'boat' ? `${telemetry.speedKnots} nós` : 'A pé'}
+            </span>
           </div>
         </div>
 
@@ -188,10 +248,24 @@ export function GameHUD({
                 onOpenWorkshop();
               }}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#e5a93c] hover:bg-[#f0ba52] text-xs font-semibold text-[#142019] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              title="Estaleiro e Melhorias do Barco (U)"
+              title="Estaleiro, Melhorias e Suprimentos (U)"
             >
               <Wrench className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Estaleiro [U]</span>
+            </button>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenInventory();
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#17382d] hover:bg-[#1f493b] text-xs font-medium text-[#f6efe2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              title="Abrir Inventário e Carga (I)"
+            >
+              <Backpack className="w-3.5 h-3.5 text-[#5ce08b]" />
+              <span className="hidden sm:inline">Mochila [I]</span>
             </button>
 
             <button
@@ -205,7 +279,9 @@ export function GameHUD({
               title="Abrir Atlas, Missões e Mapa (M)"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#e5a93c]" />
-              <span className="hidden sm:inline">Atlas {collectedPagesCount}/{totalPagesCount}</span>
+              <span className="hidden sm:inline">
+                Atlas {collectedPagesCount}/{totalPagesCount}
+              </span>
             </button>
 
             <button
@@ -252,7 +328,7 @@ export function GameHUD({
             </button>
           </div>
 
-          {/* GTA-Style Wanted / River Alert Stars (only lit when danger/chase active) */}
+          {/* GTA-Style Wanted / River Alert Stars */}
           {telemetry.wantedStars > 0 && (
             <div
               className="flex items-center gap-1.5 bg-[#1f0d0c]/92 border border-[#e04a3a]/60 rounded-md px-3 py-1"
@@ -283,77 +359,158 @@ export function GameHUD({
         </div>
       </div>
 
-      {/* ── TRANSIENT GTA MISSION PASSED / STARTED BANNER ── */}
-      {missionBanner && (
-        <div className="mx-auto mt-3 text-center bg-[#0b1c17]/95 border-y-2 border-[#e5a93c] px-8 py-3.5 rounded-lg shadow-2xl max-w-lg">
-          <div className="text-[11px] font-mono tracking-widest text-[#45f2e4] font-semibold">
-            {missionBanner.kind === 'passed'
-              ? 'MISSÃO CUMPRIDA'
-              : missionBanner.kind === 'alert'
-                ? 'ALERTA FLUVIAL'
-                : 'NOVA FASE INICIADA'}
-          </div>
-          <div
-            className="text-2xl sm:text-3xl font-bold text-[#ffdf7a] leading-tight mt-0.5"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            {missionBanner.title}
-          </div>
-          <div className="text-xs sm:text-sm text-[#f6efe2] mt-1">{missionBanner.subtitle}</div>
-          {(missionBanner.rewardCoins || missionBanner.rewardRespect) && (
-            <div className="flex items-center justify-center gap-4 text-xs font-mono tabular-nums font-bold mt-2">
-              {missionBanner.rewardCoins ? (
-                <span className="text-[#5ce08b]">+R$ {missionBanner.rewardCoins}</span>
-              ) : null}
-              {missionBanner.rewardRespect ? (
-                <span className="text-[#e5a93c]">+{missionBanner.rewardRespect} Respeito</span>
-              ) : null}
+      {/* ── CENTER NOTIFICATIONS: Wildlife Alert / Mission Banner / Grapple Escape ── */}
+      <div className="flex flex-col items-center gap-2 my-auto pointer-events-none">
+        {/* Sucuri Grapple Interactive Escape Overlay */}
+        {telemetry.grappleActive && (
+          <div className="pointer-events-auto bg-[#250b0b]/96 border-2 border-[#ff5947] rounded-xl px-6 py-4 shadow-2xl max-w-md w-full text-center space-y-2.5">
+            <div className="flex items-center justify-center gap-2 text-xs font-mono font-bold text-[#ff9b8e] tracking-wider">
+              <AlertTriangle className="w-4 h-4 text-[#ff5947]" />
+              <span>ATAQUE DE SUCURI!</span>
             </div>
-          )}
-        </div>
-      )}
+            <div
+              className="text-xl sm:text-2xl font-bold text-[#ffdf7a] leading-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              Solte-se das voltas!
+            </div>
+            <p className="text-xs text-[#f6efe2]">
+              Aperte <strong className="text-[#ffdf7a]">[ESPAÇO]</strong> repetidamente ou clique no botão abaixo para escapar!
+            </p>
+            <div className="w-full h-3.5 rounded bg-[#4a1818] overflow-hidden border border-[#ff796b]/50">
+              <div
+                className="h-full bg-[#e5a93c] transition-all duration-75"
+                style={{ width: `${telemetry.grappleProgress}%` }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={onTapGrappleEscape}
+              className="w-full py-2.5 px-4 rounded-lg bg-[#e5a93c] hover:bg-[#f2ba54] text-[#142019] font-bold text-sm tracking-wide cursor-pointer"
+            >
+              ESCAPAR [ESPAÇO] · {telemetry.grappleProgress}%
+            </button>
+          </div>
+        )}
 
-      {!missionBanner && toastMessage && (
-        <div className="mx-auto mt-2 bg-[#102921]/95 border border-[#e5a93c]/65 text-[#f6efe2] text-xs sm:text-sm font-medium px-4 py-2 rounded-lg shadow-lg">
-          {toastMessage}
-        </div>
-      )}
+        {/* Wildlife Proximity Warning Banner */}
+        {!telemetry.grappleActive && telemetry.wildlifeAlert && (
+          <div
+            className={`flex items-center gap-3 px-4 py-2 rounded-lg border shadow-xl max-w-lg ${
+              telemetry.wildlifeAlert.level === 'danger'
+                ? 'bg-[#2c0d0c]/95 border-[#ff4f3d] text-[#ffe8e5]'
+                : 'bg-[#261b0b]/94 border-[#e5a93c] text-[#fff2d6]'
+            }`}
+            role="status"
+          >
+            <AlertTriangle
+              className={`w-5 h-5 shrink-0 ${
+                telemetry.wildlifeAlert.level === 'danger' ? 'text-[#ff5747]' : 'text-[#ffcf6b]'
+              }`}
+            />
+            <div className="text-left">
+              <div className="text-xs font-bold leading-tight flex items-center gap-2">
+                <span>
+                  {telemetry.wildlifeAlert.label} {telemetry.wildlifeAlert.level === 'danger' ? 'atacando!' : 'por perto'}
+                </span>
+                <span className="font-mono tabular-nums text-[11px] opacity-85">
+                  ({telemetry.wildlifeAlert.distanceM}m)
+                </span>
+              </div>
+              <div className="text-[11px] opacity-90 leading-snug">
+                {telemetry.wildlifeAlert.tip}
+              </div>
+            </div>
+          </div>
+        )}
 
-      {/* ── BOTTOM ROW: GTA Radar Minimap (Left) + Prompt & Collapsible Dock (Center) ── */}
-      <div className="flex items-end justify-between gap-4 mt-auto">
-        {/* Bottom-Left: GTA-Style Live Radar Minimap + Vitals Bars */}
-        <div className="hidden sm:flex flex-col gap-1.5 bg-[#0b1c17]/92 border border-[#f6efe2]/18 rounded-lg p-2 shadow-xl w-[174px] shrink-0">
-          <div className="relative w-[156px] h-[132px] rounded-md overflow-hidden border border-[#26c6b8]/30 bg-[#0d2729]">
-            <svg width="156" height="132" viewBox="0 0 160 160" className="w-full h-full">
-              {/* Dual river background (Rio Negro vs Solimões vs Amazonas) */}
+        {/* Transient GTA Mission Banner */}
+        {!telemetry.grappleActive && missionBanner && (
+          <div className="text-center bg-[#0b1c17]/95 border-y-2 border-[#e5a93c] px-8 py-3.5 rounded-lg shadow-2xl max-w-lg">
+            <div className="text-[11px] font-mono tracking-widest text-[#45f2e4] font-semibold">
+              {missionBanner.kind === 'passed'
+                ? 'MISSÃO CUMPRIDA'
+                : missionBanner.kind === 'alert'
+                  ? 'ALERTA NA SELVA'
+                  : 'NOVA FASE INICIADA'}
+            </div>
+            <div
+              className="text-2xl sm:text-3xl font-bold text-[#ffdf7a] leading-tight mt-0.5"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              {missionBanner.title}
+            </div>
+            <div className="text-xs sm:text-sm text-[#f6efe2] mt-1">{missionBanner.subtitle}</div>
+            {(missionBanner.rewardCoins || missionBanner.rewardRespect) && (
+              <div className="flex items-center justify-center gap-4 text-xs font-mono tabular-nums font-bold mt-2">
+                {missionBanner.rewardCoins ? (
+                  <span className="text-[#5ce08b]">+R$ {missionBanner.rewardCoins}</span>
+                ) : null}
+                {missionBanner.rewardRespect ? (
+                  <span className="text-[#e5a93c]">+{missionBanner.rewardRespect} Respeito</span>
+                ) : null}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!telemetry.grappleActive && !missionBanner && toastMessage && (
+          <div className="bg-[#102921]/95 border border-[#e5a93c]/65 text-[#f6efe2] text-xs sm:text-sm font-medium px-4 py-2 rounded-lg shadow-lg">
+            {toastMessage}
+          </div>
+        )}
+      </div>
+
+      {/* ── BOTTOM ROW: GTA Radar + Vitals (Left) + Actions & Collapsible Dock (Center) ── */}
+      <div className="flex items-end justify-between gap-4">
+        {/* Bottom-Left: Live Radar Minimap + Character Vitals (Vida, Fome, Energia) + Boat Strip */}
+        <div className="hidden sm:flex flex-col gap-1.5 bg-[#0b1c17]/94 border border-[#f6efe2]/18 rounded-lg p-2 shadow-xl w-[186px] shrink-0">
+          <div className="relative w-[168px] h-[132px] rounded-md overflow-hidden border border-[#26c6b8]/30 bg-[#0d2729]">
+            <svg width="168" height="132" viewBox="0 0 160 160" className="w-full h-full">
+              {/* Dual river background */}
               <rect x="0" y="0" width="160" height="160" fill="#0d2a2d" />
-              <path d="M 0 108 Q 52 94 92 115 L 160 112 L 160 160 L 0 160 Z" fill="#5b4223" fillOpacity="0.6" />
+              <path
+                d="M 0 108 Q 52 94 92 115 L 160 112 L 160 160 L 0 160 Z"
+                fill="#5b4223"
+                fillOpacity="0.6"
+              />
               <path d="M 96 0 L 160 0 L 160 160 L 96 160 Z" fill="#164b4f" fillOpacity="0.45" />
 
               {/* Grid crosshair */}
               <line x1="80" y1="0" x2="80" y2="160" stroke="#ffffff" strokeOpacity="0.06" />
               <line x1="0" y1="80" x2="160" y2="80" stroke="#ffffff" strokeOpacity="0.06" />
 
-              {/* 4 Amazonas Islands */}
+              {/* 4 Amazonas Islands + Explorable Forest Hinterland Lobes */}
               {MUNICIPALITY_ORDER.map((id) => {
                 const m = MUNICIPALITIES[id];
-                const pt = worldToRadar(m.islandCenter[0], m.islandCenter[1]);
-                const r = (m.islandRadius / 135) * 68;
+                const b = MUNICIPALITY_BIOMES[id];
+                const portPt = worldToRadar(m.islandCenter[0], m.islandCenter[1]);
+                const forestPt = worldToRadar(b.forestCenter[0], b.forestCenter[1]);
+                const portR = (m.islandRadius / RADAR_WORLD_EXTENT) * 70;
+                const forestR = (b.forestRadius / RADAR_WORLD_EXTENT) * 70;
                 return (
                   <g key={id}>
                     <circle
-                      cx={pt.rx}
-                      cy={pt.ry}
-                      r={r}
+                      cx={forestPt.rx}
+                      cy={forestPt.ry}
+                      r={forestR}
+                      fill="#1d4d31"
+                      stroke="#397d4f"
+                      strokeWidth="0.9"
+                    />
+                    <circle
+                      cx={portPt.rx}
+                      cy={portPt.ry}
+                      r={portR}
                       fill={seals[id] ? '#397d4f' : '#2d5c3f'}
                       stroke={m.accentHex}
-                      strokeWidth="1.4"
+                      strokeWidth="1.3"
                     />
                     <text
-                      x={pt.rx}
-                      y={pt.ry + r + 8}
+                      x={portPt.rx}
+                      y={portPt.ry + portR + 7.5}
                       textAnchor="middle"
-                      fontSize="7"
+                      fontSize="6.6"
                       fill="#dcebe5"
                       fontFamily="monospace"
                     >
@@ -371,13 +528,13 @@ export function GameHUD({
                   x2={objRadar.rx}
                   y2={objRadar.ry}
                   stroke="#ffdf7a"
-                  strokeWidth="1.5"
+                  strokeWidth="1.4"
                   strokeDasharray="3 3"
                   strokeOpacity="0.85"
                 />
               )}
 
-              {/* Live Blips: Checkpoints, Enemies, Bosses, Crates */}
+              {/* Live Blips: Checkpoints, Enemies, Bosses, Crates, Chests, Wildlife */}
               {telemetry.radarBlips.map((b) => {
                 const p = worldToRadar(b.x, b.z);
                 if (b.kind === 'enemy' || b.kind === 'boss') {
@@ -386,10 +543,38 @@ export function GameHUD({
                       key={b.id}
                       cx={p.rx}
                       cy={p.ry}
-                      r={b.kind === 'boss' ? 4.8 : 3.4}
+                      r={b.kind === 'boss' ? 4.6 : 3.2}
                       fill="#ff4233"
                       stroke="#ffd27d"
                       strokeWidth="1"
+                    />
+                  );
+                }
+                if (b.kind === 'wildlife') {
+                  return (
+                    <circle
+                      key={b.id}
+                      cx={p.rx}
+                      cy={p.ry}
+                      r="2.4"
+                      fill="#ff7838"
+                      stroke="#fff0c2"
+                      strokeWidth="0.7"
+                    />
+                  );
+                }
+                if (b.kind === 'chest') {
+                  return (
+                    <rect
+                      key={b.id}
+                      x={p.rx - 2.1}
+                      y={p.ry - 2.1}
+                      width="4.2"
+                      height="4.2"
+                      transform={`rotate(45 ${p.rx} ${p.ry})`}
+                      fill="#ffdf7a"
+                      stroke="#142019"
+                      strokeWidth="0.7"
                     />
                   );
                 }
@@ -399,10 +584,38 @@ export function GameHUD({
                       key={b.id}
                       cx={p.rx}
                       cy={p.ry}
-                      r="4.2"
+                      r="4"
                       fill="#ffdf7a"
                       stroke="#0b1c17"
                       strokeWidth="1.2"
+                    />
+                  );
+                }
+                if (b.kind === 'market') {
+                  return (
+                    <rect
+                      key={b.id}
+                      x={p.rx - 2.6}
+                      y={p.ry - 2.6}
+                      width="5.2"
+                      height="5.2"
+                      rx="0.9"
+                      fill="#5ce08b"
+                      stroke="#ffdf7a"
+                      strokeWidth="0.9"
+                    />
+                  );
+                }
+                if (b.kind === 'fishing') {
+                  return (
+                    <circle
+                      key={b.id}
+                      cx={p.rx}
+                      cy={p.ry}
+                      r="2.8"
+                      fill="#45f2e4"
+                      stroke="#0b1c17"
+                      strokeWidth="0.8"
                     />
                   );
                 }
@@ -420,63 +633,109 @@ export function GameHUD({
 
               {/* Player Heading Arrow */}
               <g transform={`translate(${playerRadar.rx}, ${playerRadar.ry}) rotate(${headingDeg})`}>
-                <path d="M 0 -6 L 4.5 5 L 0 2.5 L -4.5 5 Z" fill="#ffffff" stroke="#0b1c17" strokeWidth="1" />
+                <path
+                  d="M 0 -5.5 L 4.2 4.5 L 0 2.2 L -4.2 4.5 Z"
+                  fill="#ffffff"
+                  stroke="#0b1c17"
+                  strokeWidth="1"
+                />
               </g>
             </svg>
             <div className="absolute top-1 left-1.5 text-[9px] font-mono text-[#e5a93c] font-bold">
               N
             </div>
+            {(telemetry.isPoisoned || playerHungerPct === 0) && (
+              <div
+                className={`absolute top-1 right-1 px-1.5 py-0.5 rounded text-[8px] font-mono font-bold ${
+                  telemetry.isPoisoned
+                    ? 'bg-[#195224] text-[#7dff92] border border-[#5be072]'
+                    : 'bg-[#5c1c16] text-[#ffb2a8] border border-[#e04a3a]'
+                }`}
+              >
+                {telemetry.isPoisoned ? 'VENENO' : 'FOME!'}
+              </div>
+            )}
           </div>
 
-          {/* GTA-Style Bottom-Left Vitals Bars (HP, Turbo, Sonar) */}
+          {/* Character Survival Status Bars: VIDA, FOME, ENERGIA */}
           <div className="space-y-1">
             <div className="flex items-center gap-1.5">
-              <span className="text-[9px] font-mono text-[#9ec4b6] w-10">CASCO</span>
+              <span className="text-[9px] font-mono text-[#c5e0d4] w-11">VIDA</span>
               <div className="flex-1 h-2 rounded-sm bg-[#1a332b] overflow-hidden">
                 <div
                   className={`h-full transition-all duration-150 ${
-                    hpPct > 50 ? 'bg-[#48c774]' : hpPct > 25 ? 'bg-[#e5a93c]' : 'bg-[#e04a3a]'
+                    telemetry.isPoisoned
+                      ? 'bg-[#63d471]'
+                      : playerHealthPct > 50
+                        ? 'bg-[#48c774]'
+                        : playerHealthPct > 25
+                          ? 'bg-[#e5a93c]'
+                          : 'bg-[#e04a3a]'
                   }`}
-                  style={{ width: `${hpPct}%` }}
+                  style={{ width: `${playerHealthPct}%` }}
                 />
               </div>
               <span className="text-[9px] font-mono tabular-nums text-[#f6efe2] w-7 text-right">
-                {telemetry.hullHp}
+                {playerHealthPct}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-[9px] font-mono text-[#9ec4b6] w-10">TURBO</span>
+              <span className="text-[9px] font-mono text-[#c5e0d4] w-11">FOME</span>
               <div className="flex-1 h-2 rounded-sm bg-[#1a332b] overflow-hidden">
                 <div
-                  className="h-full bg-[#e5a93c] transition-all duration-100"
-                  style={{ width: `${telemetry.turboCharge}%` }}
+                  className={`h-full transition-all duration-150 ${
+                    playerHungerPct > 30 ? 'bg-[#e89d3c]' : 'bg-[#e04a3a]'
+                  }`}
+                  style={{ width: `${playerHungerPct}%` }}
                 />
               </div>
               <span className="text-[9px] font-mono tabular-nums text-[#f6efe2] w-7 text-right">
-                {telemetry.turboCharge}%
+                {playerHungerPct}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-[9px] font-mono text-[#9ec4b6] w-10">SONDA</span>
+              <span className="text-[9px] font-mono text-[#c5e0d4] w-11">ENERGIA</span>
               <div className="flex-1 h-2 rounded-sm bg-[#1a332b] overflow-hidden">
                 <div
-                  className="h-full bg-[#26c6b8] transition-all duration-100"
-                  style={{ width: `${telemetry.sonarCooldownPct}%` }}
+                  className="h-full bg-[#38d9c8] transition-all duration-100"
+                  style={{ width: `${playerEnergyPct}%` }}
                 />
               </div>
               <span className="text-[9px] font-mono tabular-nums text-[#f6efe2] w-7 text-right">
-                {telemetry.sonarCooldownPct >= 100 ? 'OK' : `${telemetry.sonarCooldownPct}%`}
+                {playerEnergyPct}
               </span>
             </div>
           </div>
+
+          {/* Compact Boat Telemetry Strip (when piloting boat) */}
+          {telemetry.playerMode === 'boat' && (
+            <div className="pt-1 border-t border-[#f6efe2]/12 grid grid-cols-3 gap-1 text-[9px] font-mono tabular-nums text-center">
+              <div className="bg-[#122b23] rounded px-1 py-0.5">
+                <div className="text-[#8fb8ab]">CASCO</div>
+                <div className={hpPct <= 30 ? 'text-[#ff6b5c] font-bold' : 'text-[#5ce08b] font-bold'}>
+                  {telemetry.hullHp}
+                </div>
+              </div>
+              <div className="bg-[#122b23] rounded px-1 py-0.5">
+                <div className="text-[#8fb8ab]">TURBO</div>
+                <div className="text-[#e5a93c] font-bold">{telemetry.turboCharge}%</div>
+              </div>
+              <div className="bg-[#122b23] rounded px-1 py-0.5">
+                <div className="text-[#8fb8ab]">SONDA</div>
+                <div className="text-[#45f2e4] font-bold">
+                  {telemetry.sonarCooldownPct >= 100 ? 'OK' : `${telemetry.sonarCooldownPct}%`}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Bottom-Center: Contextual Interact + Boat Combat Action + Collapsible Dock */}
+        {/* Bottom-Center: Contextual Interact + Survival/Boat Quick Actions + Collapsible Dock */}
         <div className="flex-1 flex flex-col items-center gap-2 min-w-0">
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {telemetry.interactable && (
+            {telemetry.interactable && !telemetry.grappleActive && (
               <button
                 type="button"
                 onClick={onInteractClick}
@@ -498,6 +757,69 @@ export function GameHUD({
               </button>
             )}
 
+            {/* Quick Survival Action Buttons (Foot Mode or Urgent Poison/Hunger) */}
+            {(telemetry.playerMode === 'foot' || telemetry.isPoisoned || playerHungerPct < 35) && (
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                {telemetry.playerMode === 'foot' && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onToggleFlashlight();
+                    }}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      telemetry.flashlightOn
+                        ? 'bg-[#e5a93c] border-[#fff0b3] text-[#142019]'
+                        : 'bg-[#0f261f]/95 border-[#f6efe2]/20 text-[#e8dec9] hover:bg-[#193b30]'
+                    }`}
+                    title="Ligar/Desligar Lanterna [L] — espanta jacarés na mata"
+                  >
+                    <Flashlight className="w-3.5 h-3.5" />
+                    <span>Lanterna [L]</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  disabled={foodCount <= 0}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onUseFood();
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
+                    playerHungerPct < 45 && foodCount > 0
+                      ? 'bg-[#5c3610]/95 border-[#f0a83e] text-[#ffdf9e]'
+                      : 'bg-[#0f261f]/95 border-[#f6efe2]/20 text-[#e8dec9] hover:bg-[#193b30]'
+                  }`}
+                  title="Comer Açaí e Frutas [1] — recupera Fome e Vida"
+                >
+                  <Apple className="w-3.5 h-3.5 text-[#f0a83e]" />
+                  <span>Frutas [1] ({foodCount})</span>
+                </button>
+
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  disabled={antidoteCount <= 0}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onUseAntidote();
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
+                    telemetry.isPoisoned && antidoteCount > 0
+                      ? 'bg-[#195427] border-[#7dff92] text-[#d6ffdd]'
+                      : 'bg-[#0f261f]/95 border-[#f6efe2]/20 text-[#e8dec9] hover:bg-[#193b30]'
+                  }`}
+                  title="Usar Antídoto [2] — cura veneno de jararaca"
+                >
+                  <FlaskConical className="w-3.5 h-3.5 text-[#6be88b]" />
+                  <span>Antídoto [2] ({antidoteCount})</span>
+                </button>
+              </div>
+            )}
+
             {telemetry.playerMode === 'boat' && (
               <button
                 type="button"
@@ -516,7 +838,7 @@ export function GameHUD({
           </div>
 
           {/* Collapsible Unified Bottom Control Dock */}
-          <div className="pointer-events-auto flex flex-col items-center max-w-[min(780px,92vw)]">
+          <div className="pointer-events-auto flex flex-col items-center max-w-[min(800px,92vw)]">
             <button
               type="button"
               tabIndex={-1}
@@ -565,7 +887,9 @@ export function GameHUD({
                     ·
                   </span>
                   <span className="hidden lg:inline text-[11px] font-mono text-[#9cb8ae]">
-                    SHIFT Turbo · F Pulso · Arrastar Câmera
+                    {telemetry.playerMode === 'boat'
+                      ? 'SHIFT Turbo · F Pulso · I Mochila · Arrastar Câmera'
+                      : 'SHIFT Correr · L Lanterna · I Mochila · 1 Frutas · 2 Antídoto'}
                   </span>
                 </div>
 
@@ -602,8 +926,9 @@ export function GameHUD({
         </div>
 
         {/* Right spacer on desktop so bottom-center dock stays optically centered */}
-        <div className="hidden xl:block w-[174px] shrink-0" aria-hidden="true" />
+        <div className="hidden xl:block w-[186px] shrink-0" aria-hidden="true" />
       </div>
     </div>
   );
 }
+
