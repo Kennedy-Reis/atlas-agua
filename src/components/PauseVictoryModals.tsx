@@ -1,4 +1,5 @@
 import { AGE_PROFILES, ATLAS_PAGES } from '../data/worldData';
+import { getRankTitle } from '../game/missionLogic';
 import type { AdaptiveState, AgeProfile } from '../types/game';
 
 interface PauseModalProps {
@@ -23,7 +24,7 @@ export function PauseModal({
   onResetExpedition,
 }: PauseModalProps) {
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/70">
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/72">
       <div className="w-full max-w-xl bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl p-6 space-y-5">
         <div className="flex items-start justify-between gap-4 border-b border-[#241d15]/12 pb-3">
           <div>
@@ -69,9 +70,9 @@ export function PauseModal({
         </div>
 
         <div className="p-3.5 rounded-lg bg-[#ede3cf] border border-[#241d15]/10 text-xs font-mono text-[#3a2f24] space-y-1">
-          <div>WASD / Setas — Caminhar ou pilotar o barco</div>
-          <div>E — Conversar, coletar páginas, embarcar ou atracar</div>
-          <div>Espaço — Pular a pé · M — Atlas e Mapa Fluvial · H — Ocultar HUD</div>
+          <div>WASD / Setas — Caminhar ou pilotar o barco · SHIFT — Correr / Turbo</div>
+          <div>E — Interagir, embarcar ou atracar · F / Clique — Pulso Sônico</div>
+          <div>U — Estaleiro · M — Atlas & Missões · T — Horário · Arrastar/Q/C — Câmera</div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
@@ -112,8 +113,84 @@ export function PauseModal({
   );
 }
 
+interface GameOverModalProps {
+  reason: 'hull' | 'timer';
+  phaseLabel: string;
+  coins: number;
+  respect: number;
+  onRetryPhase: () => void;
+  onOpenWorkshop: () => void;
+}
+
+export function GameOverModal({
+  reason,
+  phaseLabel,
+  coins,
+  respect,
+  onRetryPhase,
+  onOpenWorkshop,
+}: GameOverModalProps) {
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#1a0908]/80">
+      <div className="w-full max-w-lg bg-[#f6efe2] text-[#241d15] rounded-xl border-2 border-[#d44034] shadow-2xl p-6 space-y-5 text-center">
+        <div className="space-y-1.5">
+          <div className="text-xs font-mono font-bold tracking-widest text-[#b83227]">
+            {reason === 'hull' ? 'EMBARCAÇÃO AVARIADA' : 'TEMPO ESGOTADO'}
+          </div>
+          <h2
+            className="text-3xl font-bold text-[#1d1710]"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            {reason === 'hull' ? 'Barco Fora de Combate!' : 'O Comboio Atrasou!'}
+          </h2>
+          <p className="text-sm text-[#4a3e31] leading-relaxed">
+            {reason === 'hull'
+              ? 'As ondas de choque danificaram o casco. Use o Pulso Sônico [F] para atordoar inimigos ou reforce o casco no Estaleiro!'
+              : 'O cronômetro zerou antes do último portal. Use o Turbo [SHIFT] nas retas e melhore o motor no Estaleiro!'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="p-2.5 rounded-lg bg-[#ede3cf]">
+            <div className="text-xs font-bold text-[#143329] truncate">{phaseLabel}</div>
+            <div className="text-[10px] text-[#6a5944]">Fase Atual</div>
+          </div>
+          <div className="p-2.5 rounded-lg bg-[#ede3cf]">
+            <div className="text-base font-mono tabular-nums font-bold text-[#156b46]">R$ {coins}</div>
+            <div className="text-[10px] text-[#6a5944]">Saldo</div>
+          </div>
+          <div className="p-2.5 rounded-lg bg-[#ede3cf]">
+            <div className="text-base font-mono tabular-nums font-bold text-[#8f6118]">{respect}</div>
+            <div className="text-[10px] text-[#6a5944]">{getRankTitle(respect)}</div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={onOpenWorkshop}
+            className="px-4 py-2.5 rounded-lg bg-[#e6dac3] text-[#241d15] text-sm font-semibold hover:bg-[#dacab0] cursor-pointer"
+          >
+            Melhorar no Estaleiro
+          </button>
+          <button
+            type="button"
+            data-start="true"
+            onClick={onRetryPhase}
+            className="px-6 py-2.5 rounded-lg bg-[#d44034] text-white text-sm font-semibold hover:bg-[#e24e42] cursor-pointer"
+          >
+            Tentar Fase Novamente
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface VictoryModalProps {
   collectedPagesCount: number;
+  respect: number;
+  coins: number;
   adaptive: AdaptiveState;
   onContinueExploring: () => void;
   onOpenAtlas: () => void;
@@ -121,6 +198,8 @@ interface VictoryModalProps {
 
 export function VictoryModal({
   collectedPagesCount,
+  respect,
+  coins,
   adaptive,
   onContinueExploring,
   onOpenAtlas,
@@ -130,7 +209,7 @@ export function VictoryModal({
       <div className="w-full max-w-2xl bg-[#f6efe2] text-[#241d15] rounded-xl border-2 border-[#e5a93c] shadow-2xl p-7 space-y-5">
         <div className="text-center space-y-2">
           <div className="text-xs font-mono text-[#186e66] font-semibold">
-            OS QUATRO PILARES RESSOAM EM HARMONIA
+            CAMPANHA COMPLETA · OS QUATRO PILARES RESSOAM EM HARMONIA
           </div>
           <h2
             className="text-3xl sm:text-4xl font-bold text-[#142019]"
@@ -139,14 +218,14 @@ export function VictoryModal({
             O Coração da Amazônia Despertou!
           </h2>
           <p className="text-sm sm:text-base text-[#4a3e31] max-w-lg mx-auto leading-relaxed">
-            De Manaus a Careiro da Várzea, de Novo Airão a Parintins, você demonstrou que a
-            matemática, a ciência e o folclore amazônico falam a mesma língua.
+            De Manaus a Careiro da Várzea, de Novo Airão a Parintins, você venceu os piratas dos
+            rios, desativou a Mega-Draga e uniu ciência, matemática e folclore amazônico.
           </p>
         </div>
 
         <div className="p-4 rounded-lg bg-[#143329] text-[#f6efe2] text-center space-y-1.5">
           <p className="text-sm italic text-[#f6efe2]/95">
-            “Para cuidar da Amazônia, precisamos, antes, compreendê-la.”
+            &ldquo;Para cuidar da Amazônia, precisamos, antes, compreendê-la.&rdquo;
           </p>
           <p className="text-xs text-[#e5a93c]">
             Em homenagem às contribuições científicas, culturais e socioambientais de Samuel Benchimol
@@ -154,22 +233,26 @@ export function VictoryModal({
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 text-center">
+        <div className="grid grid-cols-4 gap-2.5 text-center">
           <div className="p-3 rounded-lg bg-[#ede3cf]">
-            <div className="text-xl font-mono tabular-nums font-bold text-[#143329]">4 / 4</div>
-            <div className="text-[11px] text-[#6a5944]">Selos dos Guardiões</div>
+            <div className="text-lg font-mono tabular-nums font-bold text-[#143329]">5 / 5</div>
+            <div className="text-[11px] text-[#6a5944]">Fases Vencidas</div>
           </div>
           <div className="p-3 rounded-lg bg-[#ede3cf]">
-            <div className="text-xl font-mono tabular-nums font-bold text-[#186e66]">
+            <div className="text-lg font-mono tabular-nums font-bold text-[#156b46]">R$ {coins}</div>
+            <div className="text-[11px] text-[#6a5944]">Tesouro Fluvial</div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#ede3cf]">
+            <div className="text-lg font-mono tabular-nums font-bold text-[#186e66]">
               {collectedPagesCount} / {ATLAS_PAGES.length}
             </div>
             <div className="text-[11px] text-[#6a5944]">Páginas do Atlas</div>
           </div>
           <div className="p-3 rounded-lg bg-[#ede3cf]">
-            <div className="text-xl font-mono tabular-nums font-bold text-[#8f6118]">
-              {adaptive.solvedCount}
+            <div className="text-lg font-mono tabular-nums font-bold text-[#8f6118]">
+              {respect}
             </div>
-            <div className="text-[11px] text-[#6a5944]">Desafios Resolvidos</div>
+            <div className="text-[11px] text-[#6a5944]">Respeito ({adaptive.solvedCount} enigmas)</div>
           </div>
         </div>
 
@@ -183,10 +266,11 @@ export function VictoryModal({
           </button>
           <button
             type="button"
+            data-start="true"
             onClick={onContinueExploring}
             className="px-6 py-2.5 rounded-lg bg-[#e5a93c] text-[#142019] text-sm font-semibold hover:bg-[#f0ba52] cursor-pointer"
           >
-            Continuar Navegando Livremente
+            Explorar em Modo Livre
           </button>
         </div>
       </div>

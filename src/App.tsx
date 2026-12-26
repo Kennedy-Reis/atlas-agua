@@ -5,8 +5,9 @@ import { BoatPrepModal } from './components/BoatPrepModal';
 import { DialogueModal } from './components/DialogueModal';
 import { GameHUD } from './components/GameHUD';
 import { GuardianPuzzleModal } from './components/GuardianPuzzleModal';
-import { PauseModal, VictoryModal } from './components/PauseVictoryModals';
+import { GameOverModal, PauseModal, VictoryModal } from './components/PauseVictoryModals';
 import { TitleScreen } from './components/TitleScreen';
+import { WorkshopModal } from './components/WorkshopModal';
 import { updateAdaptiveState } from './data/mathEngine';
 import {
   ATLAS_PAGES,
@@ -16,51 +17,76 @@ import {
   MUNICIPALITIES,
 } from './data/worldData';
 import { AmazonWorldEngine, type EngineSyncState } from './game/AmazonWorldEngine';
+import {
+  applyUpgradePurchase,
+  getNextMissionPhase,
+  getPhaseAfterGuardianSeal,
+  MISSION_PHASES,
+} from './game/missionLogic';
 import type {
   ActiveModal,
   AgeProfile,
+  BoatUpgrades,
   GameScreen,
   GuardianSealId,
   InteractableHint,
   LiveTelemetry,
+  MissionBannerEvent,
+  MissionPhaseId,
   MunicipalityId,
   PersistedExpeditionState,
+  TimeOfDayPreset,
 } from './types/game';
 
-const STORAGE_KEY = 'atlas_das_aguas_expedition_v1';
+const STORAGE_KEY = 'atlas_das_aguas_expedition_v2';
+const TIME_CYCLE: TimeOfDayPreset[] = ['entardecer', 'manha', 'crepusculo'];
 
 function loadSavedState(): PersistedExpeditionState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as PersistedExpeditionState;
+    const parsed = JSON.parse(raw) as Partial<PersistedExpeditionState>;
     if (!parsed || !parsed.seals || !parsed.adaptive) return null;
-    return parsed;
+    const base = createInitialExpeditionState(parsed.ageProfile ?? 'cartografo_9_11');
+    return {
+      ...base,
+      ...parsed,
+      upgrades: { ...base.upgrades, ...(parsed.upgrades ?? {}) },
+      seals: { ...base.seals, ...parsed.seals },
+      completedPhases: parsed.completedPhases ?? [],
+      collectedCrateIds: parsed.collectedCrateIds ?? [],
+    };
   } catch {
     return null;
   }
 }
 
 export default function App() {
+  const autostart = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('autostart') === '1';
+  }, []);
+
   const initialSaved = useMemo(() => loadSavedState(), []);
   const [expedition, setExpedition] = useState<PersistedExpeditionState>(
     () => initialSaved ?? createInitialExpeditionState('cartografo_9_11'),
   );
-  const [hasSavedProgress, setHasSavedProgress] = useState<boolean>(
-    () =>
-      Boolean(
-        initialSaved &&
-          (initialSaved.boatPrepared ||
-            initialSaved.collectedPageIds.length > 0 ||
-            Object.values(initialSaved.seals).some(Boolean)),
-      ),
+  const [hasSavedProgress, setHasSavedProgress] = useState<boolean>(() =>
+    Boolean(
+      initialSaved &&
+        (initialSaved.boatPrepared ||
+          initialSaved.collectedPageIds.length > 0 ||
+          initialSaved.completedPhases.length > 0 ||
+          Object.values(initialSaved.seals).some(Boolean)),
+    ),
   );
 
-  const [screen, setScreen] = useState<GameScreen>('title');
+  const [screen, setScreen] = useState<GameScreen>(() => (autostart ? 'playing' : 'title'));
   const [modal, setModal] = useState<ActiveModal>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [missionBanner, setMissionBanner] = useState<MissionBannerEvent | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
   const [telemetry, setTelemetry] = useState<LiveTelemetry>({
@@ -74,11 +100,23 @@ export default function App() {
     targetBearingDeg: 0,
     targetDistanceM: 40,
     interactable: null,
+    hullHp: 100,
+    maxHullHp: 100,
+    turboCharge: 100,
+    sonarCooldownPct: 100,
+    wantedStars: 0,
+    missionProgressCurrent: 0,
+    missionProgressTotal: 1,
+    missionTimerSec: null,
+    activeObjectivePos: [5.5, 9.5],
+    radarBlips: [],
+    isBoosting: false,
   });
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AmazonWorldEngine | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -86,7 +124,26 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 4200);
   }, []);
 
-  // Persist expedition progress automatically in localStorage
+  const showMissionBanner = useCallback((event: MissionBannerEvent) => {
+    setMissionBanner(event);
+    if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = window.setTimeout(() => setMissionBanner(null), 4200);
+  }, []);
+
+  // Mirror game state to document.body.dataset.state
+  useEffect(() => {
+    const state =
+      screen === 'title'
+        ? 'title'
+        : modal?.type === 'pause'
+          ? 'paused'
+          : modal?.type === 'gameover' || modal?.type === 'victory'
+            ? 'gameover'
+            : 'playing';
+    document.body.dataset.state = state;
+  }, [screen, modal]);
+
+  // Persist expedition progress automatically
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(expedition));
@@ -114,8 +171,12 @@ export default function App() {
       fuel: expedition.fuel,
       seals: expedition.seals,
       collectedPageIds: expedition.collectedPageIds,
+      collectedCrateIds: expedition.collectedCrateIds,
       trackedMunicipality: expedition.trackedMunicipality,
       heartAwakened: expedition.heartAwakened,
+      missionPhase: expedition.missionPhase,
+      upgrades: expedition.upgrades,
+      timeOfDay: expedition.timeOfDay,
     }),
     [screen, modal, expedition, currentCargoKg],
   );
@@ -129,11 +190,12 @@ export default function App() {
           if (prev.collectedPageIds.includes(hint.pageId!)) return prev;
           return {
             ...prev,
+            respect: prev.respect + 35,
             collectedPageIds: [...prev.collectedPageIds, hint.pageId!],
           };
         });
         if (page) {
-          showToast(`Nova página do Atlas coletada: "${page.title}"`);
+          showToast(`Página do Atlas coletada: "${page.title}" (+35 Respeito)`);
         }
         return;
       }
@@ -162,8 +224,66 @@ export default function App() {
     [showToast],
   );
 
+  const handleActionPhaseCompleted = useCallback(
+    (phase: MissionPhaseId) => {
+      const meta = MISSION_PHASES[phase];
+      const nextPhase = getNextMissionPhase(phase);
+      const nextMeta = MISSION_PHASES[nextPhase];
+      amazonAudio.playMissionPassed();
+
+      setExpedition((prev) => ({
+        ...prev,
+        coins: prev.coins + meta.rewardCoins,
+        respect: prev.respect + meta.rewardRespect,
+        fuel: prev.maxFuel,
+        missionPhase: nextPhase,
+        trackedMunicipality: nextMeta.municipality,
+        completedPhases: prev.completedPhases.includes(phase)
+          ? prev.completedPhases
+          : [...prev.completedPhases, phase],
+      }));
+
+      showMissionBanner({
+        kind: 'passed',
+        title: meta.title,
+        subtitle: `Próximo objetivo: ${nextMeta.title}`,
+        rewardCoins: meta.rewardCoins,
+        rewardRespect: meta.rewardRespect,
+      });
+    },
+    [showMissionBanner],
+  );
+
+  const handleActionPhaseFailed = useCallback((reason: 'hull' | 'timer', phase: MissionPhaseId) => {
+    amazonAudio.playWrong();
+    setModal({
+      type: 'gameover',
+      reason,
+      phaseLabel: MISSION_PHASES[phase].chapterName,
+    });
+  }, []);
+
+  const handleCrateCollected = useCallback(
+    (crateId: string, rewardCoins: number, label: string) => {
+      setExpedition((prev) => {
+        if (prev.collectedCrateIds.includes(crateId)) return prev;
+        return {
+          ...prev,
+          coins: prev.coins + rewardCoins,
+          respect: prev.respect + 25,
+          collectedCrateIds: [...prev.collectedCrateIds, crateId],
+        };
+      });
+      showToast(`${label} coletada · +R$ ${rewardCoins} e +25 Respeito!`);
+    },
+    [showToast],
+  );
+
   const callbacksRef = useRef({
     onInteract: handleWorldInteract,
+    onActionPhaseCompleted: handleActionPhaseCompleted,
+    onActionPhaseFailed: handleActionPhaseFailed,
+    onCrateCollected: handleCrateCollected,
     onFuelDelta: (delta: number) => {
       setExpedition((prev) => ({
         ...prev,
@@ -175,19 +295,27 @@ export default function App() {
         const already = prev.visitedMunicipalities.includes(municipality);
         return {
           ...prev,
-          fuel: prev.maxFuel, // Gentle dock refuel at each municipality port!
+          fuel: prev.maxFuel,
           visitedMunicipalities: already
             ? prev.visitedMunicipalities
             : [...prev.visitedMunicipalities, municipality],
         };
       });
-      showToast(`Atracado em ${MUNICIPALITIES[municipality].name} · Tanque reabastecido no porto`);
+      showToast(`Atracado em ${MUNICIPALITIES[municipality].name} · Casco reparado e tanque cheio`);
     },
   });
 
   useEffect(() => {
     callbacksRef.current.onInteract = handleWorldInteract;
-  }, [handleWorldInteract]);
+    callbacksRef.current.onActionPhaseCompleted = handleActionPhaseCompleted;
+    callbacksRef.current.onActionPhaseFailed = handleActionPhaseFailed;
+    callbacksRef.current.onCrateCollected = handleCrateCollected;
+  }, [
+    handleWorldInteract,
+    handleActionPhaseCompleted,
+    handleActionPhaseFailed,
+    handleCrateCollected,
+  ]);
 
   // Mount isolated Three.js engine ONCE
   useEffect(() => {
@@ -200,12 +328,15 @@ export default function App() {
       onModeChanged: (mode) => {
         showToast(
           mode === 'boat'
-            ? 'Zarpando pelos rios do Amazonas! Use WASD para navegar.'
-            : 'Explorando a pé — aproxime-se de moradores, páginas ou santuários.',
+            ? 'No comando do barco! SHIFT Turbo · F / Clique Pulso Sônico.'
+            : 'Em terra firme — siga o feixe dourado ou pressione E para interagir.',
         );
       },
       onFuelDelta: (d) => callbacksRef.current.onFuelDelta(d),
       onMunicipalityVisited: (m) => callbacksRef.current.onMunicipalityVisited(m),
+      onActionPhaseCompleted: (p) => callbacksRef.current.onActionPhaseCompleted(p),
+      onActionPhaseFailed: (r, p) => callbacksRef.current.onActionPhaseFailed(r, p),
+      onCrateCollected: (id, coins, lbl) => callbacksRef.current.onCrateCollected(id, coins, lbl),
       onContextLost: (lost) => setContextLost(lost),
     });
 
@@ -218,21 +349,35 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Push lightweight state sync updates into the engine without re-mounting WebGL
   useEffect(() => {
     engineRef.current?.updateSyncState(engineSyncState);
   }, [engineSyncState]);
 
-  // Global keyboard shortcuts for UI overlays (M, Esc, H)
+  const handleCycleTimeOfDay = useCallback(() => {
+    amazonAudio.playClick();
+    setExpedition((prev) => {
+      const idx = TIME_CYCLE.indexOf(prev.timeOfDay);
+      const next = TIME_CYCLE[(idx + 1) % TIME_CYCLE.length];
+      return { ...prev, timeOfDay: next };
+    });
+  }, []);
+
+  // Global keyboard shortcuts (Esc, M, U, T, H)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (screen !== 'playing') return;
-      if (e.code === 'Escape') {
+      if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
         setModal((prev) => (prev ? null : { type: 'pause' }));
       } else if (e.code === 'KeyM') {
         e.preventDefault();
-        setModal((prev) => (prev?.type === 'atlas' ? null : { type: 'atlas', tab: 'map' }));
+        setModal((prev) => (prev?.type === 'atlas' ? null : { type: 'atlas', tab: 'missions' }));
+      } else if (e.code === 'KeyU') {
+        e.preventDefault();
+        setModal((prev) => (prev?.type === 'workshop' ? null : { type: 'workshop' }));
+      } else if (e.code === 'KeyT' && !modal) {
+        e.preventDefault();
+        handleCycleTimeOfDay();
       } else if (e.code === 'KeyH' && !modal) {
         e.preventDefault();
         setDockCollapsed((c) => !c);
@@ -240,21 +385,19 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, modal]);
+  }, [screen, modal, handleCycleTimeOfDay]);
 
   const handleSelectAgeProfile = (profile: AgeProfile) => {
     amazonAudio.playClick();
     setExpedition((prev) => ({
       ...prev,
       ageProfile: profile,
-      adaptive: {
-        ...prev.adaptive,
-        profile,
-      },
+      adaptive: { ...prev.adaptive, profile },
     }));
   };
 
   const handleStartNew = () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
     amazonAudio.startAmbience();
     amazonAudio.playUirapuruMotif();
     const fresh = createInitialExpeditionState(expedition.ageProfile);
@@ -263,30 +406,45 @@ export default function App() {
     engineRef.current?.resetToManaus();
     setModal(null);
     setScreen('playing');
-    showToast('Bem-vindo a Manaus! Fale com Dona Raimunda no trapiche com [E].');
+    showMissionBanner({
+      kind: 'started',
+      title: MISSION_PHASES.fase1_porto.title,
+      subtitle: 'Fale com Dona Raimunda no feixe dourado [E] e prepare o barco!',
+    });
   };
 
   const handleContinue = () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
     amazonAudio.startAmbience();
     amazonAudio.playUirapuruMotif();
     setModal(null);
     setScreen('playing');
-    showToast('Expedição retomada! Consulte o Atlas [M] para ver seu rumo.');
+    const meta = MISSION_PHASES[expedition.missionPhase];
+    showMissionBanner({
+      kind: 'started',
+      title: meta.title,
+      subtitle: meta.shortObjective,
+    });
   };
 
   const handleDialogueAction = (
-    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel',
+    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop',
     municipality: GuardianSealId,
   ) => {
     if (actionType === 'boat_prep') {
       setModal({ type: 'boat_prep' });
       return;
     }
+    if (actionType === 'workshop') {
+      setModal({ type: 'workshop' });
+      return;
+    }
     if (actionType === 'refuel') {
       amazonAudio.playCorrect();
       setExpedition((prev) => ({ ...prev, fuel: prev.maxFuel }));
+      engineRef.current?.repairBoatFull();
       setModal(null);
-      showToast('Barco reabastecido com biocombustível regional!');
+      showToast('Barco reabastecido e casco revisado!');
       return;
     }
     if (actionType === 'guardian_puzzle' && municipality !== 'manaus') {
@@ -302,26 +460,72 @@ export default function App() {
     fuelBonus: number,
     usedHint: boolean,
   ) => {
-    setExpedition((prev) => ({
-      ...prev,
-      selectedItemIds: selectedIds,
-      maxCargoKg,
-      coins: remainingCoins,
-      maxFuel: 100 + fuelBonus,
-      fuel: 100 + fuelBonus,
-      boatPrepared: true,
-      seals: { ...prev.seals, manaus: true },
-      trackedMunicipality: prev.seals.careiro ? prev.trackedMunicipality : 'careiro',
-      adaptive: updateAdaptiveState(prev.adaptive, true, usedHint),
-      collectedPageIds: prev.collectedPageIds.includes('page_samuel_pilares')
-        ? prev.collectedPageIds
-        : [...prev.collectedPageIds, 'page_samuel_pilares'],
-    }));
+    const phaseMeta = MISSION_PHASES.fase1_porto;
+    amazonAudio.playMissionPassed();
+
+    setExpedition((prev) => {
+      const nextPhase: MissionPhaseId =
+        prev.missionPhase === 'fase1_porto' ? 'fase1_corrida' : prev.missionPhase;
+      return {
+        ...prev,
+        selectedItemIds: selectedIds,
+        maxCargoKg,
+        coins: Math.max(prev.coins, remainingCoins) + phaseMeta.rewardCoins,
+        respect: prev.respect + phaseMeta.rewardRespect,
+        maxFuel: 100 + fuelBonus,
+        fuel: 100 + fuelBonus,
+        boatPrepared: true,
+        missionPhase: nextPhase,
+        completedPhases: prev.completedPhases.includes('fase1_porto')
+          ? prev.completedPhases
+          : [...prev.completedPhases, 'fase1_porto'],
+        seals: { ...prev.seals, manaus: true },
+        trackedMunicipality: nextPhase === 'fase1_corrida' ? 'manaus' : prev.trackedMunicipality,
+        adaptive: updateAdaptiveState(prev.adaptive, true, usedHint),
+        collectedPageIds: prev.collectedPageIds.includes('page_samuel_pilares')
+          ? prev.collectedPageIds
+          : [...prev.collectedPageIds, 'page_samuel_pilares'],
+      };
+    });
     setHasSavedProgress(true);
     setModal(null);
-    showToast(
-      'Selo I conquistado! Barco pronto no trapiche — pressione [E] perto da água para zarpar a Careiro da Várzea.',
-    );
+    window.setTimeout(() => {
+      engineRef.current?.enterBoat();
+    }, 60);
+    showMissionBanner({
+      kind: 'passed',
+      title: 'Barco Pronto · Selo I!',
+      subtitle: 'Acelere [W] + Turbo [SHIFT] e cruze os 5 portais dourados!',
+      rewardCoins: phaseMeta.rewardCoins,
+      rewardRespect: phaseMeta.rewardRespect,
+    });
+  };
+
+  const handleBuyUpgrade = (key: keyof BoatUpgrades) => {
+    setExpedition((prev) => {
+      const res = applyUpgradePurchase(prev.coins, prev.upgrades, key);
+      if (!res.purchased) return prev;
+      amazonAudio.playUpgrade();
+      showToast('Melhoria instalada no Estaleiro!');
+      return {
+        ...prev,
+        coins: res.coins,
+        upgrades: res.upgrades,
+        respect: prev.respect + 40,
+      };
+    });
+  };
+
+  const handleRepairAndRefuel = () => {
+    if (expedition.coins < 25) return;
+    amazonAudio.playUpgrade();
+    setExpedition((prev) => ({
+      ...prev,
+      coins: prev.coins - 25,
+      fuel: prev.maxFuel,
+    }));
+    engineRef.current?.repairBoatFull();
+    showToast('Casco 100% reparado e tanque cheio!');
   };
 
   const handleRecordMathAttempt = (wasCorrect: boolean, usedHint: boolean) => {
@@ -337,51 +541,86 @@ export default function App() {
       novo_airao: 'page_curupira',
       parintins: 'page_coracao_amazonia',
     };
-    const nextTrackMap: Record<Exclude<MunicipalityId, 'manaus'>, MunicipalityId> = {
-      careiro: 'novo_airao',
-      novo_airao: 'parintins',
-      parintins: 'parintins',
+    const phaseRewardMap: Record<Exclude<MunicipalityId, 'manaus'>, MissionPhaseId> = {
+      careiro: 'fase2_santuario',
+      novo_airao: 'fase3_santuario',
+      parintins: 'fase5_coracao',
     };
 
     const pageToGrant = grantedPageMap[municipality];
-    let shouldShowVictory = false;
+    const completedPhaseId = phaseRewardMap[municipality];
+    const rewardMeta = MISSION_PHASES[completedPhaseId];
 
     setExpedition((prev) => {
       const nextSeals = { ...prev.seals, [municipality]: true };
-      const allFour =
-        nextSeals.manaus && nextSeals.careiro && nextSeals.novo_airao && nextSeals.parintins;
-      if (municipality === 'parintins' && !prev.heartAwakened) {
-        shouldShowVictory = true;
-      }
+      const nextPhase = getPhaseAfterGuardianSeal(prev.missionPhase, municipality);
       const pages = prev.collectedPageIds.includes(pageToGrant)
         ? prev.collectedPageIds
         : [...prev.collectedPageIds, pageToGrant];
 
       return {
         ...prev,
+        coins: prev.coins + rewardMeta.rewardCoins,
+        respect: prev.respect + rewardMeta.rewardRespect,
         seals: nextSeals,
-        trackedMunicipality: allFour ? 'parintins' : nextTrackMap[municipality],
+        missionPhase: nextPhase,
+        completedPhases: prev.completedPhases.includes(completedPhaseId)
+          ? prev.completedPhases
+          : [...prev.completedPhases, completedPhaseId],
+        trackedMunicipality: MISSION_PHASES[nextPhase].municipality,
         heartAwakened: prev.heartAwakened || municipality === 'parintins',
         collectedPageIds: pages,
       };
     });
 
-    if (shouldShowVictory || municipality === 'parintins') {
+    if (municipality === 'parintins') {
       setModal({ type: 'victory' });
     } else {
+      amazonAudio.playMissionPassed();
       setModal(null);
-      showToast(
-        `${MUNICIPALITIES[municipality].sealTitle} conquistado! Próximo rumo traçado na bússola.`,
-      );
+      const nextP = getPhaseAfterGuardianSeal(expedition.missionPhase, municipality);
+      showMissionBanner({
+        kind: 'passed',
+        title: `${MUNICIPALITIES[municipality].sealTitle}`,
+        subtitle: `Nova Fase: ${MISSION_PHASES[nextP].title}`,
+        rewardCoins: rewardMeta.rewardCoins,
+        rewardRespect: rewardMeta.rewardRespect,
+      });
     }
   };
 
-  const savedSealsCount = Object.values(expedition.seals).filter(Boolean).length;
+  const handleSelectReplayPhase = (phase: MissionPhaseId) => {
+    amazonAudio.playClick();
+    setExpedition((prev) => ({
+      ...prev,
+      boatPrepared: true,
+      missionPhase: phase,
+      trackedMunicipality: MISSION_PHASES[phase].municipality,
+    }));
+    setModal(null);
+    window.setTimeout(() => {
+      if (MISSION_PHASES[phase].isActionPhase) {
+        engineRef.current?.enterBoat();
+      }
+      engineRef.current?.retryCurrentPhase();
+      showMissionBanner({
+        kind: 'started',
+        title: MISSION_PHASES[phase].title,
+        subtitle: MISSION_PHASES[phase].shortObjective,
+      });
+    }, 60);
+  };
+
+  const currentPhaseMeta = MISSION_PHASES[expedition.missionPhase];
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0d221c]">
       {/* Isolated WebGL Canvas Container */}
-      <div ref={canvasMountRef} className="fixed inset-0 w-full h-full" />
+      <div
+        ref={canvasMountRef}
+        data-testid="amazon-3d-canvas"
+        className="fixed inset-0 w-full h-full"
+      />
 
       {/* Graceful WebGL Context Lost Fallback */}
       {contextLost && (
@@ -412,7 +651,7 @@ export default function App() {
         <TitleScreen
           ageProfile={expedition.ageProfile}
           hasSavedProgress={hasSavedProgress}
-          savedSealsCount={savedSealsCount}
+          savedChapterLabel={currentPhaseMeta.chapterName}
           onSelectAgeProfile={handleSelectAgeProfile}
           onStartNew={handleStartNew}
           onContinue={handleContinue}
@@ -423,6 +662,9 @@ export default function App() {
       {screen === 'playing' && (
         <GameHUD
           telemetry={telemetry}
+          missionPhase={expedition.missionPhase}
+          coins={expedition.coins}
+          respect={expedition.respect}
           seals={expedition.seals}
           collectedPagesCount={expedition.collectedPageIds.length}
           totalPagesCount={ATLAS_PAGES.length}
@@ -430,26 +672,33 @@ export default function App() {
           maxCargoKg={expedition.maxCargoKg}
           fuel={expedition.fuel}
           maxFuel={expedition.maxFuel}
-          boatPrepared={expedition.boatPrepared}
+          timeOfDay={expedition.timeOfDay}
           trackedMunicipality={expedition.trackedMunicipality}
           dockCollapsed={dockCollapsed}
           muted={muted}
           toastMessage={toast}
+          missionBanner={missionBanner}
           onToggleDock={() => setDockCollapsed((c) => !c)}
           onToggleMute={() => setMuted(amazonAudio.toggleMute())}
+          onCycleTimeOfDay={handleCycleTimeOfDay}
           onOpenAtlas={() => {
             amazonAudio.playClick();
-            setModal({ type: 'atlas', tab: 'map' });
+            setModal({ type: 'atlas', tab: 'missions' });
+          }}
+          onOpenWorkshop={() => {
+            amazonAudio.playClick();
+            setModal({ type: 'workshop' });
           }}
           onOpenPause={() => {
             amazonAudio.playClick();
             setModal({ type: 'pause' });
           }}
           onInteractClick={() => engineRef.current?.triggerInteract()}
+          onSonicPulseClick={() => engineRef.current?.triggerSonicPulse()}
           onSelectTracked={(id) => {
             amazonAudio.playClick();
             setExpedition((prev) => ({ ...prev, trackedMunicipality: id }));
-            showToast(`Bússola ajustada para ${MUNICIPALITIES[id].name}`);
+            showToast(`GPS fluvial traçado para ${MUNICIPALITIES[id].name}`);
           }}
         />
       )}
@@ -474,6 +723,22 @@ export default function App() {
         />
       )}
 
+      {modal?.type === 'workshop' && (
+        <WorkshopModal
+          coins={expedition.coins}
+          respect={expedition.respect}
+          upgrades={expedition.upgrades}
+          cargoRatio={currentCargoKg / Math.max(1, expedition.maxCargoKg)}
+          hullHp={telemetry.hullHp}
+          maxHullHp={telemetry.maxHullHp}
+          fuel={expedition.fuel}
+          maxFuel={expedition.maxFuel}
+          onBuyUpgrade={handleBuyUpgrade}
+          onRepairAndRefuel={handleRepairAndRefuel}
+          onClose={() => setModal(null)}
+        />
+      )}
+
       {modal?.type === 'guardian_puzzle' && (
         <GuardianPuzzleModal
           municipality={modal.municipality}
@@ -490,6 +755,8 @@ export default function App() {
         <AtlasModal
           initialTab={modal.tab}
           initialPageId={modal.pageId}
+          missionPhase={expedition.missionPhase}
+          completedPhases={expedition.completedPhases}
           collectedPageIds={expedition.collectedPageIds}
           seals={expedition.seals}
           trackedMunicipality={expedition.trackedMunicipality}
@@ -499,6 +766,7 @@ export default function App() {
             setExpedition((prev) => ({ ...prev, trackedMunicipality: id }));
             showToast(`Rumo fluvial traçado para ${MUNICIPALITIES[id].name}`);
           }}
+          onSelectReplayPhase={handleSelectReplayPhase}
           onClose={() => setModal(null)}
         />
       )}
@@ -519,12 +787,30 @@ export default function App() {
         />
       )}
 
+      {modal?.type === 'gameover' && (
+        <GameOverModal
+          reason={modal.reason}
+          phaseLabel={modal.phaseLabel}
+          coins={expedition.coins}
+          respect={expedition.respect}
+          onRetryPhase={() => {
+            setModal(null);
+            engineRef.current?.retryCurrentPhase();
+          }}
+          onOpenWorkshop={() => setModal({ type: 'workshop' })}
+        />
+      )}
+
       {modal?.type === 'victory' && (
         <VictoryModal
           collectedPagesCount={expedition.collectedPageIds.length}
+          respect={expedition.respect}
+          coins={expedition.coins}
           adaptive={expedition.adaptive}
           onContinueExploring={() => setModal(null)}
-          onOpenAtlas={() => setModal({ type: 'atlas', tab: 'pages', pageId: 'page_coracao_amazonia' })}
+          onOpenAtlas={() =>
+            setModal({ type: 'atlas', tab: 'pages', pageId: 'page_coracao_amazonia' })
+          }
         />
       )}
     </div>

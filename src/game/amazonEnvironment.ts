@@ -1,0 +1,763 @@
+import * as THREE from 'three';
+import { MUNICIPALITIES } from '../data/worldData';
+import type { MunicipalityId, TimeOfDayPreset } from '../types/game';
+import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
+
+export interface SkyLightingPreset {
+  zenith: THREE.Color;
+  horizon: THREE.Color;
+  sunColor: THREE.Color;
+  sunDir: THREE.Vector3;
+  fogColor: THREE.Color;
+  fogDensity: number;
+  sunIntensity: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  rimColor: number;
+  rimIntensity: number;
+  exposure: number;
+}
+
+export const TIME_PRESETS: Record<TimeOfDayPreset, SkyLightingPreset> = {
+  manha: {
+    zenith: new THREE.Color(0x1c63a8),
+    horizon: new THREE.Color(0x9edbe8),
+    sunColor: new THREE.Color(0xfff1cc),
+    sunDir: new THREE.Vector3(0.55, 0.52, 0.45).normalize(),
+    fogColor: new THREE.Color(0x8bcad8),
+    fogDensity: 0.0019,
+    sunIntensity: 1.75,
+    hemiSky: 0xbce6ff,
+    hemiGround: 0x1d4728,
+    hemiIntensity: 0.58,
+    rimColor: 0x52d4c8,
+    rimIntensity: 0.4,
+    exposure: 1.0,
+  },
+  entardecer: {
+    // Cinematic Golden Hour (rich warm sunset + deep lush rainforest contrast)
+    zenith: new THREE.Color(0x1a3970),
+    horizon: new THREE.Color(0xe68846),
+    sunColor: new THREE.Color(0xffbe68),
+    sunDir: new THREE.Vector3(-0.68, 0.26, -0.52).normalize(),
+    fogColor: new THREE.Color(0xc27e54),
+    fogDensity: 0.0021,
+    sunIntensity: 1.9,
+    hemiSky: 0xffc690,
+    hemiGround: 0x1b3d27,
+    hemiIntensity: 0.52,
+    rimColor: 0x2ec7b8,
+    rimIntensity: 0.48,
+    exposure: 1.02,
+  },
+  crepusculo: {
+    zenith: new THREE.Color(0x09132b),
+    horizon: new THREE.Color(0x4a315e),
+    sunColor: new THREE.Color(0xff8452),
+    sunDir: new THREE.Vector3(-0.75, 0.14, -0.45).normalize(),
+    fogColor: new THREE.Color(0x232440),
+    fogDensity: 0.0026,
+    sunIntensity: 1.25,
+    hemiSky: 0x6c7eb8,
+    hemiGround: 0x102920,
+    hemiIntensity: 0.46,
+    rimColor: 0x26c6b8,
+    rimIntensity: 0.65,
+    exposure: 0.98,
+  },
+};
+
+export interface SkyDomeHandle {
+  mesh: THREE.Mesh;
+  uniforms: {
+    uTime: { value: number };
+    uZenith: { value: THREE.Color };
+    uHorizon: { value: THREE.Color };
+    uSunColor: { value: THREE.Color };
+    uSunDir: { value: THREE.Vector3 };
+  };
+  applyPreset: (preset: TimeOfDayPreset) => SkyLightingPreset;
+}
+
+export function createAmazonSkyDome(initial: TimeOfDayPreset): SkyDomeHandle {
+  const p = TIME_PRESETS[initial];
+  const uniforms = {
+    uTime: { value: 0 },
+    uZenith: { value: p.zenith.clone() },
+    uHorizon: { value: p.horizon.clone() },
+    uSunColor: { value: p.sunColor.clone() },
+    uSunDir: { value: p.sunDir.clone() },
+  };
+
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms,
+    vertexShader: `
+      varying vec3 vWorldDir;
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldDir = normalize(position);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uZenith;
+      uniform vec3 uHorizon;
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      varying vec3 vWorldDir;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      void main() {
+        vec3 d = normalize(vWorldDir);
+        float elev = clamp(d.y, 0.0, 1.0);
+
+        // Rich atmospheric sky gradient
+        vec3 col = mix(uHorizon, uZenith, pow(elev, 0.52));
+
+        // Warm horizon scatter glow
+        float horizonBand = exp(-abs(d.y) * 6.5);
+        col += uSunColor * horizonBand * 0.22;
+
+        // Sun disc + atmospheric corona
+        float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
+        float sunHalo = pow(sunDot, 12.0) * 0.55;
+        float sunDisc = smoothstep(0.994, 0.9985, sunDot);
+        col += uSunColor * sunHalo;
+        col = mix(col, vec3(1.0, 0.98, 0.9), sunDisc);
+
+        // Stylized drifting Amazonian cumulus cloud bands
+        if (d.y > 0.04) {
+          vec2 cloudUv = d.xz / (d.y + 0.28) * 1.45 + vec2(uTime * 0.012, uTime * 0.005);
+          float c1 = noise(cloudUv * 2.1);
+          float c2 = noise(cloudUv * 4.5 - vec2(uTime * 0.008, 0.0));
+          float clouds = smoothstep(0.56, 0.84, c1 * 0.65 + c2 * 0.35) * smoothstep(0.04, 0.22, d.y);
+          vec3 cloudCol = mix(uHorizon * 1.15, vec3(1.0, 0.95, 0.88), 0.55 + sunDot * 0.3);
+          col = mix(col, cloudCol, clouds * 0.62);
+        }
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(320, 28, 18), mat);
+  mesh.frustumCulled = false;
+
+  return {
+    mesh,
+    uniforms,
+    applyPreset: (preset: TimeOfDayPreset) => {
+      const next = TIME_PRESETS[preset];
+      uniforms.uZenith.value.copy(next.zenith);
+      uniforms.uHorizon.value.copy(next.horizon);
+      uniforms.uSunColor.value.copy(next.sunColor);
+      uniforms.uSunDir.value.copy(next.sunDir);
+      return next;
+    },
+  };
+}
+
+export interface MacawActor {
+  group: THREE.Group;
+  leftWing: THREE.Object3D;
+  rightWing: THREE.Object3D;
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  altitude: number;
+  speed: number;
+  phase: number;
+}
+
+export interface EnhancedWorldHandles {
+  macaws: MacawActor[];
+  fireflies: THREE.InstancedMesh;
+  fireflySeeds: Array<{ x: number; y: number; z: number; phase: number }>;
+  whirlpools: Array<{ group: THREE.Group; pos: THREE.Vector3; radius: number }>;
+  friendlyBoats: Array<{
+    group: THREE.Group;
+    orbitCenter: [number, number];
+    orbitRadiusX: number;
+    orbitRadiusZ: number;
+    speed: number;
+    phase: number;
+  }>;
+  dispose: () => void;
+}
+
+export function buildEnhancedAmazonProps(
+  scene: THREE.Scene,
+  textures: ProceduralTexturePack,
+): EnhancedWorldHandles {
+  const disposables: Array<{ dispose: () => void }> = [];
+  const seeded = (n: number) => {
+    const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  };
+
+  // ── 1. Shoreline River Boulders (InstancedMesh) ───────────────────────────
+  const boulderCoords: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rot: number; tint: number }> = [];
+  let bIdx = 101;
+  for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
+    const m = MUNICIPALITIES[id];
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + seeded(bIdx++) * 0.3;
+      const r = m.islandRadius * (0.86 + seeded(bIdx++) * 0.22);
+      const x = m.islandCenter[0] + Math.cos(ang) * r;
+      const z = m.islandCenter[1] + Math.sin(ang) * r;
+      if (Math.hypot(x - m.pierPosition[0], z - m.pierPosition[1]) < 8.5) continue;
+      const h = getIslandHeightAt(x, z).height;
+      boulderCoords.push({
+        x,
+        y: Math.max(0.15, h - 0.15),
+        z,
+        sx: 0.7 + seeded(bIdx++) * 1.4,
+        sy: 0.5 + seeded(bIdx++) * 0.9,
+        sz: 0.7 + seeded(bIdx++) * 1.3,
+        rot: seeded(bIdx++) * Math.PI * 2,
+        tint: seeded(bIdx++),
+      });
+    }
+  }
+  const boulderGeo = new THREE.DodecahedronGeometry(1.0, 0);
+  const boulderMat = new THREE.MeshStandardMaterial({
+    map: textures.carvedStone,
+    color: 0xffffff,
+    roughness: 0.88,
+  });
+  const boulders = new THREE.InstancedMesh(boulderGeo, boulderMat, boulderCoords.length);
+  boulders.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  boulderCoords.forEach((b, i) => {
+    dummy.position.set(b.x, b.y, b.z);
+    dummy.rotation.set(b.rot * 0.3, b.rot, 0);
+    dummy.scale.set(b.sx, b.sy, b.sz);
+    dummy.updateMatrix();
+    boulders.setMatrixAt(i, dummy.matrix);
+    color.setHSL(0.32, 0.12, 0.42 + b.tint * 0.18);
+    boulders.setColorAt(i, color);
+  });
+  boulders.instanceMatrix.needsUpdate = true;
+  if (boulders.instanceColor) boulders.instanceColor.needsUpdate = true;
+  boulders.computeBoundingSphere();
+  scene.add(boulders);
+  disposables.push(boulderGeo, boulderMat);
+
+  // ── 2. Amazonian Palm / Açaí Trees along sandy shores (Composite Groups) ──
+  const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x694628, roughness: 0.88 });
+  const palmFrondMat = new THREE.MeshStandardMaterial({ color: 0x286e34, roughness: 0.72, side: THREE.DoubleSide });
+  disposables.push(palmTrunkMat, palmFrondMat);
+
+  const frondGeo = new THREE.ConeGeometry(0.55, 3.2, 4);
+  frondGeo.scale(1.0, 1.0, 0.22);
+  frondGeo.rotateX(Math.PI / 2.6);
+  frondGeo.translate(0, 0, 1.45);
+  disposables.push(frondGeo);
+
+  const trunkSegGeo = new THREE.CylinderGeometry(0.16, 0.24, 5.4, 7);
+  trunkSegGeo.translate(0, 2.7, 0);
+  disposables.push(trunkSegGeo);
+
+  let pIdx = 500;
+  for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
+    const m = MUNICIPALITIES[id];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.42;
+      const r = m.islandRadius * 0.82;
+      const x = m.islandCenter[0] + Math.cos(ang) * r;
+      const z = m.islandCenter[1] + Math.sin(ang) * r;
+      if (Math.hypot(x - m.pierPosition[0], z - m.pierPosition[1]) < 9.5) continue;
+      if (id === 'manaus' && Math.hypot(x - 0, z - 11.5) < 11.0) continue;
+      const h = getIslandHeightAt(x, z).height;
+
+      const palm = new THREE.Group();
+      palm.position.set(x, h - 0.1, z);
+      palm.rotation.y = seeded(pIdx++) * Math.PI * 2;
+      const tilt = 0.14 + seeded(pIdx++) * 0.14;
+
+      const trunk = new THREE.Mesh(trunkSegGeo, palmTrunkMat);
+      trunk.rotation.z = tilt;
+      trunk.castShadow = true;
+      palm.add(trunk);
+
+      const crownPivot = new THREE.Group();
+      crownPivot.position.set(-Math.sin(tilt) * 5.2, Math.cos(tilt) * 5.2, 0);
+      for (let f = 0; f < 6; f++) {
+        const frond = new THREE.Mesh(frondGeo, palmFrondMat);
+        frond.rotation.y = (f / 6) * Math.PI * 2;
+        frond.rotation.x = 0.18;
+        crownPivot.add(frond);
+      }
+      palm.add(crownPivot);
+      const sc = 0.85 + seeded(pIdx++) * 0.4;
+      palm.scale.setScalar(sc);
+      scene.add(palm);
+    }
+  }
+
+  // ── 3. Port Landmarks: Manaus Port Crane + Watchtower + Extra Palafitas ───
+  const woodMat = new THREE.MeshStandardMaterial({ map: textures.woodPlanks, color: 0xffffff, roughness: 0.78 });
+  const steelGold = new THREE.MeshStandardMaterial({ color: 0xd99429, roughness: 0.35, metalness: 0.65 });
+  const warmWindow = new THREE.MeshStandardMaterial({
+    color: 0xffe49e,
+    emissive: 0xffb338,
+    emissiveIntensity: 1.5,
+    roughness: 0.25,
+  });
+  disposables.push(woodMat, steelGold, warmWindow);
+
+  // Manaus Port Watchtower & Beacon (tall spawn landmark visible immediately!)
+  const towerH = getIslandHeightAt(-11, 10).height;
+  const watchtower = new THREE.Group();
+  watchtower.position.set(-11, towerH, 10);
+  const tBase = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.0, 7.5, 8), woodMat);
+  tBase.position.y = 3.75;
+  tBase.castShadow = true;
+  const tDeck = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.1, 0.4, 8), steelGold);
+  tDeck.position.y = 7.6;
+  const tCabin = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.1, 8), warmWindow);
+  tCabin.position.y = 8.85;
+  const tRoof = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.8, 8), new THREE.MeshStandardMaterial({ color: 0xc94932, roughness: 0.65 }));
+  tRoof.position.y = 10.7;
+  watchtower.add(tBase, tDeck, tCabin, tRoof);
+  scene.add(watchtower);
+
+  // Extra Ribeirinho Palafita houses on Careiro & Parintins for lived-in GTA town feel
+  const extraHouses: Array<[number, number, number]> = [
+    [MUNICIPALITIES.careiro.islandCenter[0] - 9, MUNICIPALITIES.careiro.islandCenter[1] + 6, 0x268c82],
+    [MUNICIPALITIES.parintins.islandCenter[0] - 9, MUNICIPALITIES.parintins.islandCenter[1] + 9, 0x2268b8],
+    [MUNICIPALITIES.parintins.islandCenter[0] + 10, MUNICIPALITIES.parintins.islandCenter[1] + 7, 0xd44034],
+  ];
+  extraHouses.forEach(([hx, hz, wallHex]) => {
+    const hy = getIslandHeightAt(hx, hz).height;
+    const house = new THREE.Group();
+    house.position.set(hx, hy, hz);
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 2.6, 3.6),
+      new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.72 }),
+    );
+    body.position.y = 1.9;
+    body.castShadow = true;
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(3.6, 1.9, 4),
+      new THREE.MeshStandardMaterial({ map: textures.thatchRoof, color: 0xffffff, roughness: 0.85 }),
+    );
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 4.1;
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.12), warmWindow);
+    win.position.set(0, 2.0, 1.82);
+    const stiltBase = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.9, 4.0), woodMat);
+    stiltBase.position.y = 0.45;
+    house.add(stiltBase, body, roof, win);
+    scene.add(house);
+  });
+
+  // ── 4. Circling Flocks of Scarlet & Blue-Gold Macaws (Araras) ─────────────
+  const macaws: MacawActor[] = [];
+  const wingGeo = new THREE.BoxGeometry(1.15, 0.08, 0.42);
+  wingGeo.translate(0.55, 0, 0);
+  const bodyGeo = new THREE.ConeGeometry(0.22, 1.1, 6);
+  bodyGeo.rotateX(Math.PI / 2);
+  disposables.push(wingGeo, bodyGeo);
+
+  const macawConfigs: Array<{ id: MunicipalityId; count: number; col1: number; col2: number }> = [
+    { id: 'manaus', count: 3, col1: 0xd93829, col2: 0xf0b832 },
+    { id: 'careiro', count: 2, col1: 0x1d70c4, col2: 0xf0b832 },
+    { id: 'novo_airao', count: 3, col1: 0xd93829, col2: 0x26c6b8 },
+    { id: 'parintins', count: 3, col1: 0x2268b8, col2: 0xd44034 },
+  ];
+  let mPhase = 0;
+  for (const cfg of macawConfigs) {
+    const c = MUNICIPALITIES[cfg.id].islandCenter;
+    const bMat = new THREE.MeshStandardMaterial({ color: cfg.col1, roughness: 0.45 });
+    const wMat = new THREE.MeshStandardMaterial({ color: cfg.col2, roughness: 0.45 });
+    disposables.push(bMat, wMat);
+    for (let i = 0; i < cfg.count; i++) {
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(bodyGeo, bMat);
+      const lw = new THREE.Group();
+      const lwMesh = new THREE.Mesh(wingGeo, wMat);
+      lw.add(lwMesh);
+      const rw = new THREE.Group();
+      const rwMesh = new THREE.Mesh(wingGeo, wMat);
+      rwMesh.scale.x = -1;
+      rw.add(rwMesh);
+      g.add(b, lw, rw);
+      scene.add(g);
+      macaws.push({
+        group: g,
+        leftWing: lw,
+        rightWing: rw,
+        centerX: c[0],
+        centerZ: c[1],
+        radius: 16 + i * 5.5,
+        altitude: 14 + (i % 3) * 3.5,
+        speed: 0.42 + i * 0.08,
+        phase: mPhase++ * 1.35,
+      });
+    }
+  }
+
+  // ── 5. Floating Fireflies / Golden Pollen Motes ───────────────────────────
+  const fireflyCount = 80;
+  const fireflyGeo = new THREE.OctahedronGeometry(0.14, 0);
+  const fireflyMat = new THREE.MeshBasicMaterial({ color: 0xffe88a });
+  const fireflies = new THREE.InstancedMesh(fireflyGeo, fireflyMat, fireflyCount);
+  fireflies.frustumCulled = false;
+  const fireflySeeds: Array<{ x: number; y: number; z: number; phase: number }> = [];
+  const ids = Object.keys(MUNICIPALITIES) as MunicipalityId[];
+  for (let i = 0; i < fireflyCount; i++) {
+    const m = MUNICIPALITIES[ids[i % ids.length]];
+    const a = seeded(i * 17 + 1) * Math.PI * 2;
+    const r = seeded(i * 23 + 2) * (m.islandRadius + 14);
+    const fx = m.islandCenter[0] + Math.cos(a) * r;
+    const fz = m.islandCenter[1] + Math.sin(a) * r;
+    const fy = 1.8 + seeded(i * 31 + 3) * 6.5;
+    fireflySeeds.push({ x: fx, y: fy, z: fz, phase: seeded(i * 41) * Math.PI * 2 });
+  }
+  scene.add(fireflies);
+  disposables.push(fireflyGeo, fireflyMat);
+
+  // ── 6. River Whirlpools (Live Navigation Hazards!) ────────────────────────
+  const whirlpoolPositions: Array<[number, number]> = [
+    [-26, 22],
+    [-46, -18],
+    [22, -16],
+    [32, 26],
+  ];
+  const whirlpools: Array<{ group: THREE.Group; pos: THREE.Vector3; radius: number }> = [];
+  const swirlMat = new THREE.MeshBasicMaterial({
+    color: 0xd9f7f4,
+    transparent: true,
+    opacity: 0.55,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const swirlCoreMat = new THREE.MeshBasicMaterial({
+    color: 0x0b2629,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  disposables.push(swirlMat, swirlCoreMat);
+
+  whirlpoolPositions.forEach(([wx, wz]) => {
+    const g = new THREE.Group();
+    g.position.set(wx, 0.18, wz);
+    const core = new THREE.Mesh(new THREE.CircleGeometry(2.0, 20), swirlCoreMat);
+    core.rotation.x = -Math.PI / 2;
+    const r1 = new THREE.Mesh(new THREE.RingGeometry(2.1, 3.1, 24, 1, 0, Math.PI * 1.45), swirlMat);
+    r1.rotation.x = -Math.PI / 2;
+    r1.position.y = 0.03;
+    const r2 = new THREE.Mesh(new THREE.RingGeometry(3.8, 4.7, 24, 1, Math.PI * 0.5, Math.PI * 1.4), swirlMat);
+    r2.rotation.x = -Math.PI / 2;
+    r2.position.y = 0.05;
+    g.add(core, r1, r2);
+    scene.add(g);
+    whirlpools.push({ group: g, pos: new THREE.Vector3(wx, 0, wz), radius: 5.2 });
+  });
+
+  // ── 7. Ambient Friendly Ribeirinho River Boats (Living Open-World Traffic) ─
+  const friendlyBoats: EnhancedWorldHandles['friendlyBoats'] = [];
+  const trafficRoutes: Array<{ center: [number, number]; rx: number; rz: number; speed: number; color: number }> = [
+    { center: [0, 0], rx: 38, rz: 36, speed: 0.14, color: 0x2b8c7c },
+    { center: [-15, 10], rx: 58, rz: 46, speed: -0.1, color: 0xd97d34 },
+    { center: [10, -20], rx: 52, rz: 44, speed: 0.11, color: 0x386cb0 },
+  ];
+  trafficRoutes.forEach((tr, idx) => {
+    const boat = buildFriendlyBoatModel(tr.color);
+    scene.add(boat);
+    friendlyBoats.push({
+      group: boat,
+      orbitCenter: tr.center,
+      orbitRadiusX: tr.rx,
+      orbitRadiusZ: tr.rz,
+      speed: tr.speed,
+      phase: idx * 2.1,
+    });
+  });
+
+  return {
+    macaws,
+    fireflies,
+    fireflySeeds,
+    whirlpools,
+    friendlyBoats,
+    dispose: () => disposables.forEach((d) => d.dispose()),
+  };
+}
+
+function buildFriendlyBoatModel(canopyHex: number): THREE.Group {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(1.9, 0.75, 4.8),
+    new THREE.MeshStandardMaterial({ color: 0x8d5b34, roughness: 0.72 }),
+  );
+  hull.position.y = 0.45;
+  const prow = new THREE.Mesh(
+    new THREE.ConeGeometry(0.96, 1.6, 4),
+    new THREE.MeshStandardMaterial({ color: 0x8d5b34, roughness: 0.72 }),
+  );
+  prow.rotation.x = Math.PI / 2;
+  prow.rotation.y = Math.PI / 4;
+  prow.position.set(0, 0.45, 3.15);
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(1.65, 1.1, 2.4),
+    new THREE.MeshStandardMaterial({ color: canopyHex, roughness: 0.55 }),
+  );
+  cabin.position.set(0, 1.35, -0.2);
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffe49e, emissive: 0xffb338, emissiveIntensity: 1.5 }),
+  );
+  lamp.position.set(0, 1.35, 2.3);
+  g.add(hull, prow, cabin, lamp);
+  return g;
+}
+
+export function buildPirateBoatModel(): THREE.Group {
+  const g = new THREE.Group();
+  const darkHull = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.42, metalness: 0.55 });
+  const hazardRed = new THREE.MeshStandardMaterial({ color: 0xd93829, roughness: 0.48, metalness: 0.25 });
+  const beaconGlow = new THREE.MeshStandardMaterial({
+    color: 0xff5a42,
+    emissive: 0xff2b1a,
+    emissiveIntensity: 2.0,
+    roughness: 0.2,
+  });
+
+  // Angular armored speedboat hull
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.95, 5.8), darkHull);
+  hull.position.y = 0.55;
+  hull.castShadow = true;
+  const prow = new THREE.Mesh(new THREE.ConeGeometry(1.35, 2.2, 4), hazardRed);
+  prow.rotation.x = Math.PI / 2;
+  prow.rotation.y = Math.PI / 4;
+  prow.position.set(0, 0.58, 3.9);
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.4, 2.3), darkHull);
+  bridge.position.set(0, 1.6, -0.5);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.26, 4.6), hazardRed);
+  stripe.position.set(0, 0.85, 0);
+  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), beaconGlow);
+  beacon.position.set(0, 2.85, -0.5);
+  beacon.name = 'enemyBeacon';
+
+  // Telegraph attack ring on water (hidden until enemy charges attack!)
+  const telegraphRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.2, 1.7, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0xff3b2f,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  telegraphRing.rotation.x = -Math.PI / 2;
+  telegraphRing.position.y = 0.25;
+  telegraphRing.name = 'telegraphRing';
+
+  g.add(hull, prow, bridge, stripe, beacon, telegraphRing);
+  return g;
+}
+
+export function buildBlockadeBuoyModel(): THREE.Group {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.4, 1.6, 1.3, 12),
+    new THREE.MeshStandardMaterial({ color: 0xc9382b, roughness: 0.45, metalness: 0.25 }),
+  );
+  base.position.y = 0.6;
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.48, 1.48, 0.35, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf4c842, roughness: 0.5 }),
+  );
+  band.position.y = 0.7;
+  const tower = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.55, 2.4, 8),
+    new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.5, metalness: 0.6 }),
+  );
+  tower.position.y = 2.1;
+  const strobe = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.55, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xff4c3b,
+      emissive: 0xff2b1a,
+      emissiveIntensity: 2.2,
+    }),
+  );
+  strobe.position.y = 3.6;
+  strobe.name = 'enemyBeacon';
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(2.1, 2.5, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xff4c3b,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.2;
+
+  g.add(base, band, tower, strobe, ring);
+  return g;
+}
+
+export function buildMegaDragaCoreModel(): THREE.Group {
+  const g = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.4, metalness: 0.72 });
+  const rust = new THREE.MeshStandardMaterial({ color: 0x8f3424, roughness: 0.65, metalness: 0.3 });
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0xff623b,
+    emissive: 0xff2a14,
+    emissiveIntensity: 2.4,
+    roughness: 0.15,
+  });
+
+  const barge = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.5, 6.2), steel);
+  barge.position.y = 0.75;
+  const crane = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.8, 1.1), rust);
+  crane.position.set(-1.7, 3.2, -1.6);
+  const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 4.4, 10), steel);
+  stack.position.set(1.7, 3.0, -1.6);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.35, 0), coreMat);
+  core.position.set(0, 3.2, 0.6);
+  core.name = 'enemyBeacon';
+
+  const telegraphRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.0, 2.9, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xff3b2f,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  telegraphRing.rotation.x = -Math.PI / 2;
+  telegraphRing.position.y = 0.28;
+  telegraphRing.name = 'telegraphRing';
+
+  g.add(barge, crane, stack, core, telegraphRing);
+  return g;
+}
+
+export function buildCheckpointGateModel(): THREE.Group {
+  const g = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xffd561,
+    emissive: 0xe5a93c,
+    emissiveIntensity: 1.8,
+    roughness: 0.25,
+    metalness: 0.6,
+  });
+  const cyanMat = new THREE.MeshBasicMaterial({
+    color: 0x26c6b8,
+    transparent: true,
+    opacity: 0.35,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(4.8, 0.32, 10, 28, Math.PI), goldMat);
+  arch.position.y = 0.4;
+  const buoyL = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 1.5, 10), goldMat);
+  buoyL.position.set(-4.8, 0.55, 0);
+  const buoyR = buoyL.clone();
+  buoyR.position.x = 4.8;
+
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 16, 12, 1, true), cyanMat);
+  beam.position.y = 8;
+
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.1, 4), goldMat);
+  arrow.rotation.x = Math.PI;
+  arrow.position.y = 7.5;
+  arrow.name = 'gateArrow';
+
+  g.add(arch, buoyL, buoyR, beam, arrow);
+  return g;
+}
+
+export function buildMissionBeaconModel(): THREE.Group {
+  const g = new THREE.Group();
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xf0ba52,
+    transparent: true,
+    opacity: 0.26,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xf0ba52,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.35, 34, 14, 1, true), beamMat);
+  column.position.y = 17;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.0, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.25;
+  const diamond = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.75, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xffe484,
+      emissive: 0xe5a93c,
+      emissiveIntensity: 1.9,
+      roughness: 0.2,
+    }),
+  );
+  diamond.position.y = 4.5;
+  diamond.name = 'beaconDiamond';
+
+  g.add(column, ring, diamond);
+  return g;
+}
+
+export function buildTreasureCrateModel(): THREE.Group {
+  const g = new THREE.Group();
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(1.4, 1.05, 1.4),
+    new THREE.MeshStandardMaterial({ color: 0xb87635, roughness: 0.65 }),
+  );
+  box.position.y = 0.55;
+  const band = new THREE.Mesh(
+    new THREE.BoxGeometry(1.48, 0.24, 1.48),
+    new THREE.MeshStandardMaterial({ color: 0xe5a93c, roughness: 0.28, metalness: 0.78 }),
+  );
+  band.position.y = 0.75;
+  const glowRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.08, 8, 22),
+    new THREE.MeshBasicMaterial({ color: 0xffe073 }),
+  );
+  glowRing.rotation.x = Math.PI / 2;
+  glowRing.position.y = 0.35;
+  g.add(box, band, glowRing);
+  return g;
+}

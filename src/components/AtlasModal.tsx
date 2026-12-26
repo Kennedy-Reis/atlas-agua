@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { ATLAS_PAGES, MUNICIPALITIES, MUNICIPALITY_ORDER } from '../data/worldData';
-import type { GuardianSealId, LiveTelemetry, MunicipalityId } from '../types/game';
+import { MISSION_PHASES, PHASE_SEQUENCE } from '../game/missionLogic';
+import type { GuardianSealId, LiveTelemetry, MissionPhaseId, MunicipalityId } from '../types/game';
 
 interface AtlasModalProps {
-  initialTab?: 'map' | 'pages';
+  initialTab?: 'map' | 'pages' | 'missions';
   initialPageId?: string;
+  missionPhase: MissionPhaseId;
+  completedPhases: MissionPhaseId[];
   collectedPageIds: string[];
   seals: Record<GuardianSealId, boolean>;
   trackedMunicipality: MunicipalityId;
   telemetry: LiveTelemetry;
   onTrackMunicipality: (id: MunicipalityId) => void;
+  onSelectReplayPhase: (phase: MissionPhaseId) => void;
   onClose: () => void;
 }
 
@@ -21,16 +25,19 @@ function worldToMapSvg(x: number, z: number): { cx: number; cy: number } {
 }
 
 export function AtlasModal({
-  initialTab = 'map',
+  initialTab = 'missions',
   initialPageId,
+  missionPhase,
+  completedPhases,
   collectedPageIds,
   seals,
   trackedMunicipality,
   telemetry,
   onTrackMunicipality,
+  onSelectReplayPhase,
   onClose,
 }: AtlasModalProps) {
-  const [tab, setTab] = useState<'map' | 'pages'>(initialTab);
+  const [tab, setTab] = useState<'map' | 'pages' | 'missions'>(initialTab);
   const [selectedPageId, setSelectedPageId] = useState<string>(
     initialPageId || collectedPageIds[0] || ATLAS_PAGES[0].id,
   );
@@ -38,6 +45,7 @@ export function AtlasModal({
   const selectedPage = ATLAS_PAGES.find((p) => p.id === selectedPageId) ?? ATLAS_PAGES[0];
   const isSelectedUnlocked = collectedPageIds.includes(selectedPage.id);
   const playerSvg = worldToMapSvg(telemetry.playerX, telemetry.playerZ);
+  const currentPhaseIdx = PHASE_SEQUENCE.indexOf(missionPhase);
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/70">
@@ -46,7 +54,7 @@ export function AtlasModal({
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-[#241d15]/12 bg-[#efe5d2]">
           <div>
             <div className="text-xs font-medium text-[#7b5d33]">
-              Caderno de Campo do Professor Samuel Benchimol
+              Campanha Fluvial &amp; Caderno do Professor Samuel Benchimol
             </div>
             <h2
               className="text-2xl font-bold text-[#1d1710]"
@@ -60,25 +68,36 @@ export function AtlasModal({
             <div className="flex items-center p-1 rounded-lg bg-[#e2d5bc]">
               <button
                 type="button"
+                onClick={() => setTab('missions')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  tab === 'missions'
+                    ? 'bg-[#143329] text-[#f6efe2]'
+                    : 'text-[#4e4030] hover:text-[#1d1710]'
+                }`}
+              >
+                Fases &amp; Missões
+              </button>
+              <button
+                type="button"
                 onClick={() => setTab('map')}
-                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   tab === 'map'
                     ? 'bg-[#143329] text-[#f6efe2]'
                     : 'text-[#4e4030] hover:text-[#1d1710]'
                 }`}
               >
-                Carta Fluvial do Amazonas
+                Carta Fluvial
               </button>
               <button
                 type="button"
                 onClick={() => setTab('pages')}
-                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   tab === 'pages'
                     ? 'bg-[#143329] text-[#f6efe2]'
                     : 'text-[#4e4030] hover:text-[#1d1710]'
                 }`}
               >
-                Páginas &amp; Folclore ({collectedPageIds.length}/{ATLAS_PAGES.length})
+                Folclore ({collectedPageIds.length}/{ATLAS_PAGES.length})
               </button>
             </div>
 
@@ -94,7 +113,74 @@ export function AtlasModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto journal-scroll p-6">
-          {tab === 'map' ? (
+          {tab === 'missions' ? (
+            <div className="space-y-3">
+              <div className="text-xs text-[#5d4e3b]">
+                Avance pelas 5 fases de ação fluvial, perseguições e desafios matemáticos. Você pode repetir fases já desbloqueadas para acumular mais R$ para o Estaleiro.
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {PHASE_SEQUENCE.filter((id) => id !== 'livre').map((id, idx) => {
+                  const meta = MISSION_PHASES[id];
+                  const isActive = missionPhase === id;
+                  const isDone = completedPhases.includes(id) || idx < currentPhaseIdx;
+                  const unlocked = isActive || isDone;
+                  return (
+                    <div
+                      key={id}
+                      className={`p-4 rounded-lg border flex flex-col justify-between gap-2.5 ${
+                        isActive
+                          ? 'bg-[#143329] text-[#f6efe2] border-[#e5a93c]'
+                          : unlocked
+                            ? 'bg-[#fbf7ee] text-[#241d15] border-[#241d15]/15'
+                            : 'bg-[#ebe2d1]/70 text-[#7d6e5a] border-[#241d15]/10 opacity-75'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] font-mono">
+                          <span className={isActive ? 'text-[#e5a93c]' : 'text-[#7b5d33]'}>
+                            {meta.chapterName}
+                          </span>
+                          <span
+                            className={
+                              isDone
+                                ? 'text-[#26c6b8] font-semibold'
+                                : isActive
+                                  ? 'text-[#ffdf7a] font-semibold'
+                                  : ''
+                            }
+                          >
+                            {isDone ? 'Concluída ✓' : isActive ? 'Em Andamento' : 'Bloqueada'}
+                          </span>
+                        </div>
+                        <div className="font-bold text-sm mt-0.5">{meta.title}</div>
+                        <p className={`text-xs mt-1 leading-snug ${isActive ? 'text-[#cfe0d8]' : 'text-[#5b4d3e]'}`}>
+                          {meta.shortObjective}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between pt-1 border-t border-current/10 text-xs font-mono tabular-nums">
+                        <span className={isActive ? 'text-[#5ce08b]' : 'text-[#156b46]'}>
+                          Recompensa: R$ {meta.rewardCoins} · +{meta.rewardRespect} Resp.
+                        </span>
+                        {meta.isActionPhase && unlocked && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectReplayPhase(id)}
+                            className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                              isActive
+                                ? 'bg-[#e5a93c] text-[#142019]'
+                                : 'bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]'
+                            }`}
+                          >
+                            {isActive ? 'Reiniciar Fase' : 'Jogar Novamente'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : tab === 'map' ? (
             <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
               {/* Interactive Illustrated SVG River Chart of Amazonas Municipalities */}
               <div className="lg:col-span-3 rounded-xl border border-[#241d15]/15 bg-[#e6dbc4] p-4 space-y-3">

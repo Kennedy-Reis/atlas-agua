@@ -425,6 +425,21 @@ export const WORLD_COLLECTIBLE_PAGES: Array<{
   { pageId: 'page_coracao_amazonia', municipality: 'parintins', offset: [12, 8] },
 ];
 
+export const WORLD_TREASURE_CRATES: Array<{
+  id: string;
+  label: string;
+  municipality: MunicipalityId;
+  pos: [number, number];
+  rewardCoins: number;
+}> = [
+  { id: 'crate_manaus_1', label: 'Caixa de Castanha-do-Brasil', municipality: 'manaus', pos: [14, -10], rewardCoins: 45 },
+  { id: 'crate_rio_negro', label: 'Bóia de Suprimentos do Rio Negro', municipality: 'manaus', pos: [-28, -14], rewardCoins: 55 },
+  { id: 'crate_careiro_1', label: 'Reserva de Bio-Óleo da Várzea', municipality: 'careiro', pos: [-64, 62], rewardCoins: 60 },
+  { id: 'crate_encontro', label: 'Cápsula Hidrográfica do Solimões', municipality: 'careiro', pos: [-18, 46], rewardCoins: 65 },
+  { id: 'crate_anavilhanas', label: 'Baú Artesanal de Novo Airão', municipality: 'novo_airao', pos: [-72, -56], rewardCoins: 75 },
+  { id: 'crate_parintins', label: 'Relíquia Festiva de Parintins', municipality: 'parintins', pos: [66, 32], rewardCoins: 90 },
+];
+
 export function createInitialExpeditionState(
   ageProfile: PersistedExpeditionState['ageProfile'] = 'cartografo_9_11',
 ): PersistedExpeditionState {
@@ -438,12 +453,21 @@ export function createInitialExpeditionState(
       hintsUsed: 0,
       solvedCount: 0,
     },
-    coins: 70,
+    coins: 90,
+    respect: 0,
     maxCargoKg: 42,
     fuel: 100,
     maxFuel: 100,
     selectedItemIds: ['bussola_solar'],
     boatPrepared: false,
+    missionPhase: 'fase1_porto',
+    completedPhases: [],
+    upgrades: {
+      engineLevel: 1,
+      hullLevel: 1,
+      sonarLevel: 1,
+    },
+    timeOfDay: 'entardecer',
     seals: {
       manaus: false,
       careiro: false,
@@ -451,6 +475,7 @@ export function createInitialExpeditionState(
       parintins: false,
     },
     collectedPageIds: [],
+    collectedCrateIds: [],
     visitedMunicipalities: ['manaus'],
     trackedMunicipality: 'manaus',
     heartAwakened: false,

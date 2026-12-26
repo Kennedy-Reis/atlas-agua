@@ -7,7 +7,7 @@ interface DialogueModalProps {
   seals: Record<GuardianSealId, boolean>;
   onClose: () => void;
   onTriggerAction: (
-    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel',
+    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop',
     municipality: GuardianSealId,
   ) => void;
 }

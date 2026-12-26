@@ -4,14 +4,19 @@ import {
   DIALOGUES,
   MUNICIPALITIES,
   WORLD_COLLECTIBLE_PAGES,
+  WORLD_TREASURE_CRATES,
 } from '../data/worldData';
 import type {
+  BoatUpgrades,
   GameScreen,
   GuardianSealId,
   InteractableHint,
   LiveTelemetry,
+  MissionPhaseId,
   MunicipalityId,
   PlayerMode,
+  RadarBlip,
+  TimeOfDayPreset,
 } from '../types/game';
 import { amazonAudio } from '../audio/amazonAudio';
 import {
@@ -30,6 +35,25 @@ import {
   type MonumentHandles,
   type ProceduralTexturePack,
 } from './proceduralAssets';
+import {
+  buildBlockadeBuoyModel,
+  buildCheckpointGateModel,
+  buildEnhancedAmazonProps,
+  buildMegaDragaCoreModel,
+  buildMissionBeaconModel,
+  buildPirateBoatModel,
+  buildTreasureCrateModel,
+  createAmazonSkyDome,
+  type EnhancedWorldHandles,
+  type SkyDomeHandle,
+} from './amazonEnvironment';
+import {
+  computeBoatStats,
+  computeWantedStars,
+  getMissionTargets,
+  getMissionWaypoints,
+  MISSION_PHASES,
+} from './missionLogic';
 
 export interface EngineSyncState {
   screen: GameScreen;
@@ -40,8 +64,12 @@ export interface EngineSyncState {
   fuel: number;
   seals: Record<GuardianSealId, boolean>;
   collectedPageIds: string[];
+  collectedCrateIds: string[];
   trackedMunicipality: MunicipalityId;
   heartAwakened: boolean;
+  missionPhase: MissionPhaseId;
+  upgrades: BoatUpgrades;
+  timeOfDay: TimeOfDayPreset;
 }
 
 export interface EngineCallbacks {
@@ -50,13 +78,42 @@ export interface EngineCallbacks {
   onModeChanged: (mode: PlayerMode) => void;
   onFuelDelta: (delta: number) => void;
   onMunicipalityVisited: (municipality: MunicipalityId) => void;
+  onActionPhaseCompleted: (phase: MissionPhaseId) => void;
+  onActionPhaseFailed: (reason: 'hull' | 'timer', phase: MissionPhaseId) => void;
+  onCrateCollected: (crateId: string, rewardCoins: number, label: string) => void;
   onContextLost: (lost: boolean) => void;
+}
+
+interface ActiveMissionTarget {
+  id: string;
+  kind: 'pirate_boat' | 'blockade_buoy' | 'megadraga_core';
+  group: THREE.Group;
+  pos: THREE.Vector3;
+  basePos: THREE.Vector3;
+  yaw: number;
+  disabled: boolean;
+  attackCooldown: number;
+  telegraphTimer: number; // > 0 means charging visible red telegraph ring
+  stunTimer: number;
+  koTimer: number;
+  orbitAngle: number;
+}
+
+interface PursuerEnemy {
+  group: THREE.Group;
+  pos: THREE.Vector3;
+  yaw: number;
+  stunTimer: number;
+  attackCooldown: number;
+  telegraphTimer: number;
+  active: boolean;
 }
 
 const _vec3A = new THREE.Vector3();
 const _vec3B = new THREE.Vector3();
 const _camGoal = new THREE.Vector3();
 const _lookGoal = new THREE.Vector3();
+const _dummy = new THREE.Object3D();
 
 function detectSoftwareGl(): boolean {
   const probe = document.createElement('canvas');
@@ -77,30 +134,59 @@ export class AmazonWorldEngine {
   private isSoftwareGl: boolean;
   private textures: ProceduralTexturePack;
   private rainforest: { dispose: () => void };
-  private waterUniforms: { uTime: { value: number } };
+  private enhanced: EnhancedWorldHandles;
+  private skyDome: SkyDomeHandle;
+  private sunLight: THREE.DirectionalLight;
+  private hemiLight: THREE.HemisphereLight;
+  private rimLight: THREE.DirectionalLight;
+  private waterUniforms: { uTime: { value: number }; uSunDir: { value: THREE.Vector3 }; uSunColor: { value: THREE.Color } };
   private denis: DenisRig;
   private boat: BoatRig;
   private monuments: MonumentHandles;
 
+  // World interactables
   private pagePickups = new Map<string, { group: THREE.Group; pos: THREE.Vector3; municipality: MunicipalityId }>();
+  private cratePickups = new Map<
+    string,
+    { group: THREE.Group; pos: THREE.Vector3; municipality: MunicipalityId; rewardCoins: number; label: string }
+  >();
   private npcEntries: Array<{ id: string; municipality: MunicipalityId; pos: THREE.Vector3; mesh: THREE.Group }> = [];
   private shrineEntries: Array<{ municipality: Exclude<MunicipalityId, 'manaus'>; pos: THREE.Vector3; label: string }> = [];
 
-  // Particle burst pool (gold / water sparks)
-  private burstMesh: THREE.InstancedMesh;
-  private burstParticles: Array<{
-    pos: THREE.Vector3;
-    vel: THREE.Vector3;
-    life: number;
-    maxLife: number;
-  }> = [];
+  // GTA Mission Actors & VFX
+  private missionBeacon: THREE.Group;
+  private checkpointGate: THREE.Group;
+  private activeWaypoints: Array<[number, number]> = [];
+  private currentWaypointIndex = 0;
+  private activeTargets: ActiveMissionTarget[] = [];
+  private pursuers: PursuerEnemy[] = [];
+  private missionTimerSec: number | null = null;
+  private missionTimerActive = false;
+  private activePhaseBuilt: MissionPhaseId | null = null;
+  private appliedTimeOfDay: TimeOfDayPreset;
 
-  // Wake foam pool behind boat
+  // Sonic pulse expanding shockwave VFX
+  private sonicRingMesh: THREE.Mesh;
+  private sonicPulseAnim = 0; // 0 = inactive, > 0 expanding
+  private sonicPulseOrigin = new THREE.Vector3();
+  private sonicCooldown = 0;
+
+  // Combat & Action vitals
+  private hullHp = 100;
+  private maxHullHp = 100;
+  private turboCharge = 100;
+  private isBoosting = false;
+  private damageInvulnTimer = 0;
+  private recentAlertTimer = 0;
+  private hitstopTimer = 0;
+  private trauma = 0;
+  private failTriggeredForPhase = false;
+
+  // Particle pools (zero-GC)
+  private burstMesh: THREE.InstancedMesh;
+  private burstParticles: Array<{ pos: THREE.Vector3; vel: THREE.Vector3; life: number; maxLife: number }> = [];
   private wakeMesh: THREE.InstancedMesh;
-  private wakeParticles: Array<{
-    pos: THREE.Vector3;
-    life: number;
-  }> = [];
+  private wakeParticles: Array<{ pos: THREE.Vector3; life: number }> = [];
   private wakeSpawnTimer = 0;
 
   // Player & Boat simulation state
@@ -122,10 +208,13 @@ export class AmazonWorldEngine {
   private boatTurnTilt = 0;
   private dockedMunicipality: MunicipalityId = 'manaus';
 
+  // Camera rig with optional manual orbit
   private camPos = new THREE.Vector3(0, 24, 58);
   private camLook = new THREE.Vector3(0, 2, 0);
-  private shakeTimer = 0;
-  private shakeStrength = 0;
+  private camOrbitOffsetYaw = 0;
+  private isPointerDragging = false;
+  private pointerDownX = 0;
+  private pointerMovedDist = 0;
 
   // Input state
   private keys: Record<string, boolean> = {};
@@ -150,6 +239,7 @@ export class AmazonWorldEngine {
     this.syncState = initialSync;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareGl();
+    this.appliedTimeOfDay = initialSync.timeOfDay;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -157,52 +247,56 @@ export class AmazonWorldEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+    this.renderer.setSize(
+      container.clientWidth || window.innerWidth,
+      container.clientHeight || window.innerHeight,
+    );
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    const skyColor = new THREE.Color(0x88cfe0);
-    this.scene.background = skyColor;
-    this.scene.fog = new THREE.FogExp2(0x9bd3d9, 0.0046);
 
-    const aspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(54, aspect, 0.3, 420);
+    const aspect =
+      (container.clientWidth || window.innerWidth) /
+      Math.max(1, container.clientHeight || window.innerHeight);
+    this.camera = new THREE.PerspectiveCamera(54, aspect, 0.3, 480);
     this.camera.position.copy(this.camPos);
 
-    // Mandatory RoomEnvironment PBR reflections
+    // Subtle RoomEnvironment PBR reflections (tamed so foliage and river stay richly saturated)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.22;
     pmrem.dispose();
 
-    // Warm tropical key light + cool sky/forest hemisphere fill
-    const hemi = new THREE.HemisphereLight(0xbbeeff, 0x2d5e3a, 0.85);
-    this.scene.add(hemi);
+    // Atmospheric Sky Dome + Dynamic Lighting Rig
+    this.skyDome = createAmazonSkyDome(initialSync.timeOfDay);
+    this.scene.add(this.skyDome.mesh);
 
-    const sun = new THREE.DirectionalLight(0xfff1cc, 1.95);
-    sun.position.set(55, 78, 42);
-    sun.castShadow = !this.isSoftwareGl;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 260;
-    const d = 110;
-    sun.shadow.camera.left = -d;
-    sun.shadow.camera.right = d;
-    sun.shadow.camera.top = d;
-    sun.shadow.camera.bottom = -d;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.03;
-    this.scene.add(sun);
+    this.hemiLight = new THREE.HemisphereLight(0xffd2a6, 0x264d36, 0.85);
+    this.scene.add(this.hemiLight);
 
-    // Subtle rim backlight for Zelda-like tropical silhouette pop
-    const rim = new THREE.DirectionalLight(0x7be0d6, 0.45);
-    rim.position.set(-70, 35, -60);
-    this.scene.add(rim);
+    this.sunLight = new THREE.DirectionalLight(0xffcc7a, 2.3);
+    this.sunLight.castShadow = !this.isSoftwareGl;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 280;
+    const d = 120;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.03;
+    this.scene.add(this.sunLight);
+
+    this.rimLight = new THREE.DirectionalLight(0x38d9c8, 0.6);
+    this.rimLight.position.set(70, 35, 65);
+    this.scene.add(this.rimLight);
 
     // Textures & World
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
@@ -211,13 +305,16 @@ export class AmazonWorldEngine {
     this.waterUniforms = water.uniforms;
     this.scene.add(water.mesh);
 
-    // Build all 4 Amazonas Municipality Islands
+    this.applyTimeOfDay(initialSync.timeOfDay);
+
+    // Build all 4 Amazonas Municipality Islands + Landmarks + Enhanced Living Ecosystem
     (Object.keys(MUNICIPALITIES) as MunicipalityId[]).forEach((id) => {
       this.scene.add(buildIslandMesh(id, this.textures));
     });
 
     this.monuments = buildMunicipalityLandmarks(this.scene, this.textures);
     this.rainforest = buildRainforestInstances(this.scene);
+    this.enhanced = buildEnhancedAmazonProps(this.scene, this.textures);
 
     // Denis & Boat
     this.denis = buildDenisModel();
@@ -231,14 +328,54 @@ export class AmazonWorldEngine {
     this.boat.group.rotation.y = this.boatYaw;
     this.scene.add(this.boat.group);
 
-    this.setupNpcsAndPickups();
+    // Mission Beacon & Checkpoint Gate
+    this.missionBeacon = buildMissionBeaconModel();
+    this.missionBeacon.visible = false;
+    this.scene.add(this.missionBeacon);
+
+    this.checkpointGate = buildCheckpointGateModel();
+    this.checkpointGate.visible = false;
+    this.scene.add(this.checkpointGate);
+
+    // Sonic Pulse Shockwave Ring
+    this.sonicRingMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 1.35, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0x45f2e4,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    this.sonicRingMesh.rotation.x = -Math.PI / 2;
+    this.sonicRingMesh.visible = false;
+    this.scene.add(this.sonicRingMesh);
+
+    // Pre-build 2 pursuer patrol speedboats (activated during Phases 3 & 4 chases)
+    for (let i = 0; i < 2; i++) {
+      const grp = buildPirateBoatModel();
+      grp.visible = false;
+      this.scene.add(grp);
+      this.pursuers.push({
+        group: grp,
+        pos: new THREE.Vector3(-45 + i * 24, 0, -35),
+        yaw: 0,
+        stunTimer: 0,
+        attackCooldown: 3.5 + i * 1.5,
+        telegraphTimer: 0,
+        active: false,
+      });
+    }
+
+    this.setupNpcsPickupsAndCrates();
 
     // Particle pools
-    const burstGeo = new THREE.OctahedronGeometry(0.24, 0);
+    const burstGeo = new THREE.OctahedronGeometry(0.28, 0);
     const burstMat = new THREE.MeshBasicMaterial({ color: 0xffdf7a });
-    this.burstMesh = new THREE.InstancedMesh(burstGeo, burstMat, 60);
+    this.burstMesh = new THREE.InstancedMesh(burstGeo, burstMat, 72);
     this.burstMesh.frustumCulled = false;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 72; i++) {
       this.burstParticles.push({
         pos: new THREE.Vector3(0, -100, 0),
         vel: new THREE.Vector3(),
@@ -248,17 +385,17 @@ export class AmazonWorldEngine {
     }
     this.scene.add(this.burstMesh);
 
-    const wakeGeo = new THREE.CircleGeometry(0.55, 10);
+    const wakeGeo = new THREE.CircleGeometry(0.62, 10);
     wakeGeo.rotateX(-Math.PI / 2);
     const wakeMat = new THREE.MeshBasicMaterial({
       color: 0xeaf7f5,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.52,
       depthWrite: false,
     });
-    this.wakeMesh = new THREE.InstancedMesh(wakeGeo, wakeMat, 40);
+    this.wakeMesh = new THREE.InstancedMesh(wakeGeo, wakeMat, 48);
     this.wakeMesh.frustumCulled = false;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 48; i++) {
       this.wakeParticles.push({ pos: new THREE.Vector3(0, -50, 0), life: 0 });
     }
     this.scene.add(this.wakeMesh);
@@ -267,12 +404,35 @@ export class AmazonWorldEngine {
       this.renderer.compile(this.scene, this.camera);
     }
 
+    const stats = computeBoatStats(initialSync.upgrades, initialSync.cargoRatio);
+    this.maxHullHp = stats.maxHullHp;
+    this.hullHp = stats.maxHullHp;
+
+    this.rebuildMissionActors(initialSync.missionPhase);
     this.applySyncVisuals();
     this.bindEvents();
     this.startLoop();
   }
 
-  private setupNpcsAndPickups(): void {
+  private applyTimeOfDay(preset: TimeOfDayPreset): void {
+    this.appliedTimeOfDay = preset;
+    const cfg = this.skyDome.applyPreset(preset);
+    this.scene.background = cfg.horizon.clone();
+    this.scene.fog = new THREE.FogExp2(cfg.fogColor.getHex(), cfg.fogDensity);
+    this.sunLight.color.copy(cfg.sunColor);
+    this.sunLight.intensity = cfg.sunIntensity;
+    this.sunLight.position.copy(cfg.sunDir).multiplyScalar(110);
+    this.hemiLight.color.setHex(cfg.hemiSky);
+    this.hemiLight.groundColor.setHex(cfg.hemiGround);
+    this.hemiLight.intensity = cfg.hemiIntensity;
+    this.rimLight.color.setHex(cfg.rimColor);
+    this.rimLight.intensity = cfg.rimIntensity;
+    this.renderer.toneMappingExposure = cfg.exposure;
+    this.waterUniforms.uSunDir.value.copy(cfg.sunDir);
+    this.waterUniforms.uSunColor.value.copy(cfg.sunColor);
+  }
+
+  private setupNpcsPickupsAndCrates(): void {
     const npcLayout: Array<{
       id: string;
       municipality: MunicipalityId;
@@ -302,7 +462,6 @@ export class AmazonWorldEngine {
       });
     }
 
-    // Guardian Shrines on Careiro, Novo Airão, Parintins
     this.shrineEntries = [
       {
         municipality: 'careiro',
@@ -333,7 +492,6 @@ export class AmazonWorldEngine {
       },
     ];
 
-    // Collectible Atlas Pages
     for (const entry of WORLD_COLLECTIBLE_PAGES) {
       const c = MUNICIPALITIES[entry.municipality].islandCenter;
       const x = c[0] + entry.offset[0];
@@ -348,25 +506,181 @@ export class AmazonWorldEngine {
         municipality: entry.municipality,
       });
     }
+
+    for (const crate of WORLD_TREASURE_CRATES) {
+      const [x, z] = crate.pos;
+      const ground = getIslandHeightAt(x, z);
+      const y = ground.municipality ? ground.height + 0.1 : 0.12;
+      const group = buildTreasureCrateModel();
+      group.position.set(x, y, z);
+      this.scene.add(group);
+      this.cratePickups.set(crate.id, {
+        group,
+        pos: new THREE.Vector3(x, y, z),
+        municipality: crate.municipality,
+        rewardCoins: crate.rewardCoins,
+        label: crate.label,
+      });
+    }
+  }
+
+  private clearMissionTargets(): void {
+    for (const t of this.activeTargets) {
+      this.scene.remove(t.group);
+    }
+    this.activeTargets = [];
+  }
+
+  private rebuildMissionActors(phase: MissionPhaseId): void {
+    this.activePhaseBuilt = phase;
+    this.clearMissionTargets();
+    this.failTriggeredForPhase = false;
+
+    const meta = MISSION_PHASES[phase];
+    this.activeWaypoints = getMissionWaypoints(phase);
+    this.currentWaypointIndex = 0;
+    this.missionTimerSec = meta.timeLimitSec;
+    this.missionTimerActive = false; // starts when player boards boat or moves!
+
+    const targetSpecs = getMissionTargets(phase);
+    targetSpecs.forEach((spec, idx) => {
+      const group =
+        spec.kind === 'pirate_boat'
+          ? buildPirateBoatModel()
+          : spec.kind === 'blockade_buoy'
+            ? buildBlockadeBuoyModel()
+            : buildMegaDragaCoreModel();
+      group.position.set(spec.x, 0, spec.z);
+      this.scene.add(group);
+      this.activeTargets.push({
+        id: spec.id,
+        kind: spec.kind,
+        group,
+        pos: new THREE.Vector3(spec.x, 0, spec.z),
+        basePos: new THREE.Vector3(spec.x, 0, spec.z),
+        yaw: idx * 1.4,
+        disabled: false,
+        attackCooldown: 2.8 + idx * 1.1,
+        telegraphTimer: 0,
+        stunTimer: 0,
+        koTimer: 0,
+        orbitAngle: idx * 2.1,
+      });
+    });
+
+    // Activate patrol pursuer speedboats during Phase 3 (Novo Airão siege) and Phase 4 (Convoy chase)
+    const wantPursuers = phase === 'fase3_bloqueio' || phase === 'fase4_comboio';
+    this.pursuers.forEach((p, idx) => {
+      p.active = wantPursuers;
+      p.group.visible = wantPursuers;
+      p.stunTimer = 0;
+      p.telegraphTimer = 0;
+      p.attackCooldown = 3.2 + idx * 1.8;
+      if (phase === 'fase3_bloqueio') {
+        p.pos.set(-54 + idx * 24, 0, -24 - idx * 28);
+      } else if (phase === 'fase4_comboio') {
+        p.pos.set(-10 + idx * 34, 0, -28 + idx * 18);
+      }
+      p.group.position.copy(p.pos);
+    });
+
+    this.updateMissionBeaconPlacement();
+  }
+
+  private getCurrentObjectiveWorldPos(): [number, number] | null {
+    const phase = this.syncState.missionPhase;
+    if (this.activeWaypoints.length > 0 && this.currentWaypointIndex < this.activeWaypoints.length) {
+      return this.activeWaypoints[this.currentWaypointIndex];
+    }
+    const aliveTarget = this.activeTargets.find((t) => !t.disabled);
+    if (aliveTarget) {
+      return [aliveTarget.pos.x, aliveTarget.pos.z];
+    }
+    if (phase === 'fase1_porto') {
+      const d = this.npcEntries.find((n) => n.id === 'dona_raimunda');
+      return d ? [d.pos.x, d.pos.z] : [5.5, 9.5];
+    }
+    if (phase === 'fase2_santuario') {
+      const s = this.shrineEntries[0];
+      return this.mode === 'boat'
+        ? MUNICIPALITIES.careiro.boatDockPosition
+        : [s.pos.x, s.pos.z];
+    }
+    if (phase === 'fase3_santuario') {
+      const s = this.shrineEntries[1];
+      return this.mode === 'boat'
+        ? MUNICIPALITIES.novo_airao.boatDockPosition
+        : [s.pos.x, s.pos.z];
+    }
+    if (phase === 'fase5_coracao') {
+      const s = this.shrineEntries[2];
+      return this.mode === 'boat'
+        ? MUNICIPALITIES.parintins.boatDockPosition
+        : [s.pos.x, s.pos.z];
+    }
+    return null;
+  }
+
+  private updateMissionBeaconPlacement(): void {
+    // Checkpoint gate for race/convoy phases
+    if (this.activeWaypoints.length > 0 && this.currentWaypointIndex < this.activeWaypoints.length) {
+      const [wx, wz] = this.activeWaypoints[this.currentWaypointIndex];
+      this.checkpointGate.visible = true;
+      this.checkpointGate.position.set(wx, 0, wz);
+      const nextPt = this.activeWaypoints[this.currentWaypointIndex + 1];
+      if (nextPt) {
+        this.checkpointGate.rotation.y = Math.atan2(nextPt[0] - wx, nextPt[1] - wz);
+      } else {
+        this.checkpointGate.rotation.y = 0;
+      }
+      this.missionBeacon.visible = false;
+      return;
+    }
+
+    this.checkpointGate.visible = false;
+    const objPos = this.getCurrentObjectiveWorldPos();
+    if (objPos && this.activeTargets.filter((t) => !t.disabled).length === 0) {
+      const h = getIslandHeightAt(objPos[0], objPos[1]).height;
+      this.missionBeacon.visible = true;
+      this.missionBeacon.position.set(objPos[0], Math.max(0.1, h), objPos[1]);
+    } else {
+      this.missionBeacon.visible = false;
+    }
   }
 
   public updateSyncState(next: EngineSyncState): void {
     const prev = this.syncState;
     this.syncState = next;
+
+    const stats = computeBoatStats(next.upgrades, next.cargoRatio);
+    if (stats.maxHullHp !== this.maxHullHp) {
+      const diff = stats.maxHullHp - this.maxHullHp;
+      this.maxHullHp = stats.maxHullHp;
+      this.hullHp = Math.min(this.maxHullHp, this.hullHp + Math.max(0, diff));
+    }
+
+    if (next.timeOfDay !== this.appliedTimeOfDay) {
+      this.applyTimeOfDay(next.timeOfDay);
+    }
+
+    if (next.missionPhase !== this.activePhaseBuilt) {
+      this.rebuildMissionActors(next.missionPhase);
+    }
+
     this.applySyncVisuals();
 
-    // Trigger celebratory bursts on new seals or heart awakening
+    // Celebratory bursts on seals or pages
     if (!prev.seals.careiro && next.seals.careiro) {
-      this.spawnBurst(this.shrineEntries[0].pos, 32);
-      this.triggerShake(0.45, 0.35);
+      this.spawnBurst(this.shrineEntries[0].pos, 34);
+      this.trauma = Math.min(1, this.trauma + 0.55);
     }
     if (!prev.seals.novo_airao && next.seals.novo_airao) {
-      this.spawnBurst(this.shrineEntries[1].pos, 32);
-      this.triggerShake(0.45, 0.35);
+      this.spawnBurst(this.shrineEntries[1].pos, 34);
+      this.trauma = Math.min(1, this.trauma + 0.55);
     }
     if (!prev.seals.parintins && next.seals.parintins) {
-      this.spawnBurst(this.shrineEntries[2].pos, 48);
-      this.triggerShake(0.65, 0.45);
+      this.spawnBurst(this.shrineEntries[2].pos, 52);
+      this.trauma = Math.min(1, this.trauma + 0.75);
     }
     if (next.collectedPageIds.length > prev.collectedPageIds.length) {
       this.spawnBurst(this.playerPos, 18);
@@ -374,18 +688,22 @@ export class AmazonWorldEngine {
   }
 
   private applySyncVisuals(): void {
-    // Update cargo crates visibility on boat
     const visibleCrates = Math.min(this.boat.cargoCrates.length, Math.max(1, this.syncState.cargoItemCount));
     this.boat.cargoCrates.forEach((crate, idx) => {
       crate.visible = idx < visibleCrates;
     });
+    this.boat.armorTrim.visible = this.syncState.upgrades.hullLevel >= 2;
+    this.boat.sonarDish.scale.setScalar(
+      this.syncState.upgrades.sonarLevel === 1 ? 1.0 : this.syncState.upgrades.sonarLevel === 2 ? 1.22 : 1.45,
+    );
 
-    // Update page pickups visibility
     this.pagePickups.forEach((item, pageId) => {
       item.group.visible = !this.syncState.collectedPageIds.includes(pageId);
     });
+    this.cratePickups.forEach((item, crateId) => {
+      item.group.visible = !this.syncState.collectedCrateIds.includes(crateId);
+    });
 
-    // Update Cobra Grande glowing rings
     this.monuments.cobraRings.forEach((ring) => {
       const mat = ring.material as THREE.MeshStandardMaterial;
       if (this.syncState.seals.careiro) {
@@ -399,7 +717,6 @@ export class AmazonWorldEngine {
       }
     });
 
-    // Update Curupira flame
     const flameMat = this.monuments.curupiraFlame.material as THREE.MeshStandardMaterial;
     if (this.syncState.seals.novo_airao) {
       flameMat.color.setHex(0xffe066);
@@ -407,11 +724,104 @@ export class AmazonWorldEngine {
       flameMat.emissiveIntensity = 1.8;
     }
 
-    // Update Iara crystals & Heart of Amazonia
     this.monuments.iaraCrystals.forEach((c) => {
       const mat = c.material as THREE.MeshStandardMaterial;
       mat.emissiveIntensity = this.syncState.seals.parintins ? 1.9 : 0.65;
     });
+  }
+
+  public repairBoatFull(): void {
+    const stats = computeBoatStats(this.syncState.upgrades, this.syncState.cargoRatio);
+    this.maxHullHp = stats.maxHullHp;
+    this.hullHp = stats.maxHullHp;
+    this.turboCharge = 100;
+    this.spawnBurst(this.boatPos, 24);
+  }
+
+  public retryCurrentPhase(): void {
+    this.repairBoatFull();
+    const phase = this.syncState.missionPhase;
+    this.rebuildMissionActors(phase);
+    const meta = MISSION_PHASES[phase];
+    if (meta.isActionPhase) {
+      const startMunicipality: MunicipalityId =
+        phase === 'fase1_corrida'
+          ? 'manaus'
+          : phase === 'fase2_interceptar'
+            ? 'manaus'
+            : phase === 'fase3_bloqueio'
+              ? 'careiro'
+              : phase === 'fase4_comboio'
+                ? 'novo_airao'
+                : 'parintins';
+      const m = MUNICIPALITIES[startMunicipality];
+      this.boatPos.set(m.boatDockPosition[0], 0, m.boatDockPosition[1]);
+      this.boatYaw = m.boatDockHeading;
+      this.boatSpeed = 0;
+      this.mode = 'boat';
+      this.callbacks.onModeChanged('boat');
+    }
+    this.emitTelemetry();
+  }
+
+  public triggerSonicPulse(): void {
+    if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
+    if (this.mode !== 'boat') return;
+    if (this.sonicCooldown > 0) return;
+
+    const stats = computeBoatStats(this.syncState.upgrades, this.syncState.cargoRatio);
+    this.sonicCooldown = stats.sonarCooldownSec;
+    this.sonicPulseAnim = 0.01;
+    this.sonicPulseOrigin.set(this.boatPos.x, 0.35, this.boatPos.z);
+    this.sonicRingMesh.position.copy(this.sonicPulseOrigin);
+    this.sonicRingMesh.scale.setScalar(1);
+    this.sonicRingMesh.visible = true;
+
+    amazonAudio.playSonicPulse();
+    this.trauma = Math.min(1, this.trauma + 0.32);
+
+    let hitSomething = false;
+
+    // Damage/disable mission targets in radius
+    for (const target of this.activeTargets) {
+      if (target.disabled) continue;
+      const dist = Math.hypot(target.pos.x - this.boatPos.x, target.pos.z - this.boatPos.z);
+      if (dist <= stats.sonarRadius) {
+        target.disabled = true;
+        target.koTimer = 0.48;
+        hitSomething = true;
+        this.recentAlertTimer = 6.0;
+        this.spawnBurst(target.pos, 32);
+        amazonAudio.playTargetDisable();
+      }
+    }
+
+    // Stun & push back pursuing patrol boats
+    for (const pursuer of this.pursuers) {
+      if (!pursuer.active) continue;
+      const dist = Math.hypot(pursuer.pos.x - this.boatPos.x, pursuer.pos.z - this.boatPos.z);
+      if (dist <= stats.sonarRadius * 1.1) {
+        pursuer.stunTimer = 3.8;
+        pursuer.telegraphTimer = 0;
+        hitSomething = true;
+        const pushX = pursuer.pos.x - this.boatPos.x;
+        const pushZ = pursuer.pos.z - this.boatPos.z;
+        const len = Math.max(0.1, Math.hypot(pushX, pushZ));
+        pursuer.pos.x += (pushX / len) * 6.5;
+        pursuer.pos.z += (pushZ / len) * 6.5;
+        this.spawnBurst(pursuer.pos, 18);
+      }
+    }
+
+    if (hitSomething) {
+      this.hitstopTimer = 0.045;
+      this.trauma = Math.min(1, this.trauma + 0.45);
+    }
+
+    // Check if all targets for this action phase are now disabled!
+    if (this.activeTargets.length > 0 && this.activeTargets.every((t) => t.disabled)) {
+      this.callbacks.onActionPhaseCompleted(this.syncState.missionPhase);
+    }
   }
 
   public triggerInteract(): void {
@@ -444,7 +854,12 @@ export class AmazonWorldEngine {
   public enterBoat(): void {
     this.mode = 'boat';
     this.boatSpeed = 0;
+    this.camOrbitOffsetYaw = 0;
+    if (this.missionTimerSec !== null) {
+      this.missionTimerActive = true;
+    }
     amazonAudio.playSplash();
+    this.updateMissionBeaconPlacement();
     this.callbacks.onModeChanged('boat');
   }
 
@@ -453,12 +868,13 @@ export class AmazonWorldEngine {
     this.mode = 'foot';
     this.dockedMunicipality = id;
     this.boatSpeed = 0;
+    this.isBoosting = false;
+    this.hullHp = this.maxHullHp; // Gentle dock hull repair!
     this.boatPos.set(m.boatDockPosition[0], 0, m.boatDockPosition[1]);
     this.boatYaw = m.boatDockHeading;
     this.boat.group.position.copy(this.boatPos);
     this.boat.group.rotation.set(0, this.boatYaw, 0);
 
-    // Place Denis cleanly on pier/island shore
     const dirToCenterX = m.islandCenter[0] - m.pierPosition[0];
     const dirToCenterZ = m.islandCenter[1] - m.pierPosition[1];
     const len = Math.max(0.01, Math.hypot(dirToCenterX, dirToCenterZ));
@@ -470,14 +886,17 @@ export class AmazonWorldEngine {
     this.playerVelY = 0;
 
     amazonAudio.playSplash();
+    this.updateMissionBeaconPlacement();
     this.callbacks.onMunicipalityVisited(id);
     this.callbacks.onModeChanged('foot');
   }
 
   public resetToManaus(): void {
+    this.repairBoatFull();
     this.dockAtMunicipality('manaus');
     this.playerPos.set(0, getIslandHeightAt(0, 10).height, 10);
     this.playerYaw = Math.PI;
+    this.camOrbitOffsetYaw = 0;
   }
 
   public spawnBurst(origin: THREE.Vector3, count = 24): void {
@@ -487,9 +906,9 @@ export class AmazonWorldEngine {
         p.pos.copy(origin);
         p.pos.y += 1.0;
         const a = Math.random() * Math.PI * 2;
-        const sp = 2.5 + Math.random() * 4.5;
-        p.vel.set(Math.cos(a) * sp, 3.8 + Math.random() * 4.2, Math.sin(a) * sp);
-        p.maxLife = 0.8 + Math.random() * 0.6;
+        const sp = 2.8 + Math.random() * 5.5;
+        p.vel.set(Math.cos(a) * sp, 4.2 + Math.random() * 4.5, Math.sin(a) * sp);
+        p.maxLife = 0.75 + Math.random() * 0.55;
         p.life = p.maxLife;
         spawned++;
         if (spawned >= count) break;
@@ -497,9 +916,25 @@ export class AmazonWorldEngine {
     }
   }
 
-  private triggerShake(duration: number, strength: number): void {
-    this.shakeTimer = duration;
-    this.shakeStrength = strength;
+  private applyHullDamage(amount: number, knockX: number, knockZ: number): void {
+    if (this.damageInvulnTimer > 0 || this.failTriggeredForPhase) return;
+    this.damageInvulnTimer = 0.95;
+    this.hullHp = Math.max(0, this.hullHp - amount);
+    this.trauma = Math.min(1, this.trauma + 0.65);
+    this.hitstopTimer = 0.04;
+    this.recentAlertTimer = 6.0;
+    amazonAudio.playHullHit();
+    this.spawnBurst(this.boatPos, 16);
+
+    const len = Math.max(0.1, Math.hypot(knockX, knockZ));
+    this.boatPos.x += (knockX / len) * 2.2;
+    this.boatPos.z += (knockZ / len) * 2.2;
+
+    if (this.hullHp <= 0) {
+      this.failTriggeredForPhase = true;
+      this.boatSpeed = 0;
+      this.callbacks.onActionPhaseFailed('hull', this.syncState.missionPhase);
+    }
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -512,14 +947,49 @@ export class AmazonWorldEngine {
     if (e.code === 'KeyE') {
       this.triggerInteract();
     }
+    if (e.code === 'KeyF') {
+      this.triggerSonicPulse();
+    }
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys[e.code] = false;
   };
 
+  private onPointerDown = (e: PointerEvent) => {
+    if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
+    this.isPointerDragging = true;
+    this.pointerDownX = e.clientX;
+    this.pointerMovedDist = 0;
+  };
+
+  private onPointerMove = (e: PointerEvent) => {
+    if (!this.isPointerDragging) return;
+    const dx = e.clientX - this.pointerDownX;
+    this.pointerDownX = e.clientX;
+    this.pointerMovedDist += Math.abs(dx);
+    this.camOrbitOffsetYaw -= dx * 0.0055;
+  };
+
+  private onPointerUp = () => {
+    if (!this.isPointerDragging) return;
+    this.isPointerDragging = false;
+    // Quick click on canvas in boat mode triggers Sonic Pulse!
+    if (this.pointerMovedDist < 6 && this.mode === 'boat') {
+      this.triggerSonicPulse();
+    }
+  };
+
   private onBlur = () => {
     this.keys = {};
+    this.isPointerDragging = false;
+  };
+
+  private onVisibilityChange = () => {
+    if (document.hidden) {
+      this.keys = {};
+      this.isPointerDragging = false;
+    }
   };
 
   private onResize = () => {
@@ -543,7 +1013,11 @@ export class AmazonWorldEngine {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('resize', this.onResize);
+    this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
   }
@@ -573,10 +1047,10 @@ export class AmazonWorldEngine {
     const tick = () => {
       if (this.disposed) return;
       const now = performance.now();
-      const dt = Math.min((now - this.lastTimeMs) / 1000, 0.05);
+      const rawDt = Math.min((now - this.lastTimeMs) / 1000, 0.05);
       this.lastTimeMs = now;
 
-      this.updateSimulation(dt, now);
+      this.updateSimulation(rawDt, now);
       this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
@@ -588,11 +1062,86 @@ export class AmazonWorldEngine {
     this.frameId = requestAnimationFrame(tick);
   }
 
-  private updateSimulation(dt: number, nowMs: number): void {
+  private updateSimulation(rawDt: number, nowMs: number): void {
+    // Hitstop pauses gameplay sim briefly while trauma & VFX still tick
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
+      this.trauma = Math.max(0, this.trauma - rawDt * 1.4);
+      this.updateParticles(rawDt);
+      return;
+    }
+
+    const dt = rawDt;
     this.elapsed += dt;
     this.waterUniforms.uTime.value = this.elapsed;
+    this.skyDome.uniforms.uTime.value = this.elapsed;
+    this.skyDome.mesh.position.copy(this.camera.position);
 
-    // Animate ambient landmarks: dolphins, crystals, pages, waterfall, heart
+    this.damageInvulnTimer = Math.max(0, this.damageInvulnTimer - dt);
+    this.sonicCooldown = Math.max(0, this.sonicCooldown - dt);
+    this.recentAlertTimer = Math.max(0, this.recentAlertTimer - dt);
+    this.trauma = Math.max(0, this.trauma - dt * 1.65);
+
+    this.updateAmbientEcosystem(dt);
+    this.updateSonicRing(dt);
+    this.updateParticles(dt);
+
+    // Title screen cinematic golden-hour orbit flyover
+    if (this.syncState.screen === 'title') {
+      const orbitAngle = this.elapsed * 0.11;
+      _camGoal.set(
+        Math.sin(orbitAngle) * 64,
+        22 + Math.sin(this.elapsed * 0.35) * 3.5,
+        Math.cos(orbitAngle) * 64 + 8,
+      );
+      _lookGoal.set(-10, 4, 8);
+      this.camera.position.lerp(_camGoal, 1 - Math.exp(-2.5 * dt));
+      this.camLook.lerp(_lookGoal, 1 - Math.exp(-2.5 * dt));
+      this.camera.lookAt(this.camLook);
+      return;
+    }
+
+    // Active Gameplay Simulation
+    if (!this.syncState.modalOpen) {
+      if (this.keys['KeyQ']) this.camOrbitOffsetYaw += dt * 1.9;
+      if (this.keys['KeyC']) this.camOrbitOffsetYaw -= dt * 1.9;
+
+      if (this.mode === 'foot') {
+        this.updateFootMovement(dt);
+      } else {
+        this.updateBoatMovement(dt);
+      }
+
+      this.updateMissionGameplay(dt);
+      this.checkCrateAutoCollect();
+    }
+
+    // Gentle boat buoyancy when docked
+    if (this.mode === 'foot') {
+      this.boat.turboFlame.visible = false;
+      this.boat.group.position.set(
+        this.boatPos.x,
+        Math.sin(this.elapsed * 1.8) * 0.1,
+        this.boatPos.z,
+      );
+      this.boat.group.rotation.set(
+        Math.sin(this.elapsed * 1.4) * 0.03,
+        this.boatYaw,
+        Math.cos(this.elapsed * 1.2) * 0.03,
+      );
+    }
+
+    this.updateFollowCamera(dt);
+    this.evaluateInteractable();
+
+    if (nowMs - this.lastTelemetryEmit > 85) {
+      this.lastTelemetryEmit = nowMs;
+      this.emitTelemetry();
+    }
+  }
+
+  private updateAmbientEcosystem(dt: number): void {
+    // Pink dolphins
     this.monuments.dolphins.forEach((d, i) => {
       const a = d.userData.angle + this.elapsed * (0.35 + i * 0.06);
       const r = d.userData.radius;
@@ -606,6 +1155,51 @@ export class AmazonWorldEngine {
       d.rotation.x = Math.cos(this.elapsed * 2.1 + i * 2.0) * 0.45;
     });
 
+    // Circling macaws with flapping wings
+    for (const m of this.enhanced.macaws) {
+      const a = m.phase + this.elapsed * m.speed;
+      const x = m.centerX + Math.cos(a) * m.radius;
+      const z = m.centerZ + Math.sin(a) * m.radius;
+      const y = m.altitude + Math.sin(this.elapsed * 1.8 + m.phase) * 1.2;
+      m.group.position.set(x, y, z);
+      m.group.rotation.y = -a;
+      const flap = Math.sin(this.elapsed * 9.5 + m.phase) * 0.55;
+      m.leftWing.rotation.z = flap;
+      m.rightWing.rotation.z = -flap;
+    }
+
+    // Fireflies / pollen motes
+    for (let i = 0; i < this.enhanced.fireflySeeds.length; i++) {
+      const f = this.enhanced.fireflySeeds[i];
+      _dummy.position.set(
+        f.x + Math.sin(this.elapsed * 0.9 + f.phase) * 1.1,
+        f.y + Math.cos(this.elapsed * 1.4 + f.phase) * 0.6,
+        f.z + Math.cos(this.elapsed * 0.8 + f.phase) * 1.1,
+      );
+      const pulse = 0.65 + Math.sin(this.elapsed * 3.5 + f.phase) * 0.4;
+      _dummy.scale.setScalar(pulse);
+      _dummy.updateMatrix();
+      this.enhanced.fireflies.setMatrixAt(i, _dummy.matrix);
+    }
+    this.enhanced.fireflies.instanceMatrix.needsUpdate = true;
+
+    // Whirlpools spin
+    for (const wp of this.enhanced.whirlpools) {
+      wp.group.rotation.y -= dt * 2.3;
+    }
+
+    // Friendly ribeirinho river traffic
+    for (const fb of this.enhanced.friendlyBoats) {
+      const a = fb.phase + this.elapsed * fb.speed;
+      const x = fb.orbitCenter[0] + Math.cos(a) * fb.orbitRadiusX;
+      const z = fb.orbitCenter[1] + Math.sin(a) * fb.orbitRadiusZ;
+      const dx = -Math.sin(a) * fb.orbitRadiusX * fb.speed;
+      const dz = Math.cos(a) * fb.orbitRadiusZ * fb.speed;
+      fb.group.position.set(x, Math.sin(this.elapsed * 2.0 + fb.phase) * 0.1, z);
+      fb.group.rotation.y = Math.atan2(dx, dz);
+    }
+
+    // Monuments & collectibles
     this.monuments.iaraCrystals.forEach((c, i) => {
       c.rotation.y += dt * (0.7 + i * 0.15);
       c.position.y += Math.sin(this.elapsed * 2.2 + i) * dt * 0.18;
@@ -615,84 +1209,278 @@ export class AmazonWorldEngine {
       r.position.y = 4.2 - ((this.elapsed * 2.2 + i * 0.4) % 0.6) * 0.25;
     });
 
-    const targetHeartScale = this.syncState.heartAwakened ? 1.28 : 0.72;
+    const targetHeartScale = this.syncState.heartAwakened ? 1.32 : 0.72;
     const hs = THREE.MathUtils.damp(this.monuments.heartMonument.scale.x, targetHeartScale, 3.5, dt);
     this.monuments.heartMonument.scale.setScalar(hs);
     const core = this.monuments.heartMonument.getObjectByName('heartCore');
-    if (core) {
-      core.rotation.y += dt * (this.syncState.heartAwakened ? 1.8 : 0.6);
-    }
+    if (core) core.rotation.y += dt * (this.syncState.heartAwakened ? 1.9 : 0.6);
 
     this.pagePickups.forEach((item, idx) => {
       if (!item.group.visible) return;
-      item.group.rotation.y += dt * 1.4;
-      item.group.position.y = item.pos.y + Math.sin(this.elapsed * 2.5 + idx.length) * 0.18;
+      item.group.rotation.y += dt * 1.5;
+      item.group.position.y = item.pos.y + Math.sin(this.elapsed * 2.5 + idx.length) * 0.2;
     });
 
-    // Update particles
-    this.updateParticles(dt);
+    this.cratePickups.forEach((item, idx) => {
+      if (!item.group.visible) return;
+      item.group.rotation.y += dt * 0.9;
+      item.group.position.y = item.pos.y + Math.sin(this.elapsed * 2.2 + idx.length) * 0.12;
+    });
 
-    // Title screen cinematic orbit camera over the Amazonas basin
-    if (this.syncState.screen === 'title') {
-      const orbitAngle = this.elapsed * 0.12;
-      _camGoal.set(
-        Math.sin(orbitAngle) * 58,
-        24 + Math.sin(this.elapsed * 0.35) * 3.5,
-        Math.cos(orbitAngle) * 58 + 10,
-      );
-      _lookGoal.set(-12, 3, 12);
-      this.camera.position.lerp(_camGoal, 1 - Math.exp(-2.5 * dt));
-      this.camLook.lerp(_lookGoal, 1 - Math.exp(-2.5 * dt));
-      this.camera.lookAt(this.camLook);
-      return;
-    }
-
-    // Active Gameplay Movement
-    if (!this.syncState.modalOpen) {
-      if (this.mode === 'foot') {
-        this.updateFootMovement(dt);
-      } else {
-        this.updateBoatMovement(dt);
+    // Beacon & checkpoint animations
+    if (this.missionBeacon.visible) {
+      const dia = this.missionBeacon.getObjectByName('beaconDiamond');
+      if (dia) {
+        dia.rotation.y += dt * 2.2;
+        dia.position.y = 4.5 + Math.sin(this.elapsed * 3.0) * 0.45;
       }
     }
-
-    // Gentle boat buoyancy when docked too
-    if (this.mode === 'foot') {
-      this.boat.group.position.set(
-        this.boatPos.x,
-        Math.sin(this.elapsed * 1.8) * 0.1,
-        this.boatPos.z,
-      );
-      this.boat.group.rotation.set(
-        Math.sin(this.elapsed * 1.4) * 0.03,
-        this.boatYaw,
-        Math.cos(this.elapsed * 1.2) * 0.03,
-      );
-    }
-
-    // Camera follow with exponential damping
-    this.updateFollowCamera(dt);
-
-    // Proximity interactable check & throttled HUD telemetry
-    this.evaluateInteractable();
-    if (nowMs - this.lastTelemetryEmit > 90) {
-      this.lastTelemetryEmit = nowMs;
-      this.emitTelemetry();
+    if (this.checkpointGate.visible) {
+      const arrow = this.checkpointGate.getObjectByName('gateArrow');
+      if (arrow) {
+        arrow.rotation.y += dt * 2.4;
+        arrow.position.y = 7.4 + Math.sin(this.elapsed * 3.6) * 0.5;
+      }
     }
   }
 
-  private updateFootMovement(dt: number): void {
-    const forward = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) -
-      (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
-    const right = (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) -
-      (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
+  private updateSonicRing(dt: number): void {
+    if (this.sonicPulseAnim <= 0) return;
+    this.sonicPulseAnim += dt * 2.6;
+    const stats = computeBoatStats(this.syncState.upgrades, this.syncState.cargoRatio);
+    const radius = Math.min(stats.sonarRadius, this.sonicPulseAnim * stats.sonarRadius);
+    this.sonicRingMesh.scale.setScalar(Math.max(1, radius));
+    const mat = this.sonicRingMesh.material as THREE.MeshBasicMaterial;
+    mat.opacity = Math.max(0, 1 - this.sonicPulseAnim * 0.95);
+    if (this.sonicPulseAnim >= 1.05) {
+      this.sonicPulseAnim = 0;
+      this.sonicRingMesh.visible = false;
+    }
+  }
 
-    const speed = 9.2;
+  private updateMissionGameplay(dt: number): void {
+    // 1. Timed race / convoy timer & checkpoints
+    if (this.missionTimerSec !== null && this.missionTimerActive && !this.failTriggeredForPhase) {
+      this.missionTimerSec = Math.max(0, this.missionTimerSec - dt);
+      if (this.missionTimerSec <= 0) {
+        this.failTriggeredForPhase = true;
+        this.missionTimerActive = false;
+        this.callbacks.onActionPhaseFailed('timer', this.syncState.missionPhase);
+        return;
+      }
+    }
+
+    if (
+      this.mode === 'boat' &&
+      this.activeWaypoints.length > 0 &&
+      this.currentWaypointIndex < this.activeWaypoints.length
+    ) {
+      const [wx, wz] = this.activeWaypoints[this.currentWaypointIndex];
+      const dist = Math.hypot(this.boatPos.x - wx, this.boatPos.z - wz);
+      if (dist < 7.8) {
+        amazonAudio.playCheckpoint();
+        this.spawnBurst(_vec3A.set(wx, 1.5, wz), 22);
+        this.turboCharge = Math.min(100, this.turboCharge + 30);
+        this.currentWaypointIndex++;
+        if (this.currentWaypointIndex >= this.activeWaypoints.length) {
+          this.missionTimerActive = false;
+          this.checkpointGate.visible = false;
+          this.callbacks.onActionPhaseCompleted(this.syncState.missionPhase);
+        } else {
+          this.updateMissionBeaconPlacement();
+        }
+      }
+    }
+
+    // 2. Active Mission Targets (Pirate Boats, Blockade Buoys, Mega-Draga Cores)
+    for (const t of this.activeTargets) {
+      if (t.disabled) {
+        // KO topple & sink animation (0.48s)
+        if (t.koTimer > 0) {
+          t.koTimer = Math.max(0, t.koTimer - dt);
+          t.group.position.y -= dt * 4.5;
+          t.group.rotation.z += dt * 3.2;
+          if (t.koTimer <= 0) t.group.visible = false;
+        }
+        continue;
+      }
+
+      const beacon = t.group.getObjectByName('enemyBeacon');
+      if (beacon) beacon.rotation.y += dt * 3.5;
+
+      // Pirate Boats orbit/flank around Encontro das Águas; Mega-Draga & Buoys hold position
+      if (t.kind === 'pirate_boat') {
+        t.orbitAngle += dt * 0.45;
+        t.pos.x = t.basePos.x + Math.cos(t.orbitAngle) * 7.5;
+        t.pos.z = t.basePos.z + Math.sin(t.orbitAngle) * 7.5;
+        t.yaw = -t.orbitAngle;
+        t.group.position.set(t.pos.x, Math.sin(this.elapsed * 2.4 + t.orbitAngle) * 0.12, t.pos.z);
+        t.group.rotation.y = t.yaw;
+      } else {
+        t.group.position.set(t.pos.x, Math.sin(this.elapsed * 2.1 + t.orbitAngle) * 0.1, t.pos.z);
+      }
+
+      // Telegraphed Shockwave Attack (Pirate Boats & Mega-Draga Cores)
+      if (this.mode === 'boat' && (t.kind === 'pirate_boat' || t.kind === 'megadraga_core')) {
+        const distToPlayer = Math.hypot(this.boatPos.x - t.pos.x, this.boatPos.z - t.pos.z);
+        const attackRange = t.kind === 'megadraga_core' ? 22 : 16;
+        const ring = t.group.getObjectByName('telegraphRing') as THREE.Mesh | undefined;
+
+        if (t.telegraphTimer > 0) {
+          t.telegraphTimer -= dt;
+          const totalWindup = t.kind === 'megadraga_core' ? 0.8 : 0.65;
+          const progress = 1 - Math.max(0, t.telegraphTimer / totalWindup);
+          if (ring) {
+            const scale = 1 + progress * (t.kind === 'megadraga_core' ? 6.0 : 4.2);
+            ring.scale.setScalar(scale);
+            (ring.material as THREE.MeshBasicMaterial).opacity = 0.78 * (1 - progress * 0.25);
+          }
+          if (t.telegraphTimer <= 0) {
+            if (ring) {
+              ring.scale.setScalar(1);
+              (ring.material as THREE.MeshBasicMaterial).opacity = 0;
+            }
+            if (distToPlayer < attackRange * 0.78) {
+              this.applyHullDamage(
+                t.kind === 'megadraga_core' ? 24 : 16,
+                this.boatPos.x - t.pos.x,
+                this.boatPos.z - t.pos.z,
+              );
+            }
+            t.attackCooldown = t.kind === 'megadraga_core' ? 3.0 : 3.4;
+          }
+        } else {
+          t.attackCooldown = Math.max(0, t.attackCooldown - dt);
+          if (t.attackCooldown <= 0 && distToPlayer < attackRange) {
+            t.telegraphTimer = t.kind === 'megadraga_core' ? 0.8 : 0.65;
+            amazonAudio.playEnemyTelegraph();
+            this.recentAlertTimer = 5.0;
+          }
+        }
+      }
+    }
+
+    // 3. Pursuer Patrol Boats (Chasers during Phases 3 & 4)
+    for (const p of this.pursuers) {
+      if (!p.active) continue;
+      const beacon = p.group.getObjectByName('enemyBeacon');
+      if (beacon) beacon.rotation.y += dt * 4.5;
+
+      if (p.stunTimer > 0) {
+        p.stunTimer = Math.max(0, p.stunTimer - dt);
+        p.group.rotation.z = Math.sin(this.elapsed * 18) * 0.22;
+        p.group.position.set(p.pos.x, 0.1, p.pos.z);
+        continue;
+      }
+      p.group.rotation.z = 0;
+
+      if (this.mode === 'boat') {
+        const dx = this.boatPos.x - p.pos.x;
+        const dz = this.boatPos.z - p.pos.z;
+        const dist = Math.max(0.01, Math.hypot(dx, dz));
+        const pursueSpeed = this.syncState.missionPhase === 'fase4_comboio' ? 16.5 : 13.8;
+        if (dist > 6.5 && dist < 85) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const nextX = p.pos.x + nx * pursueSpeed * dt;
+          const nextZ = p.pos.z + nz * pursueSpeed * dt;
+          // Avoid overlapping islands
+          let hitsIsland = false;
+          for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
+            const m = MUNICIPALITIES[id];
+            if (Math.hypot(nextX - m.islandCenter[0], nextZ - m.islandCenter[1]) < m.islandRadius + 3.5) {
+              hitsIsland = true;
+              break;
+            }
+          }
+          if (!hitsIsland) {
+            p.pos.x = nextX;
+            p.pos.z = nextZ;
+          }
+          p.yaw = Math.atan2(nx, nz);
+        }
+
+        // Telegraphed ram/shockwave if close
+        const ring = p.group.getObjectByName('telegraphRing') as THREE.Mesh | undefined;
+        if (p.telegraphTimer > 0) {
+          p.telegraphTimer -= dt;
+          const prog = 1 - Math.max(0, p.telegraphTimer / 0.6);
+          if (ring) {
+            ring.scale.setScalar(1 + prog * 3.8);
+            (ring.material as THREE.MeshBasicMaterial).opacity = 0.72;
+          }
+          if (p.telegraphTimer <= 0) {
+            if (ring) {
+              ring.scale.setScalar(1);
+              (ring.material as THREE.MeshBasicMaterial).opacity = 0;
+            }
+            if (dist < 11) {
+              this.applyHullDamage(18, dx, dz);
+            }
+            p.attackCooldown = 3.2;
+          }
+        } else {
+          p.attackCooldown = Math.max(0, p.attackCooldown - dt);
+          if (dist < 12.5 && p.attackCooldown <= 0) {
+            p.telegraphTimer = 0.6;
+            amazonAudio.playEnemyTelegraph();
+            this.recentAlertTimer = 6.0;
+          }
+        }
+      }
+      p.group.position.set(p.pos.x, Math.sin(this.elapsed * 2.8) * 0.12, p.pos.z);
+      p.group.rotation.y = p.yaw;
+    }
+
+    // 4. River Whirlpool Hazards
+    if (this.mode === 'boat') {
+      for (const wp of this.enhanced.whirlpools) {
+        const dx = wp.pos.x - this.boatPos.x;
+        const dz = wp.pos.z - this.boatPos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < wp.radius + 3.2) {
+          // Gentle vortex pull + minor damage if right in core
+          const pull = this.isBoosting ? 2.2 : 6.2;
+          const len = Math.max(0.1, dist);
+          this.boatPos.x += (dx / len) * pull * dt;
+          this.boatPos.z += (dz / len) * pull * dt;
+          this.boatYaw += dt * 0.9;
+          if (dist < 3.4) {
+            this.applyHullDamage(12, -dx, -dz);
+          }
+        }
+      }
+    }
+  }
+
+  private checkCrateAutoCollect(): void {
+    const px = this.mode === 'boat' ? this.boatPos.x : this.playerPos.x;
+    const pz = this.mode === 'boat' ? this.boatPos.z : this.playerPos.z;
+    this.cratePickups.forEach((crate, id) => {
+      if (!crate.group.visible) return;
+      const dist = Math.hypot(px - crate.pos.x, pz - crate.pos.z);
+      if (dist < (this.mode === 'boat' ? 4.8 : 2.6)) {
+        crate.group.visible = false;
+        amazonAudio.playPageCollect();
+        this.spawnBurst(crate.pos, 20);
+        this.callbacks.onCrateCollected(id, crate.rewardCoins, crate.label);
+      }
+    });
+  }
+
+  private updateFootMovement(dt: number): void {
+    const forward =
+      (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) -
+      (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
+    const right =
+      (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) -
+      (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
+    const sprinting = Boolean(this.keys['ShiftLeft'] || this.keys['ShiftRight']);
+    const speed = sprinting ? 13.2 : 9.4;
     let moving = false;
 
     if (forward !== 0 || right !== 0) {
       moving = true;
-      // Camera-relative ground direction
       _vec3A.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
       _vec3A.y = 0;
       _vec3A.normalize();
@@ -709,11 +1497,10 @@ export class AmazonWorldEngine {
       const candX = this.playerPos.x + nx * speed * dt;
       const candZ = this.playerPos.z + nz * speed * dt;
 
-      // Stay on current island or its pier
       const m = MUNICIPALITIES[this.dockedMunicipality];
       const distCenter = Math.hypot(candX - m.islandCenter[0], candZ - m.islandCenter[1]);
       const distPier = Math.hypot(candX - m.pierPosition[0], candZ - m.pierPosition[1]);
-      if (distCenter <= m.islandRadius - 0.6 || distPier <= 5.8) {
+      if (distCenter <= m.islandRadius - 0.5 || distPier <= 6.2) {
         this.playerPos.x = candX;
         this.playerPos.z = candZ;
       }
@@ -725,7 +1512,6 @@ export class AmazonWorldEngine {
       this.playerYaw += diff * (1 - Math.exp(-12 * dt));
     }
 
-    // Ground height & Jump with coyote time
     const groundInfo = getIslandHeightAt(this.playerPos.x, this.playerPos.z);
     const groundY = Math.max(0.95, groundInfo.height);
     const onGround = this.playerPos.y <= groundY + 0.08 && this.playerVelY <= 0;
@@ -742,7 +1528,7 @@ export class AmazonWorldEngine {
     if (this.jumpBuffered > 0) {
       this.jumpBuffered = Math.max(0, this.jumpBuffered - dt);
       if (this.coyoteTimer > 0) {
-        this.playerVelY = 8.4;
+        this.playerVelY = 8.6;
         this.coyoteTimer = 0;
         this.jumpBuffered = 0;
         amazonAudio.playJump();
@@ -751,18 +1537,17 @@ export class AmazonWorldEngine {
 
     this.playerPos.y = Math.max(groundY, this.playerPos.y + this.playerVelY * dt);
 
-    // Limb animation
     if (moving && onGround) {
-      this.walkCycle += dt * 11;
-      const swing = Math.sin(this.walkCycle) * 0.65;
+      this.walkCycle += dt * (sprinting ? 14.5 : 11);
+      const swing = Math.sin(this.walkCycle) * 0.68;
       this.denis.leftLeg.rotation.x = swing;
       this.denis.rightLeg.rotation.x = -swing;
-      this.denis.leftArm.rotation.x = -swing * 0.7;
-      this.denis.rightArm.rotation.x = swing * 0.7;
+      this.denis.leftArm.rotation.x = -swing * 0.72;
+      this.denis.rightArm.rotation.x = swing * 0.72;
 
       this.stepAudioTimer -= dt;
       if (this.stepAudioTimer <= 0) {
-        this.stepAudioTimer = 0.34;
+        this.stepAudioTimer = sprinting ? 0.24 : 0.34;
         amazonAudio.playStep();
       }
     } else {
@@ -777,27 +1562,50 @@ export class AmazonWorldEngine {
   }
 
   private updateBoatMovement(dt: number): void {
-    const throttle = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) -
+    const throttle =
+      (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) -
       (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
-    const steer = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) -
+    const steer =
+      (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) -
       (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
+    const boostKey = Boolean(this.keys['ShiftLeft'] || this.keys['ShiftRight']);
 
-    // Speed subtly reflects boat load & fuel
+    if (throttle !== 0 && this.missionTimerSec !== null && !this.missionTimerActive) {
+      this.missionTimerActive = true;
+    }
+
+    const stats = computeBoatStats(this.syncState.upgrades, this.syncState.cargoRatio);
     const hasFuel = this.syncState.fuel > 0;
-    const loadPenalty = Math.max(0.75, 1.08 - this.syncState.cargoRatio * 0.25);
-    const maxSpeed = (hasFuel ? 23 : 11) * loadPenalty;
-    const targetSpeed = throttle > 0 ? maxSpeed : throttle < 0 ? -maxSpeed * 0.45 : 0;
+    const wantsBoost = boostKey && throttle > 0 && this.turboCharge > 6 && hasFuel;
+    if (wantsBoost && !this.isBoosting) {
+      amazonAudio.playTurboBoost();
+    }
+    this.isBoosting = wantsBoost;
 
-    this.boatSpeed = THREE.MathUtils.damp(this.boatSpeed, targetSpeed, 2.8, dt);
+    if (this.isBoosting) {
+      this.turboCharge = Math.max(0, this.turboCharge - dt * 36);
+    } else {
+      this.turboCharge = Math.min(100, this.turboCharge + dt * stats.turboRechargeRate);
+    }
 
-    const turnRate = (Math.abs(this.boatSpeed) > 0.5 ? 1.55 : 0.85) * steer;
+    const baseMax = hasFuel ? stats.maxSpeed : stats.maxSpeed * 0.55;
+    const maxSpeed = this.isBoosting ? baseMax * stats.boostSpeedMultiplier : baseMax;
+    const targetSpeed = throttle > 0 ? maxSpeed : throttle < 0 ? -baseMax * 0.45 : 0;
+
+    this.boatSpeed = THREE.MathUtils.damp(this.boatSpeed, targetSpeed, this.isBoosting ? 4.8 : 3.2, dt);
+
+    const turnRate = (Math.abs(this.boatSpeed) > 0.5 ? 1.75 : 0.95) * steer;
     this.boatYaw += turnRate * dt;
-    this.boatTurnTilt = THREE.MathUtils.damp(this.boatTurnTilt, -steer * 0.14 * (Math.abs(this.boatSpeed) / maxSpeed), 5, dt);
+    this.boatTurnTilt = THREE.MathUtils.damp(
+      this.boatTurnTilt,
+      -steer * (this.isBoosting ? 0.22 : 0.15) * (Math.abs(this.boatSpeed) / Math.max(1, maxSpeed)),
+      6,
+      dt,
+    );
 
     const nextX = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt;
     const nextZ = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
 
-    // Collide smoothly with islands & outer rainforest rim
     let blocked = Math.hypot(nextX, nextZ) > 136;
     if (!blocked) {
       for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
@@ -805,11 +1613,13 @@ export class AmazonWorldEngine {
         const dist = Math.hypot(nextX - m.islandCenter[0], nextZ - m.islandCenter[1]);
         if (dist < m.islandRadius + 3.2) {
           blocked = true;
-          // Slide tangentially along shore
-          const pushAngle = Math.atan2(this.boatPos.z - m.islandCenter[1], this.boatPos.x - m.islandCenter[0]);
+          const pushAngle = Math.atan2(
+            this.boatPos.z - m.islandCenter[1],
+            this.boatPos.x - m.islandCenter[0],
+          );
           this.boatPos.x = m.islandCenter[0] + Math.cos(pushAngle) * (m.islandRadius + 3.3);
           this.boatPos.z = m.islandCenter[1] + Math.sin(pushAngle) * (m.islandRadius + 3.3);
-          this.boatSpeed *= 0.6;
+          this.boatSpeed *= 0.62;
           break;
         }
       }
@@ -819,23 +1629,26 @@ export class AmazonWorldEngine {
       this.boatPos.z = nextZ;
     }
 
-    // Gentle fuel consumption while actively sailing
     if (Math.abs(throttle) > 0 && hasFuel) {
-      this.fuelTickAccum += dt * 0.9;
+      this.fuelTickAccum += dt * (this.isBoosting ? 1.15 : 0.65);
       if (this.fuelTickAccum >= 1) {
         this.fuelTickAccum -= 1;
         this.callbacks.onFuelDelta(-1);
       }
     }
 
-    // Boat transform + wave motion
-    const bob = Math.sin(this.elapsed * 2.4 + this.boatPos.x * 0.08) * 0.14;
-    const pitch = Math.cos(this.elapsed * 2.0) * 0.04 - (this.boatSpeed / 25) * 0.06;
+    const bob = Math.sin(this.elapsed * 2.5 + this.boatPos.x * 0.08) * 0.14;
+    const pitch = Math.cos(this.elapsed * 2.0) * 0.04 - (this.boatSpeed / 28) * 0.09;
     this.boat.group.position.set(this.boatPos.x, bob, this.boatPos.z);
     this.boat.group.rotation.set(pitch, this.boatYaw, this.boatTurnTilt);
-    this.boat.propeller.rotation.z += dt * (4 + Math.abs(this.boatSpeed) * 0.9);
+    this.boat.propeller.rotation.z += dt * (4 + Math.abs(this.boatSpeed) * 1.1);
 
-    // Seat Denis inside boat
+    this.boat.turboFlame.visible = this.isBoosting;
+    if (this.isBoosting) {
+      const fScale = 0.85 + Math.sin(this.elapsed * 38) * 0.25;
+      this.boat.turboFlame.scale.set(1, fScale, 1);
+    }
+
     _vec3A.copy(this.boat.seatAnchor).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.boatYaw);
     this.playerPos.set(this.boatPos.x + _vec3A.x, bob + _vec3A.y, this.boatPos.z + _vec3A.z);
     this.playerYaw = this.boatYaw;
@@ -844,17 +1657,16 @@ export class AmazonWorldEngine {
     this.denis.leftLeg.rotation.x = 0;
     this.denis.rightLeg.rotation.x = 0;
 
-    // Wake foam trail
     if (Math.abs(this.boatSpeed) > 3) {
       this.wakeSpawnTimer -= dt;
       if (this.wakeSpawnTimer <= 0) {
-        this.wakeSpawnTimer = 0.075;
+        this.wakeSpawnTimer = this.isBoosting ? 0.045 : 0.075;
         for (const w of this.wakeParticles) {
           if (w.life <= 0) {
             w.pos.set(
-              this.boatPos.x - Math.sin(this.boatYaw) * 2.8 + (Math.random() - 0.5) * 0.7,
-              0.12,
-              this.boatPos.z - Math.cos(this.boatYaw) * 2.8 + (Math.random() - 0.5) * 0.7,
+              this.boatPos.x - Math.sin(this.boatYaw) * 2.9 + (Math.random() - 0.5) * 0.85,
+              0.14,
+              this.boatPos.z - Math.cos(this.boatYaw) * 2.9 + (Math.random() - 0.5) * 0.85,
             );
             w.life = 1.0;
             break;
@@ -866,47 +1678,58 @@ export class AmazonWorldEngine {
 
   private updateFollowCamera(dt: number): void {
     const isBoat = this.mode === 'boat';
-    const distBack = isBoat ? 16.5 + Math.abs(this.boatSpeed) * 0.18 : 11.5;
-    const height = isBoat ? 8.2 : 6.4;
+    const targetFov = isBoat && this.isBoosting ? 64 : isBoat ? 56 : 52;
+    this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.5, dt);
+    this.camera.updateProjectionMatrix();
+
+    const distBack = isBoat ? 15.8 + Math.abs(this.boatSpeed) * 0.16 : 11.2;
+    const height = isBoat ? 7.6 : 5.8;
 
     if (isBoat) {
+      // Gently relax manual orbit when sailing forward
+      if (!this.isPointerDragging && Math.abs(this.boatSpeed) > 5) {
+        this.camOrbitOffsetYaw = THREE.MathUtils.damp(this.camOrbitOffsetYaw, 0, 1.4, dt);
+      }
+      const viewYaw = this.boatYaw + this.camOrbitOffsetYaw;
       _camGoal.set(
-        this.boatPos.x - Math.sin(this.boatYaw) * distBack,
+        this.boatPos.x - Math.sin(viewYaw) * distBack,
         height,
-        this.boatPos.z - Math.cos(this.boatYaw) * distBack,
+        this.boatPos.z - Math.cos(viewYaw) * distBack,
       );
       _lookGoal.set(
-        this.boatPos.x + Math.sin(this.boatYaw) * 6,
-        2.0,
-        this.boatPos.z + Math.cos(this.boatYaw) * 6,
+        this.boatPos.x + Math.sin(this.boatYaw) * 7.5,
+        2.1,
+        this.boatPos.z + Math.cos(this.boatYaw) * 7.5,
       );
     } else {
-      // Gentle fixed-angle Zelda adventure follow cam on islands
-      _camGoal.set(this.playerPos.x, this.playerPos.y + height, this.playerPos.z + distBack);
-      _lookGoal.set(this.playerPos.x, this.playerPos.y + 1.5, this.playerPos.z);
+      const viewYaw = this.camOrbitOffsetYaw;
+      _camGoal.set(
+        this.playerPos.x + Math.sin(viewYaw) * distBack,
+        this.playerPos.y + height,
+        this.playerPos.z + Math.cos(viewYaw) * distBack,
+      );
+      _lookGoal.set(this.playerPos.x, this.playerPos.y + 1.55, this.playerPos.z);
     }
 
-    const damping = isBoat ? 4.2 : 5.5;
+    const damping = isBoat ? 4.8 : 6.0;
     this.camPos.x = THREE.MathUtils.damp(this.camPos.x, _camGoal.x, damping, dt);
     this.camPos.y = THREE.MathUtils.damp(this.camPos.y, _camGoal.y, damping, dt);
     this.camPos.z = THREE.MathUtils.damp(this.camPos.z, _camGoal.z, damping, dt);
 
-    this.camLook.x = THREE.MathUtils.damp(this.camLook.x, _lookGoal.x, 7, dt);
-    this.camLook.y = THREE.MathUtils.damp(this.camLook.y, _lookGoal.y, 7, dt);
-    this.camLook.z = THREE.MathUtils.damp(this.camLook.z, _lookGoal.z, 7, dt);
+    this.camLook.x = THREE.MathUtils.damp(this.camLook.x, _lookGoal.x, 7.5, dt);
+    this.camLook.y = THREE.MathUtils.damp(this.camLook.y, _lookGoal.y, 7.5, dt);
+    this.camLook.z = THREE.MathUtils.damp(this.camLook.z, _lookGoal.z, 7.5, dt);
 
     this.camera.position.copy(this.camPos);
-    if (this.shakeTimer > 0) {
-      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
-      const decay = this.shakeStrength * (this.shakeTimer / 0.5);
-      this.camera.position.x += (Math.random() - 0.5) * decay;
-      this.camera.position.y += (Math.random() - 0.5) * decay;
+    if (this.trauma > 0.01) {
+      const shake = this.trauma * this.trauma * 0.9;
+      this.camera.position.x += (Math.random() - 0.5) * shake;
+      this.camera.position.y += (Math.random() - 0.5) * shake;
     }
     this.camera.lookAt(this.camLook);
   }
 
   private updateParticles(dt: number): void {
-    const dummy = new THREE.Object3D();
     for (let i = 0; i < this.burstParticles.length; i++) {
       const p = this.burstParticles[i];
       if (p.life > 0) {
@@ -914,30 +1737,30 @@ export class AmazonWorldEngine {
         p.vel.y -= 9.5 * dt;
         p.pos.addScaledVector(p.vel, dt);
         const s = Math.max(0.001, p.life / p.maxLife);
-        dummy.position.copy(p.pos);
-        dummy.scale.setScalar(s);
+        _dummy.position.copy(p.pos);
+        _dummy.scale.setScalar(s);
       } else {
-        dummy.position.set(0, -100, 0);
-        dummy.scale.setScalar(0.001);
+        _dummy.position.set(0, -100, 0);
+        _dummy.scale.setScalar(0.001);
       }
-      dummy.updateMatrix();
-      this.burstMesh.setMatrixAt(i, dummy.matrix);
+      _dummy.updateMatrix();
+      this.burstMesh.setMatrixAt(i, _dummy.matrix);
     }
     this.burstMesh.instanceMatrix.needsUpdate = true;
 
     for (let i = 0; i < this.wakeParticles.length; i++) {
       const w = this.wakeParticles[i];
       if (w.life > 0) {
-        w.life -= dt * 0.9;
-        const s = 0.5 + (1 - w.life) * 2.1;
-        dummy.position.copy(w.pos);
-        dummy.scale.setScalar(Math.max(0.001, w.life > 0 ? s : 0.001));
+        w.life -= dt * 0.95;
+        const s = 0.55 + (1 - w.life) * 2.2;
+        _dummy.position.copy(w.pos);
+        _dummy.scale.setScalar(Math.max(0.001, w.life > 0 ? s : 0.001));
       } else {
-        dummy.position.set(0, -50, 0);
-        dummy.scale.setScalar(0.001);
+        _dummy.position.set(0, -50, 0);
+        _dummy.scale.setScalar(0.001);
       }
-      dummy.updateMatrix();
-      this.wakeMesh.setMatrixAt(i, dummy.matrix);
+      _dummy.updateMatrix();
+      this.wakeMesh.setMatrixAt(i, _dummy.matrix);
     }
     this.wakeMesh.instanceMatrix.needsUpdate = true;
   }
@@ -947,20 +1770,19 @@ export class AmazonWorldEngine {
     let bestDist = Infinity;
 
     if (this.mode === 'boat') {
-      // Check docking proximity to any municipality pier
       for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
         const m = MUNICIPALITIES[id];
         const dist = Math.hypot(
           this.boatPos.x - m.boatDockPosition[0],
           this.boatPos.z - m.boatDockPosition[1],
         );
-        if (dist < 13 && dist < bestDist) {
+        if (dist < 14 && dist < bestDist) {
           bestDist = dist;
           best = {
             id: `dock_${id}`,
             kind: 'pier_dock',
             label: `Atracar em ${m.name}`,
-            sublabel: m.regionSubtitle,
+            sublabel: 'Reabastece e repara o casco no porto',
             municipality: id,
           };
         }
@@ -969,11 +1791,10 @@ export class AmazonWorldEngine {
       return;
     }
 
-    // On foot: check Atlas pages first
     this.pagePickups.forEach((item, pageId) => {
       if (!item.group.visible) return;
       const dist = Math.hypot(this.playerPos.x - item.pos.x, this.playerPos.z - item.pos.z);
-      if (dist < 3.6 && dist < bestDist) {
+      if (dist < 3.8 && dist < bestDist) {
         bestDist = dist;
         best = {
           id: `page_${pageId}`,
@@ -986,10 +1807,9 @@ export class AmazonWorldEngine {
       }
     });
 
-    // Check NPCs
     for (const npc of this.npcEntries) {
       const dist = Math.hypot(this.playerPos.x - npc.pos.x, this.playerPos.z - npc.pos.z);
-      if (dist < 4.5 && dist < bestDist) {
+      if (dist < 4.8 && dist < bestDist) {
         bestDist = dist;
         const speaker = DIALOGUES[npc.id];
         best = {
@@ -1003,10 +1823,9 @@ export class AmazonWorldEngine {
       }
     }
 
-    // Check Guardian shrines
     for (const shrine of this.shrineEntries) {
       const dist = Math.hypot(this.playerPos.x - shrine.pos.x, this.playerPos.z - shrine.pos.z);
-      if (dist < 6.4 && dist < bestDist) {
+      if (dist < 6.6 && dist < bestDist) {
         bestDist = dist;
         best = {
           id: `shrine_${shrine.municipality}`,
@@ -1018,13 +1837,12 @@ export class AmazonWorldEngine {
       }
     }
 
-    // Check boarding boat at current municipality pier
     const curM = MUNICIPALITIES[this.dockedMunicipality];
     const distPier = Math.hypot(
       this.playerPos.x - curM.pierPosition[0],
       this.playerPos.z - curM.pierPosition[1],
     );
-    if (distPier < 7.2 && distPier < bestDist) {
+    if (distPier < 7.5 && distPier < bestDist) {
       best = {
         id: `board_${this.dockedMunicipality}`,
         kind: 'pier_board',
@@ -1032,7 +1850,7 @@ export class AmazonWorldEngine {
           ? 'Embarcar no Barco "Esperança do Negro"'
           : 'Barco no Trapiche (Fale com Dona Raimunda)',
         sublabel: this.syncState.boatPrepared
-          ? 'Navegar pelos rios do Amazonas'
+          ? 'WASD Navegar · SHIFT Turbo · F Pulso Sônico'
           : 'Prepare a carga antes de zarpar',
         municipality: this.dockedMunicipality,
       };
@@ -1056,14 +1874,66 @@ export class AmazonWorldEngine {
       }
     }
 
+    const objPos = this.getCurrentObjectiveWorldPos();
     const targetMeta = MUNICIPALITIES[this.syncState.trackedMunicipality];
-    const tx = targetMeta.islandCenter[0];
-    const tz = targetMeta.islandCenter[1];
+    const tx = objPos ? objPos[0] : targetMeta.islandCenter[0];
+    const tz = objPos ? objPos[1] : targetMeta.islandCenter[1];
     const dx = tx - px;
     const dz = tz - pz;
     const dist = Math.hypot(dx, dz);
-    // Compass angle in degrees (0 = North / -Z, 90 = East / +X)
     const bearingDeg = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
+
+    // Build live GTA radar blips
+    const radarBlips: RadarBlip[] = [];
+    if (this.activeWaypoints.length > 0 && this.currentWaypointIndex < this.activeWaypoints.length) {
+      const [wx, wz] = this.activeWaypoints[this.currentWaypointIndex];
+      radarBlips.push({ id: 'cp_active', x: wx, z: wz, kind: 'checkpoint' });
+    }
+    for (const t of this.activeTargets) {
+      if (t.disabled) continue;
+      radarBlips.push({
+        id: t.id,
+        x: t.pos.x,
+        z: t.pos.z,
+        kind: t.kind === 'megadraga_core' ? 'boss' : 'enemy',
+      });
+    }
+    for (let i = 0; i < this.pursuers.length; i++) {
+      const p = this.pursuers[i];
+      if (!p.active) continue;
+      radarBlips.push({ id: `pursuer_${i}`, x: p.pos.x, z: p.pos.z, kind: 'enemy' });
+    }
+    if (objPos && this.activeWaypoints.length === 0 && this.activeTargets.filter((t) => !t.disabled).length === 0) {
+      radarBlips.push({ id: 'obj_beacon', x: objPos[0], z: objPos[1], kind: 'objective' });
+    }
+    this.cratePickups.forEach((c, id) => {
+      if (c.group.visible) {
+        radarBlips.push({ id, x: c.pos.x, z: c.pos.z, kind: 'crate' });
+      }
+    });
+
+    const nearbyHostiles =
+      this.activeTargets.filter((t) => !t.disabled && Math.hypot(t.pos.x - px, t.pos.z - pz) < 55).length +
+      this.pursuers.filter((p) => p.active && Math.hypot(p.pos.x - px, p.pos.z - pz) < 60).length;
+
+    const wantedStars = computeWantedStars(
+      this.syncState.missionPhase,
+      nearbyHostiles,
+      this.recentAlertTimer,
+    );
+
+    const stats = computeBoatStats(this.syncState.upgrades, this.syncState.cargoRatio);
+    const sonarCooldownPct = Math.round(
+      Math.max(0, Math.min(100, (1 - this.sonicCooldown / Math.max(0.1, stats.sonarCooldownSec)) * 100)),
+    );
+
+    const progressTotal = MISSION_PHASES[this.syncState.missionPhase].targetCount;
+    const progressCurrent =
+      this.activeWaypoints.length > 0
+        ? this.currentWaypointIndex
+        : this.activeTargets.length > 0
+          ? this.activeTargets.filter((t) => t.disabled).length
+          : 0;
 
     this.callbacks.onTelemetry({
       playerMode: this.mode,
@@ -1072,10 +1942,21 @@ export class AmazonWorldEngine {
       playerX: px,
       playerZ: pz,
       headingRad: this.mode === 'boat' ? this.boatYaw : this.playerYaw,
-      speedKnots: Math.round(Math.abs(this.boatSpeed) * 0.9),
+      speedKnots: Math.round(Math.abs(this.boatSpeed) * 1.15),
       targetBearingDeg: bearingDeg,
       targetDistanceM: Math.round(dist * 4),
       interactable: this.currentInteractable,
+      hullHp: Math.round(this.hullHp),
+      maxHullHp: Math.round(this.maxHullHp),
+      turboCharge: Math.round(this.turboCharge),
+      sonarCooldownPct,
+      wantedStars,
+      missionProgressCurrent: progressCurrent,
+      missionProgressTotal: progressTotal,
+      missionTimerSec: this.missionTimerSec !== null ? Math.ceil(this.missionTimerSec) : null,
+      activeObjectivePos: objPos,
+      radarBlips,
+      isBoosting: this.isBoosting,
     });
   }
 
@@ -1086,12 +1967,17 @@ export class AmazonWorldEngine {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('resize', this.onResize);
+    this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     this.textures.dispose();
     this.rainforest.dispose();
+    this.enhanced.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();

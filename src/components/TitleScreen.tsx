@@ -5,7 +5,7 @@ import type { AgeProfile } from '../types/game';
 interface TitleScreenProps {
   ageProfile: AgeProfile;
   hasSavedProgress: boolean;
-  savedSealsCount: number;
+  savedChapterLabel: string;
   onSelectAgeProfile: (profile: AgeProfile) => void;
   onStartNew: () => void;
   onContinue: () => void;
@@ -14,7 +14,7 @@ interface TitleScreenProps {
 export function TitleScreen({
   ageProfile,
   hasSavedProgress,
-  savedSealsCount,
+  savedChapterLabel,
   onSelectAgeProfile,
   onStartNew,
   onContinue,
@@ -35,17 +35,17 @@ export function TitleScreen({
   }, [hasSavedProgress, onContinue, onStartNew]);
 
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-10 bg-gradient-to-r from-[#0a1d17]/92 via-[#0a1d17]/68 to-transparent">
-      {/* Top quiet dedication line (no pill badges, no navbar) */}
-      <div className="flex items-center justify-between text-xs tracking-wide text-[#e8dec9]/80">
+    <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-10 bg-gradient-to-r from-[#081713]/92 via-[#081713]/68 to-transparent">
+      {/* Top quiet dedication line */}
+      <div className="flex items-center justify-between text-xs tracking-wide text-[#e8dec9]/85">
         <span>Manaus · Careiro da Várzea · Novo Airão · Parintins</span>
-        <span className="hidden sm:inline">Homenagem ao legado de Samuel Benchimol e Denis Minev</span>
+        <span className="hidden sm:inline">5 Fases de Ação Fluvial · Mundo Aberto · Folclore & Matemática</span>
       </div>
 
-      {/* Main Left-Aligned Hero Lockup over 35–40% calm negative space leaving the sunlit 3D basin visible on the right */}
-      <div className="max-w-xl space-y-6 my-auto">
+      {/* Main Left-Aligned Hero Lockup over negative space leaving the golden-hour 3D Amazonas basin visible on the right */}
+      <div className="max-w-xl space-y-5 my-auto">
         <div className="space-y-3">
-          {/* Bespoke inline SVG crest: Compass + Encontro das Águas wave */}
+          {/* Bespoke inline SVG crest: Compass Star + River Wave */}
           <svg
             width="64"
             height="64"
@@ -54,32 +54,32 @@ export function TitleScreen({
             aria-hidden="true"
             className="text-[#e5a93c]"
           >
-            <circle cx="32" cy="32" r="29" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.6" />
-            <circle cx="32" cy="32" r="22" stroke="#26c6b8" strokeWidth="1.2" strokeDasharray="3 4" />
-            <path d="M32 7L36.5 27.5L57 32L36.5 36.5L32 57L27.5 36.5L7 32L27.5 27.5L32 7Z" fill="currentColor" fillOpacity="0.92" />
+            <circle cx="32" cy="32" r="29" stroke="currentColor" strokeWidth="1.6" strokeOpacity="0.7" />
+            <circle cx="32" cy="32" r="22" stroke="#26c6b8" strokeWidth="1.3" strokeDasharray="3 4" />
+            <path d="M32 7L36.5 27.5L57 32L36.5 36.5L32 57L27.5 36.5L7 32L27.5 27.5L32 7Z" fill="currentColor" fillOpacity="0.95" />
             <circle cx="32" cy="32" r="4.5" fill="#0d221c" stroke="#f6efe2" strokeWidth="1.5" />
-            <path d="M13 47C21 43 27 51 35 47C42 43.5 47 48.5 51 46" stroke="#26c6b8" strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M13 47C21 43 27 51 35 47C42 43.5 47 48.5 51 46" stroke="#26c6b8" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
 
           <h1
-            className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-[#f6efe2] leading-[1.06]"
+            className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-[#f6efe2] leading-[1.05]"
             style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
           >
             O Atlas das Águas
           </h1>
-          <p className="text-lg sm:text-xl font-medium text-[#e5a93c]">
+          <p className="text-lg sm:text-xl font-semibold text-[#e5a93c]">
             Denis e o Coração da Amazônia
           </p>
           <p className="text-sm sm:text-base text-[#e8dec9]/90 leading-relaxed max-w-lg">
-            “Para cuidar da Amazônia, precisamos, antes, compreendê-la.” Navegue entre municípios do
-            Amazonas, desvende os padrões dos rios com a matemática e desperte os Guardiões do folclore.
+            Pilote em mundo aberto pelos rios do Amazonas: enfrente corridas cronometradas, intercepte
+            dragas piratas com Pulso Sônico, evolua seu barco no Estaleiro e desperte os Guardiões da floresta.
           </p>
         </div>
 
-        {/* Free Age-Group Selector */}
-        <div className="space-y-2.5">
+        {/* Age-Group Selector */}
+        <div className="space-y-2">
           <div className="text-xs font-medium text-[#d7ccb5]">
-            Escolha a faixa etária e o nível matemático adaptativo
+            Escolha a faixa etária dos desafios matemáticos adaptativos
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label="Faixa etária">
             {AGE_PROFILES.map((p) => {
@@ -91,7 +91,7 @@ export function TitleScreen({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onSelectAgeProfile(p.id)}
-                  className={`text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer ${
+                  className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#17382d] border-[#e5a93c] text-[#f6efe2]'
                       : 'bg-[#0e231c]/88 border-[#f6efe2]/15 text-[#d7ccb5] hover:border-[#f6efe2]/35'
@@ -118,22 +118,24 @@ export function TitleScreen({
             <>
               <button
                 type="button"
+                data-start="true"
                 onClick={onContinue}
                 className="px-6 py-3 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold text-sm hover:bg-[#f0ba52] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Continuar Expedição ({savedSealsCount}/4 Selos)
+                Continuar Campanha ({savedChapterLabel})
               </button>
               <button
                 type="button"
                 onClick={onStartNew}
                 className="px-5 py-3 rounded-lg bg-[#142c24] border border-[#f6efe2]/20 text-[#f6efe2] font-medium text-sm hover:border-[#e5a93c]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Nova Expedição
+                Nova Campanha
               </button>
             </>
           ) : (
             <button
               type="button"
+              data-start="true"
               onClick={onStartNew}
               className="px-7 py-3.5 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold text-sm hover:bg-[#f0ba52] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
@@ -144,8 +146,8 @@ export function TitleScreen({
       </div>
 
       {/* Single flat control-hint line */}
-      <div className="text-xs font-mono text-[#d7ccb5]/80">
-        WASD / Setas Mover · E Interagir / Embarcar · Espaço Pular · M Atlas e Mapa · Esc Pausa
+      <div className="text-xs font-mono text-[#d7ccb5]/85">
+        WASD Mover · SHIFT Turbo · F Pulso Sônico · E Interagir · U Estaleiro · M Atlas · T Horário · Esc Pausa
       </div>
     </div>
   );

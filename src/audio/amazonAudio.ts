@@ -165,6 +165,58 @@ class AmazonAudioEngine {
       this.playTone(f * 0.5, 0.7, 'triangle', 0.05, i * 0.1);
     });
   }
+
+  public playSonicPulse(): void {
+    // Punchy sci-fi/sonar shockwave blast
+    this.playTone(190, 0.28, 'sawtooth', 0.12, 0, 520);
+    this.playTone(95, 0.36, 'sine', 0.16, 0.02, 42);
+    this.playTone(880, 0.22, 'triangle', 0.07, 0.04, 320);
+  }
+
+  public playTargetDisable(): void {
+    // Crisp explosion + metallic powerdown
+    this.playTone(140, 0.32, 'sawtooth', 0.14, 0, 45);
+    this.playTone(440, 0.16, 'triangle', 0.1, 0.06, 660);
+    this.playTone(660, 0.24, 'sine', 0.11, 0.14, 880);
+  }
+
+  public playCheckpoint(): void {
+    const pitch = 1 + (Math.random() - 0.5) * 0.08;
+    this.playTone(587.33 * pitch, 0.12, 'triangle', 0.11, 0);
+    this.playTone(880 * pitch, 0.22, 'sine', 0.12, 0.07);
+  }
+
+  public playTurboBoost(): void {
+    this.playTone(110, 0.22, 'sawtooth', 0.08, 0, 210);
+    this.playTone(220, 0.18, 'triangle', 0.05, 0.02, 330);
+  }
+
+  public playHullHit(): void {
+    this.playTone(135, 0.24, 'sawtooth', 0.16, 0, 52);
+    this.playTone(85, 0.3, 'square', 0.11, 0.02, 38);
+  }
+
+  public playEnemyTelegraph(): void {
+    this.playTone(340, 0.16, 'sawtooth', 0.06, 0, 520);
+    this.playTone(460, 0.16, 'sawtooth', 0.07, 0.18, 680);
+  }
+
+  public playMissionPassed(): void {
+    // Iconic triumphant GTA-inspired brass/chord cadence
+    const chord = [261.63, 329.63, 392.0, 523.25];
+    chord.forEach((f, i) => {
+      this.playTone(f, 0.45, 'triangle', 0.1, i * 0.06);
+    });
+    this.playTone(587.33, 0.3, 'triangle', 0.11, 0.32);
+    this.playTone(659.25, 0.75, 'sine', 0.13, 0.48);
+    this.playTone(329.63, 0.75, 'triangle', 0.08, 0.48);
+  }
+
+  public playUpgrade(): void {
+    this.playTone(392, 0.12, 'triangle', 0.1, 0);
+    this.playTone(523.25, 0.14, 'triangle', 0.1, 0.08);
+    this.playTone(783.99, 0.26, 'sine', 0.12, 0.16);
+  }
 }
 
 export const amazonAudio = new AmazonAudioEngine();

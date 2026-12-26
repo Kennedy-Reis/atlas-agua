@@ -66,20 +66,51 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const islandGrass = makeTexture(
     256,
     (ctx, s) => {
-      ctx.fillStyle = '#4c944d';
+      ctx.fillStyle = '#36743c';
       ctx.fillRect(0, 0, s, s);
-      for (let i = 0; i < 360; i++) {
-        const x = (i * 53) % s;
-        const y = (i * 97) % s;
-        const r = 4 + (i % 9);
-        ctx.fillStyle = i % 3 === 0 ? '#5ea658' : i % 3 === 1 ? '#3d7c41' : '#6cb35c';
+      const hash = (n: number) => {
+        const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+        return v - Math.floor(v);
+      };
+      // Soft organic moss & sunlit turf blotches (tileable via wrapped draws)
+      for (let i = 0; i < 420; i++) {
+        const x = hash(i * 3 + 1) * s;
+        const y = hash(i * 3 + 2) * s;
+        const r = 4 + hash(i * 3 + 3) * 14;
+        const pick = i % 4;
+        ctx.fillStyle =
+          pick === 0
+            ? 'rgba(72, 138, 66, 0.24)'
+            : pick === 1
+              ? 'rgba(38, 86, 44, 0.26)'
+              : pick === 2
+                ? 'rgba(104, 152, 68, 0.16)'
+                : 'rgba(54, 108, 56, 0.22)';
+        for (const ox of [-s, 0, s]) {
+          for (const oy of [-s, 0, s]) {
+            if (x + ox + r < 0 || x + ox - r > s || y + oy + r < 0 || y + oy - r > s) continue;
+            ctx.beginPath();
+            ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      // Fine organic grass blade strokes
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 650; i++) {
+        const x = hash(i * 5 + 91) * s;
+        const y = hash(i * 5 + 92) * s;
+        const len = 3 + hash(i * 5 + 93) * 5;
+        const tilt = (hash(i * 5 + 94) - 0.5) * 3;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(116, 168, 76, 0.26)' : 'rgba(28, 68, 34, 0.26)';
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + tilt, y - len);
+        ctx.stroke();
       }
     },
-    4,
-    4,
+    3,
+    3,
   );
 
   const carvedStone = makeTexture(
@@ -162,24 +193,28 @@ export function getIslandHeightAt(x: number, z: number): {
 
 export function createDualRiverWater(isSoftwareGl: boolean): {
   mesh: THREE.Mesh;
-  uniforms: { uTime: { value: number } };
+  uniforms: { uTime: { value: number }; uSunDir: { value: THREE.Vector3 }; uSunColor: { value: THREE.Color } };
 } {
-  const geo = new THREE.PlaneGeometry(520, 520, isSoftwareGl ? 36 : 96, isSoftwareGl ? 36 : 96);
+  const geo = new THREE.PlaneGeometry(560, 560, isSoftwareGl ? 36 : 96, isSoftwareGl ? 36 : 96);
   geo.rotateX(-Math.PI / 2);
 
   const uniforms = {
     uTime: { value: 0 },
+    uSunDir: { value: new THREE.Vector3(-0.68, 0.28, -0.52).normalize() },
+    uSunColor: { value: new THREE.Color(0xffcc7a) },
   };
 
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.2,
-    metalness: 0.22,
-    envMapIntensity: 1.15,
+    roughness: 0.38,
+    metalness: 0.06,
+    envMapIntensity: 0.14,
   });
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uSunDir = uniforms.uSunDir;
+    shader.uniforms.uSunColor = uniforms.uSunColor;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -191,9 +226,10 @@ export function createDualRiverWater(isSoftwareGl: boolean): {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
-        float w1 = sin(wp.x * 0.08 + uTime * 1.45) * 0.14;
-        float w2 = cos(wp.z * 0.095 - uTime * 1.15) * 0.11;
-        transformed.y += w1 + w2;
+        float w1 = sin(wp.x * 0.075 + wp.z * 0.03 + uTime * 1.5) * 0.14;
+        float w2 = cos(wp.z * 0.095 - wp.x * 0.04 - uTime * 1.2) * 0.11;
+        float w3 = sin((wp.x * 0.05 - wp.z * 0.06) + uTime * 0.85) * 0.08;
+        transformed.y += w1 + w2 + w3;
         vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       );
 
@@ -202,34 +238,49 @@ export function createDualRiverWater(isSoftwareGl: boolean): {
         '#include <common>',
         `#include <common>
         uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
         varying vec3 vWorldPos;`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         // Geographic river color blend across Amazonas basin:
-        // North & West (Manaus / Novo Airão) = Rio Negro (dark amber-teal)
-        // Southwest (Careiro da Várzea) = Rio Solimões (warm clay-ochre)
-        // East (Parintins) = Rio Amazonas (rich turquoise-amber fusion)
-        float boundaryWave = sin(vWorldPos.x * 0.075 + uTime * 0.6) * 5.5 + cos(vWorldPos.z * 0.06) * 3.0;
-        float solimoesMask = smoothstep(14.0, 34.0, vWorldPos.z - vWorldPos.x * 0.35 + boundaryWave);
+        // Rio Negro (deep dark amber-emerald), Rio Solimões (warm golden-ochre), Rio Amazonas (tropical teal)
+        float boundaryWave = sin(vWorldPos.x * 0.068 + uTime * 0.55) * 6.5 + cos(vWorldPos.z * 0.058 - uTime * 0.35) * 4.0;
+        float solimoesMask = smoothstep(12.0, 34.0, vWorldPos.z - vWorldPos.x * 0.35 + boundaryWave);
         float amazonasMask = smoothstep(18.0, 68.0, vWorldPos.x);
 
-        vec3 rioNegro = vec3(0.09, 0.22, 0.23);
-        vec3 rioSolimoes = vec3(0.58, 0.42, 0.23);
-        vec3 rioAmazonas = vec3(0.16, 0.44, 0.45);
+        vec3 rioNegro = vec3(0.03, 0.16, 0.22);
+        vec3 rioSolimoes = vec3(0.58, 0.36, 0.13);
+        vec3 rioAmazonas = vec3(0.05, 0.36, 0.42);
 
         vec3 waterCol = mix(rioNegro, rioSolimoes, solimoesMask);
-        waterCol = mix(waterCol, rioAmazonas, amazonasMask * 0.72);
+        waterCol = mix(waterCol, rioAmazonas, amazonasMask * 0.8);
 
-        // Luminous Encontro das Águas swirling foam line
+        // Organic non-grid directional wave bands (rotated domains eliminate polka-dot artifacts)
+        vec2 p = vWorldPos.xz;
+        float waveA = sin(dot(p, vec2(0.24, 0.11)) - uTime * 1.65);
+        float waveB = sin(dot(p, vec2(-0.15, 0.27)) + uTime * 1.25);
+        float waveC = sin(dot(p, vec2(0.36, -0.22)) - uTime * 2.1);
+        float waveCrest = (waveA * 0.45 + waveB * 0.35 + waveC * 0.2) * 0.5 + 0.5;
+
+        // Encontro das Águas swirling current seam
         float seam = 1.0 - abs(solimoesMask * 2.0 - 1.0);
-        float shimmer = sin(vWorldPos.x * 0.35 + vWorldPos.z * 0.28 + uTime * 2.4) * 0.5 + 0.5;
-        waterCol += vec3(0.16, 0.14, 0.08) * seam * (0.35 + shimmer * 0.35);
+        float swirl = sin(dot(p, vec2(0.19, 0.14)) + uTime * 1.9 + waveA * 1.6) * 0.5 + 0.5;
+        waterCol += vec3(0.24, 0.19, 0.10) * seam * (0.3 + swirl * 0.44);
 
-        // Sunlit Zelda-style surface glints
-        float sparkle = pow(max(0.0, sin(vWorldPos.x * 0.42 - uTime * 1.9) * cos(vWorldPos.z * 0.39 + uTime * 1.5)), 4.0);
-        waterCol += vec3(0.24, 0.34, 0.30) * sparkle * 0.5;
+        // Subtle sunlit crest highlight & flowing river streaks
+        float crestHighlight = smoothstep(0.66, 0.96, waveCrest);
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        float fresnel = pow(1.0 - max(dot(viewDir, vec3(0.0, 1.0, 0.0)), 0.0), 3.6);
+        vec3 reflDir = reflect(-viewDir, normalize(vec3((waveA - waveB) * 0.09, 1.0, (waveB + waveC) * 0.09)));
+        float sunGlint = pow(max(dot(reflDir, normalize(uSunDir)), 0.0), 20.0);
+
+        waterCol += vec3(0.05, 0.16, 0.18) * crestHighlight * 0.42;
+        vec3 horizonSheen = mix(vec3(0.08, 0.28, 0.34), uSunColor * 0.85, 0.38);
+        waterCol = mix(waterCol, horizonSheen, clamp(fresnel * 0.26, 0.0, 0.28));
+        waterCol += uSunColor * sunGlint * 0.85;
 
         diffuseColor.rgb = waterCol;`,
       );
@@ -363,6 +414,9 @@ export interface BoatRig {
   propeller: THREE.Object3D;
   cargoCrates: THREE.Object3D[];
   seatAnchor: THREE.Vector3;
+  turboFlame: THREE.Mesh;
+  armorTrim: THREE.Mesh;
+  sonarDish: THREE.Mesh;
 }
 
 export function buildAmazonBoatModel(textures: ProceduralTexturePack): BoatRig {
@@ -411,6 +465,16 @@ export function buildAmazonBoatModel(textures: ProceduralTexturePack): BoatRig {
   prowCap.rotation.x = Math.PI / 2;
   prowCap.position.set(0, 0.95, 2.75);
 
+  // Bronze reinforced armor bumper (visible when hull upgraded)
+  const armorTrim = new THREE.Mesh(
+    new THREE.TorusGeometry(1.42, 0.1, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xe5a93c, roughness: 0.28, metalness: 0.82 }),
+  );
+  armorTrim.rotation.x = Math.PI / 2;
+  armorTrim.scale.set(0.95, 1.8, 1);
+  armorTrim.position.set(0, 0.65, 0.15);
+  armorTrim.visible = false;
+
   // Deck floor (offset cleanly to avoid z-fighting)
   const deck = new THREE.Mesh(
     new THREE.BoxGeometry(2.2, 0.12, 4.5),
@@ -439,6 +503,21 @@ export function buildAmazonBoatModel(textures: ProceduralTexturePack): BoatRig {
   const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.08, 3.22), trimTeal);
   roofTrim.position.set(0, 2.66, -0.4);
 
+  // Sonic pulse dish mounted on canopy roof
+  const sonarDish = new THREE.Mesh(
+    new THREE.ConeGeometry(0.38, 0.36, 12, 1, true),
+    new THREE.MeshStandardMaterial({
+      color: 0x38e2d3,
+      emissive: 0x1ba398,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+      metalness: 0.6,
+      side: THREE.DoubleSide,
+    }),
+  );
+  sonarDish.rotation.x = -Math.PI / 2;
+  sonarDish.position.set(0, 3.05, 0.5);
+
   // Helm pedestal + wooden wheel
   const helmBase = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.9, 0.45), postMat);
   helmBase.position.set(0, 1.24, 1.15);
@@ -459,7 +538,7 @@ export function buildAmazonBoatModel(textures: ProceduralTexturePack): BoatRig {
   );
   lanternBulb.position.set(0, 1.62, 2.45);
 
-  // Stern motor & spinning propeller
+  // Stern motor, propeller & glowing turbo boost jet cone
   const motor = new THREE.Mesh(
     new THREE.BoxGeometry(0.45, 0.55, 0.5),
     new THREE.MeshStandardMaterial({ color: 0x384947, roughness: 0.4, metalness: 0.6 }),
@@ -470,6 +549,19 @@ export function buildAmazonBoatModel(textures: ProceduralTexturePack): BoatRig {
   const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.06), trimGold);
   const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 0.06), trimGold);
   propeller.add(blade1, blade2);
+
+  const turboFlame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.45, 2.4, 10),
+    new THREE.MeshBasicMaterial({
+      color: 0x5ff5e6,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    }),
+  );
+  turboFlame.rotation.x = -Math.PI / 2;
+  turboFlame.position.set(0, 0.65, -3.7);
+  turboFlame.visible = false;
 
   // Cargo crates visually reflecting expedition load
   const cargoCrates: THREE.Object3D[] = [];
@@ -498,15 +590,18 @@ export function buildAmazonBoatModel(textures: ProceduralTexturePack): BoatRig {
     railLeft,
     railRight,
     prowCap,
+    armorTrim,
     deck,
     roof,
     roofTrim,
+    sonarDish,
     helmBase,
     wheel,
     lanternPost,
     lanternBulb,
     motor,
     propeller,
+    turboFlame,
   );
 
   return {
@@ -514,6 +609,9 @@ export function buildAmazonBoatModel(textures: ProceduralTexturePack): BoatRig {
     propeller,
     cargoCrates,
     seatAnchor: new THREE.Vector3(0, 0.85, 0.45),
+    turboFlame,
+    armorTrim,
+    sonarDish,
   };
 }
 
@@ -1086,52 +1184,98 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
     const m = MUNICIPALITIES[id];
     for (let i = 0; i < 24; i++) {
       const ang = (i / 24) * Math.PI * 2 + seeded(idx++) * 0.25;
-      const r = m.islandRadius * (0.58 + seeded(idx++) * 0.32);
+      const r = m.islandRadius * (0.64 + seeded(idx++) * 0.27);
       const x = m.islandCenter[0] + Math.cos(ang) * r;
       const z = m.islandCenter[1] + Math.sin(ang) * r;
-      // Keep pier approaches & island centers open
+      // Keep pier approaches, NPC stalls, and Manaus spawn plaza completely open
       const dPier = Math.hypot(x - m.pierPosition[0], z - m.pierPosition[1]);
-      if (dPier < 7.5) continue;
+      if (dPier < 9.5) continue;
+      if (id === 'manaus') {
+        if (Math.hypot(x - 0, z - 11.5) < 11.0) continue; // Spawn & camera sightline corridor
+        if (Math.hypot(x - 6, z - 7) < 7.0) continue; // Dona Raimunda stall
+        if (Math.hypot(x + 11, z - 10) < 6.0) continue; // Watchtower
+        if (Math.hypot(x - 0, z + 6) < 8.0) continue; // Professor Samuel's palafita
+        if (Math.hypot(x + 9, z + 11) < 6.0) continue; // Teatro Amazonas dome
+      }
       const h = getIslandHeightAt(x, z).height;
       treeCoords.push({
         x,
-        y: h - 0.1,
+        y: h - 0.15,
         z,
-        scale: 0.85 + seeded(idx++) * 0.5,
+        scale: 0.8 + seeded(idx++) * 0.48,
         tint: seeded(idx++),
       });
     }
   }
 
-  // Outer natural rainforest horizon perimeter (no rectangular box walls!)
-  for (let i = 0; i < 64; i++) {
-    const ang = (i / 64) * Math.PI * 2;
-    const r = 148 + seeded(idx++) * 22;
-    treeCoords.push({
-      x: Math.cos(ang) * r,
-      y: -0.4,
-      z: Math.sin(ang) * r,
-      scale: 2.2 + seeded(idx++) * 1.3,
-      tint: seeded(idx++),
-    });
+  // Natural forested perimeter riverbanks & jungle hills (clustered on real land masses, not fence posts in water!)
+  const bankGeo = new THREE.CylinderGeometry(16, 23, 3.8, 12);
+  const bankMat = new THREE.MeshStandardMaterial({ color: 0x265430, roughness: 0.92 });
+  const bankCount = 14;
+  const banks = new THREE.InstancedMesh(bankGeo, bankMat, bankCount);
+  const dummy = new THREE.Object3D();
+
+  for (let b = 0; b < bankCount; b++) {
+    const ang = (b / bankCount) * Math.PI * 2 + seeded(idx++) * 0.16;
+    const dist = 152 + seeded(idx++) * 18;
+    const bx = Math.cos(ang) * dist;
+    const bz = Math.sin(ang) * dist;
+    const scaleX = 1.0 + seeded(idx++) * 0.8;
+    const scaleZ = 0.8 + seeded(idx++) * 0.7;
+    dummy.position.set(bx, 0.6, bz);
+    dummy.rotation.set(0, ang, 0);
+    dummy.scale.set(scaleX, 0.85 + seeded(idx++) * 0.7, scaleZ);
+    dummy.updateMatrix();
+    banks.setMatrixAt(b, dummy.matrix);
+
+    // Dense overlapping rainforest cluster atop each perimeter riverbank
+    for (let t = 0; t < 5; t++) {
+      const ta = (t / 5) * Math.PI * 2 + seeded(idx++) * 0.8;
+      const tr = 4 + seeded(idx++) * 11;
+      treeCoords.push({
+        x: bx + Math.cos(ta) * tr,
+        y: 1.4,
+        z: bz + Math.sin(ta) * tr,
+        scale: 1.9 + seeded(idx++) * 1.4,
+        tint: seeded(idx++),
+      });
+    }
   }
+  banks.instanceMatrix.needsUpdate = true;
+  banks.computeBoundingSphere();
+  scene.add(banks);
+  disposables.push(bankGeo, bankMat);
 
-  const trunkGeo = new THREE.CylinderGeometry(0.32, 0.56, 4.4, 7);
-  trunkGeo.translate(0, 2.2, 0);
-  const crownGeo = new THREE.DodecahedronGeometry(2.35, 1);
-  crownGeo.scale(1.15, 0.78, 1.15);
-  crownGeo.translate(0, 4.9, 0);
+  // Lush multi-tiered Amazonian rainforest trees (trunk + 3 overlapping irregular canopy clusters)
+  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.58, 4.5, 7);
+  trunkGeo.translate(0, 2.25, 0);
 
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6e4b2e, roughness: 0.88 });
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76 });
+  const crownMainGeo = new THREE.DodecahedronGeometry(2.3, 1);
+  crownMainGeo.scale(1.22, 0.74, 1.18);
+  crownMainGeo.translate(0, 4.65, 0);
+
+  const crownUpperGeo = new THREE.DodecahedronGeometry(1.65, 1);
+  crownUpperGeo.scale(1.15, 0.82, 1.1);
+  crownUpperGeo.translate(0.75, 5.75, -0.45);
+
+  const crownLowerGeo = new THREE.DodecahedronGeometry(1.55, 1);
+  crownLowerGeo.scale(1.2, 0.72, 1.15);
+  crownLowerGeo.translate(-0.95, 4.1, 0.65);
+
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x573a22, roughness: 0.9 });
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.0 });
+  const crownSunlitMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.0 });
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCoords.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCoords.length);
+  const crownsMain = new THREE.InstancedMesh(crownMainGeo, crownMat, treeCoords.length);
+  const crownsUpper = new THREE.InstancedMesh(crownUpperGeo, crownSunlitMat, treeCoords.length);
+  const crownsLower = new THREE.InstancedMesh(crownLowerGeo, crownMat, treeCoords.length);
   trunks.castShadow = true;
-  crowns.castShadow = true;
-  crowns.receiveShadow = true;
+  crownsMain.castShadow = true;
+  crownsMain.receiveShadow = true;
+  crownsUpper.castShadow = true;
+  crownsLower.receiveShadow = true;
 
-  const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   treeCoords.forEach((t, i) => {
     dummy.position.set(t.x, t.y, t.z);
@@ -1139,16 +1283,32 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
     dummy.scale.setScalar(t.scale);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
-    crowns.setMatrixAt(i, dummy.matrix);
-    color.setHSL(0.34 + (t.tint - 0.5) * 0.06, 0.52, 0.32 + t.tint * 0.14);
-    crowns.setColorAt(i, color);
+    crownsMain.setMatrixAt(i, dummy.matrix);
+    crownsUpper.setMatrixAt(i, dummy.matrix);
+    crownsLower.setMatrixAt(i, dummy.matrix);
+
+    // Rich deep emerald & mossy rainforest palette (avoids washed-out pastels)
+    color.setHSL(0.34 + (t.tint - 0.5) * 0.07, 0.58, 0.21 + t.tint * 0.09);
+    crownsMain.setColorAt(i, color);
+    color.setHSL(0.31 + (t.tint - 0.5) * 0.06, 0.62, 0.26 + t.tint * 0.1);
+    crownsUpper.setColorAt(i, color);
+    color.setHSL(0.36 + (t.tint - 0.5) * 0.05, 0.56, 0.16 + t.tint * 0.07);
+    crownsLower.setColorAt(i, color);
   });
   trunks.instanceMatrix.needsUpdate = true;
-  crowns.instanceMatrix.needsUpdate = true;
-  if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+  crownsMain.instanceMatrix.needsUpdate = true;
+  crownsUpper.instanceMatrix.needsUpdate = true;
+  crownsLower.instanceMatrix.needsUpdate = true;
+  if (crownsMain.instanceColor) crownsMain.instanceColor.needsUpdate = true;
+  if (crownsUpper.instanceColor) crownsUpper.instanceColor.needsUpdate = true;
+  if (crownsLower.instanceColor) crownsLower.instanceColor.needsUpdate = true;
   trunks.computeBoundingSphere();
-  crowns.computeBoundingSphere();
-  scene.add(trunks, crowns);
+  crownsMain.computeBoundingSphere();
+  crownsUpper.computeBoundingSphere();
+  crownsLower.computeBoundingSphere();
+  scene.add(trunks, crownsMain, crownsUpper, crownsLower);
+
+  disposables.push(crownUpperGeo, crownLowerGeo, crownSunlitMat);
 
   // Floating Vitórias-Régias across Novo Airão (Anavilhanas) & river banks
   const lilyCount = 44;
@@ -1186,7 +1346,7 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
   flowers.computeBoundingSphere();
   scene.add(pads, flowers);
 
-  disposables.push(trunkGeo, crownGeo, trunkMat, crownMat, padGeo, padMat, flowerGeo, flowerMat);
+  disposables.push(trunkGeo, crownMainGeo, trunkMat, crownMat, padGeo, padMat, flowerGeo, flowerMat);
 
   return {
     dispose: () => {
