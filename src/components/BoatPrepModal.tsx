@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
+import { Check } from 'lucide-react';
 import { EXPEDITION_ITEMS } from '../data/worldData';
 import { getBoatPrepRules } from '../data/mathEngine';
 import type { AgeProfile } from '../types/game';
 import { amazonAudio } from '../audio/amazonAudio';
+import { FeedbackNote, HintButton, type FeedbackTone } from './DialogParts';
+import { ModalShell } from './ModalShell';
 
 interface BoatPrepModalProps {
   ageProfile: AgeProfile;
@@ -19,6 +22,45 @@ interface BoatPrepModalProps {
   ) => void;
 }
 
+/** Total against its limit, readable by color, bar and text. */
+function LimitGauge({
+  label,
+  total,
+  limit,
+  unit,
+  detail,
+}: {
+  label: string;
+  total: number;
+  limit: number;
+  unit?: string;
+  detail: string;
+}) {
+  const over = total > limit;
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+        <span className="font-medium">{label}</span>
+        <span
+          className={`font-mono tabular-nums text-sm font-bold ${over ? 'text-[#b83227]' : 'text-[#1b6346]'}`}
+        >
+          {total} / {limit}
+          {unit && ` ${unit}`}
+        </span>
+      </div>
+      <div className="my-1 h-2 w-full overflow-hidden rounded-full bg-[#241d15]/12">
+        <div
+          className={`h-full transition-all duration-200 ${over ? 'bg-[#c93b2b]' : 'bg-[#2a7b58]'}`}
+          style={{ width: `${Math.min(100, Math.round((total / limit) * 100))}%` }}
+        />
+      </div>
+      <div className={`text-[11px] leading-tight ${over ? 'font-semibold text-[#b83227]' : 'text-[#5b4d3e]'}`}>
+        {detail}
+      </div>
+    </div>
+  );
+}
+
 export function BoatPrepModal({
   ageProfile,
   adaptiveLevel,
@@ -31,55 +73,53 @@ export function BoatPrepModal({
     [ageProfile, adaptiveLevel],
   );
   const [selected, setSelected] = useState<string[]>(initialSelectedIds);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(false);
+  const [usedHint, setUsedHint] = useState(false);
 
   const selectedItems = EXPEDITION_ITEMS.filter((i) => selected.includes(i.id));
   const totalWeight = selectedItems.reduce((acc, i) => acc + i.weightKg, 0);
   const totalCost = selectedItems.reduce((acc, i) => acc + i.cost, 0);
   const fuelBonus = selectedItems.reduce((acc, i) => acc + (i.fuelBonus ?? 0), 0);
 
-  const overWeight = totalWeight > rules.maxCargoKg;
-  const overBudget = totalCost > rules.budget;
-  const missingEssential = rules.requiredIds.filter((id) => !selected.includes(id));
+  const missingEssential = rules.requiredIds.some((id) => !selected.includes(id));
   const optionalCount = selectedItems.filter((i) => !i.essential).length;
+
+  // Everything that keeps the button disabled is explained right above it.
+  const problems: Array<{ tone: FeedbackTone; text: string }> = [];
+  if (totalWeight > rules.maxCargoKg) {
+    problems.push({
+      tone: 'error',
+      text: `O barco está sobrecarregado em ${totalWeight - rules.maxCargoKg} kg! Retire algum item pesado para manter a linha d'água segura.`,
+    });
+  }
+  if (totalCost > rules.budget) {
+    problems.push({
+      tone: 'error',
+      text: `Você ultrapassou o orçamento em ${totalCost - rules.budget} moedas. Ajuste as escolhas para manter a expedição economicamente viável.`,
+    });
+  }
+  if (problems.length === 0 && missingEssential) {
+    problems.push({
+      tone: 'warning',
+      text: 'Faltam instrumentos essenciais do Professor Samuel (Bússola Solar, Sonda Hidrométrica e Lanterna de Igapó).',
+    });
+  } else if (problems.length === 0 && optionalCount < rules.minOptionalCount) {
+    problems.push({
+      tone: 'warning',
+      text: 'Inclua pelo menos 1 suprimento ou item cultural extra para a viagem entre os municípios.',
+    });
+  }
+  const ready = problems.length === 0;
 
   const toggleItem = (id: string) => {
     amazonAudio.playClick();
-    setFeedback(null);
     setSelected((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
   };
 
   const handleConfirm = () => {
-    if (missingEssential.length > 0) {
-      amazonAudio.playWrong();
-      setFeedback(
-        'Faltam instrumentos essenciais do Professor Samuel (Bússola Solar, Sonda Hidrométrica e Lanterna de Igapó).',
-      );
-      return;
-    }
-    if (optionalCount < rules.minOptionalCount) {
-      amazonAudio.playWrong();
-      setFeedback('Inclua pelo menos 1 suprimento ou item cultural extra para a viagem entre os municípios.');
-      return;
-    }
-    if (overWeight) {
-      amazonAudio.playWrong();
-      setFeedback(
-        `O barco está sobrecarregado em ${totalWeight - rules.maxCargoKg} kg! Retire algum item pesado para manter a linha d'água segura.`,
-      );
-      return;
-    }
-    if (overBudget) {
-      amazonAudio.playWrong();
-      setFeedback(
-        `Você ultrapassou o orçamento em ${totalCost - rules.budget} moedas. Ajuste as escolhas para manter a expedição economicamente viável.`,
-      );
-      return;
-    }
-
+    if (!ready) return;
     amazonAudio.playGuardianAwaken();
     onConfirmExpedition(
       selected,
@@ -87,187 +127,153 @@ export function BoatPrepModal({
       rules.maxCargoKg,
       totalCost,
       fuelBonus,
-      showHint,
+      usedHint,
     );
   };
 
-  const weightPct = Math.min(100, Math.round((totalWeight / rules.maxCargoKg) * 100));
-  const budgetPct = Math.min(100, Math.round((totalCost / rules.budget) * 100));
-
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center safe-pad [--pad:1rem] bg-[#071410]/65">
-      <div className="w-full max-w-4xl max-h-[min(90vh,100%)] overflow-y-auto journal-scroll bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl p-6 space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-[#241d15]/12 pb-4">
-          <div>
-            <div className="text-xs font-medium text-[#7b5d33]">
-              Manaus · Farol de Manaus · Carregar sem passar do limite
-            </div>
-            <h2
-              className="text-2xl font-bold text-[#1d1710] mt-0.5"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Some as caixas e acenda o farol
-            </h2>
-            <p className="text-sm text-[#4f4234] mt-1">{rules.guidance}</p>
+    <ModalShell
+      title="Some as caixas e acenda o farol"
+      eyebrow="Manaus · Farol de Manaus · Carregar sem passar do limite"
+      headerAside={
+        <HintButton
+          label={showHint ? 'Esconder dica do Professor Samuel' : 'Pedir dica do Professor Samuel'}
+          onClick={() => {
+            setShowHint(!showHint);
+            setUsedHint(true);
+          }}
+        />
+      }
+      onClose={onClose}
+      panelClassName="max-w-4xl border border-[#c9b796]"
+      backdropClassName="bg-[#071410]/65"
+      status={
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-2 gap-4 wide:gap-8">
+            <LimitGauge
+              label="Peso"
+              total={totalWeight}
+              limit={rules.maxCargoKg}
+              unit="kg"
+              detail={
+                totalWeight > rules.maxCargoKg
+                  ? `passou ${totalWeight - rules.maxCargoKg} kg do limite`
+                  : `faltam ${rules.maxCargoKg - totalWeight} kg para o limite`
+              }
+            />
+            <LimitGauge
+              label="Orçamento"
+              total={totalCost}
+              limit={rules.budget}
+              detail={
+                totalCost > rules.budget
+                  ? `passou ${totalCost - rules.budget} moedas do limite`
+                  : `sobram ${rules.budget - totalCost} moedas`
+              }
+            />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] px-3 py-1.5 rounded-md text-xs font-medium text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
-          >
-            Fechar
-          </button>
-        </div>
-
-        {/* Live Mathematical Gauges (Weight & Budget — color + explicit text labels) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 rounded-lg bg-[#ede3cf] border border-[#241d15]/10 space-y-2">
-            <div className="flex items-center justify-between text-xs font-medium">
-              <span>Capacidade do Casco (Peso)</span>
-              <span
-                className={`font-mono tabular-nums font-bold ${
-                  overWeight ? 'text-[#b83227]' : 'text-[#1b6346]'
-                }`}
-              >
-                {totalWeight} / {rules.maxCargoKg} kg · {overWeight ? 'SOBRECARGA' : 'EQUILIBRADO'}
+          {/* The weight sum the player is building, box by box */}
+          <div className="text-xs wide:text-sm text-[#143329]">
+            {selectedItems.length === 0 ? (
+              'Toque nas caixas para colocar no barco e veja a soma crescer.'
+            ) : (
+              <span className="font-mono tabular-nums">
+                {selectedItems.map((i) => i.weightKg).join(' + ')} = <strong>{totalWeight} kg</strong>
               </span>
-            </div>
-            <div className="h-2.5 w-full rounded-full bg-[#241d15]/12 overflow-hidden">
-              <div
-                className={`h-full transition-all duration-200 ${
-                  overWeight ? 'bg-[#c93b2b]' : 'bg-[#2a7b58]'
-                }`}
-                style={{ width: `${weightPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="p-4 rounded-lg bg-[#ede3cf] border border-[#241d15]/10 space-y-2">
-            <div className="flex items-center justify-between text-xs font-medium">
-              <span>Orçamento da Feira de Manaus</span>
-              <span
-                className={`font-mono tabular-nums font-bold ${
-                  overBudget ? 'text-[#b83227]' : 'text-[#7b5d33]'
-                }`}
-              >
-                {totalCost} / {rules.budget} moedas · {overBudget ? 'ACIMA DO LIMITE' : 'VIÁVEL'}
-              </span>
-            </div>
-            <div className="h-2.5 w-full rounded-full bg-[#241d15]/12 overflow-hidden">
-              <div
-                className={`h-full transition-all duration-200 ${
-                  overBudget ? 'bg-[#c93b2b]' : 'bg-[#c98b27]'
-                }`}
-                style={{ width: `${budgetPct}%` }}
-              />
-            </div>
+            )}
           </div>
         </div>
-
-        {/* A soma que a criança está fazendo, objeto a objeto */}
-        <div className="p-3.5 rounded-lg bg-[#143329] text-[#f6efe2] text-sm sm:text-base">
-          {selectedItems.length === 0 ? (
-            <span>Toque nas caixas para colocar no barco e veja a soma crescer.</span>
+      }
+      feedback={
+        <>
+          {ready ? (
+            <FeedbackNote tone="success">
+              Carga pronta: o peso e a compra cabem nos limites.
+            </FeedbackNote>
           ) : (
-            <span className="font-mono tabular-nums">
-              {selectedItems.map((i) => i.weightKg).join(' + ')} ={' '}
-              <strong className="text-[#e5a93c]">{totalWeight} kg</strong>
-              {' · '}
-              {overWeight
-                ? `passou ${totalWeight - rules.maxCargoKg} kg do limite de ${rules.maxCargoKg} kg`
-                : `faltam ${rules.maxCargoKg - totalWeight} kg para o limite de ${rules.maxCargoKg} kg`}
-            </span>
+            problems.map((problem) => (
+              <FeedbackNote key={problem.text} tone={problem.tone}>
+                {problem.text}
+              </FeedbackNote>
+            ))
           )}
-        </div>
+          {showHint && (
+            <FeedbackNote tone="hint">
+              <strong>Nota do Professor Samuel:</strong> Os 3 instrumentos essenciais somam juntos{' '}
+              <span className="font-mono tabular-nums font-semibold">26 kg</span> e{' '}
+              <span className="font-mono tabular-nums font-semibold">50 moedas</span>. Restam{' '}
+              <span className="font-mono tabular-nums font-semibold">{rules.maxCargoKg - 26} kg</span> e{' '}
+              <span className="font-mono tabular-nums font-semibold">{rules.budget - 50} moedas</span>{' '}
+              para escolher suprimentos leves — evite a Âncora Pesada de 28 kg!
+            </FeedbackNote>
+          )}
+        </>
+      }
+      footer={
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={handleConfirm}
+          className="min-h-[48px] flex-1 wide:flex-none px-5 rounded-lg bg-[#143329] text-[#f6efe2] text-sm font-semibold hover:bg-[#1e4b3d] transition-colors cursor-pointer disabled:bg-[#d8cbb2] disabled:text-[#6b5a45] disabled:cursor-not-allowed"
+        >
+          Confirmar carga e acender o farol
+        </button>
+      }
+    >
+      <div className="space-y-3">
+        <p className="text-xs wide:text-sm text-[#4f4234]">{rules.guidance}</p>
 
-        {/* Expedition Supplies Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 wide:lg:grid-cols-3 gap-2 wide:gap-3">
           {EXPEDITION_ITEMS.map((item) => {
             const isSelected = selected.includes(item.id);
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => toggleItem(item.id)}
-                className={`min-h-[44px] text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
+                className={`flex min-h-[64px] flex-col justify-between gap-1 rounded-lg border-2 px-2.5 py-2 text-left transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[#143329] text-[#f6efe2] border-[#e5a93c]'
                     : 'bg-[#fbf7ee] text-[#241d15] border-[#241d15]/14 hover:border-[#241d15]/35'
                 }`}
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-semibold text-sm leading-tight">{item.name}</span>
+                <span className="flex items-start justify-between gap-1.5">
+                  <span className="text-sm font-semibold leading-tight">{item.name}</span>
+                  {isSelected && (
+                    <Check className="h-4 w-4 shrink-0 text-[#e5a93c]" aria-hidden="true" />
+                  )}
+                </span>
+                <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
                   <span
-                    className={`text-xs font-mono tabular-nums shrink-0 ${
+                    className={`font-mono tabular-nums font-semibold ${
                       isSelected ? 'text-[#e5a93c]' : 'text-[#7b5d33]'
                     }`}
                   >
-                    {item.cost}m · {item.weightKg}kg
+                    {item.weightKg} kg · {item.cost} moedas
                   </span>
-                </div>
-                <div
-                  className={`text-[11px] mt-1 ${
-                    isSelected ? 'text-[#26c6b8]' : 'text-[#2a7b58]'
-                  }`}
-                >
-                  {item.essential ? 'Essencial da expedição' : 'Suprimento opcional'}
-                </div>
-                <p
-                  className={`text-xs mt-1.5 leading-snug ${
-                    isSelected ? 'text-[#dce7e1]' : 'text-[#5b4d3e]'
-                  }`}
-                >
-                  {item.description}
-                </p>
+                  {item.essential && (
+                    <span className={isSelected ? 'text-[#7fe0d6]' : 'text-[#2a7b58]'}>Essencial</span>
+                  )}
+                </span>
               </button>
             );
           })}
         </div>
 
-        {feedback && (
-          <div className="p-3.5 rounded-lg bg-[#f9e1dc] border border-[#c93b2b]/40 text-sm text-[#7a1f16]">
-            {feedback}
-          </div>
-        )}
-
-        {showHint && (
-          <div className="p-3.5 rounded-lg bg-[#e6f3ee] border border-[#2a7b58]/35 text-sm text-[#173f2e]">
-            <strong>Nota do Professor Samuel:</strong> Os 3 instrumentos essenciais somam juntos{' '}
-            <span className="font-mono tabular-nums font-semibold">26 kg</span> e{' '}
-            <span className="font-mono tabular-nums font-semibold">50 moedas</span>. Restam{' '}
-            <span className="font-mono tabular-nums font-semibold">{rules.maxCargoKg - 26} kg</span> e{' '}
-            <span className="font-mono tabular-nums font-semibold">{rules.budget - 50} moedas</span>{' '}
-            para escolher suprimentos leves — evite a Âncora Pesada de 28 kg!
-          </div>
-        )}
-
-        <div className="sticky bottom-0 bg-[#f6efe2] flex flex-wrap items-center justify-between gap-3 pt-3 pb-1 border-t border-[#241d15]/10">
-          <button
-            type="button"
-            onClick={() => setShowHint(true)}
-            className="min-h-[44px] text-sm font-semibold text-[#1f6a52] hover:underline cursor-pointer"
-          >
-            Pedir dica do Professor Samuel
-          </button>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[48px] px-4 py-2.5 rounded-lg bg-[#e6dac3] text-[#241d15] text-sm font-medium hover:bg-[#dacab0] cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              className="min-h-[48px] px-5 py-2.5 rounded-lg bg-[#143329] text-[#f6efe2] text-sm font-semibold hover:bg-[#1e4b3d] transition-colors cursor-pointer"
-            >
-              Confirmar carga e acender o farol
-            </button>
-          </div>
-        </div>
+        <details className="rounded-lg bg-[#efe5d2] px-3 text-sm text-[#4f4234]">
+          <summary className="flex min-h-[44px] items-center font-semibold text-[#1f6a52] cursor-pointer">
+            Para que serve cada item?
+          </summary>
+          <ul className="space-y-1.5 pb-3 text-xs wide:text-sm">
+            {EXPEDITION_ITEMS.map((item) => (
+              <li key={item.id}>
+                <strong>{item.name}:</strong> {item.description}
+              </li>
+            ))}
+          </ul>
+        </details>
       </div>
-    </div>
+    </ModalShell>
   );
 }

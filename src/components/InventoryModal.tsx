@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Apple, Backpack, CheckCircle2, Fish, FlaskConical, Utensils, Weight } from 'lucide-react';
 import { EXPEDITION_ITEMS, MUNICIPALITIES } from '../data/worldData';
 import {
@@ -7,6 +8,8 @@ import {
   type TradeItemMeta,
 } from '../game/economyLogic';
 import type { GearState, InventoryMap, MunicipalityId, TimeOfDayPreset, TradeItemId } from '../types/game';
+import { FeedbackNote } from './DialogParts';
+import { ModalShell } from './ModalShell';
 
 interface InventoryModalProps {
   municipality: MunicipalityId;
@@ -21,6 +24,8 @@ interface InventoryModalProps {
   antidoteCount: number;
   baitCount: number;
   isPoisoned: boolean;
+  /** Result of the last action: the HUD toast is covered by the dialog. */
+  notice: string | null;
   onEatInventoryItem: (itemId: TradeItemId) => void;
   onUseFood: () => void;
   onUseAntidote: () => void;
@@ -32,6 +37,35 @@ const CATEGORY_LABELS: Record<TradeItemMeta['category'], string> = {
   fruta: 'Fruta',
   floresta: 'Floresta',
 };
+
+function ConsumableCard({
+  icon,
+  name,
+  count,
+  weightKg,
+  action,
+}: {
+  icon: ReactNode;
+  name: string;
+  count: number;
+  weightKg: number;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="p-2 wide:p-3 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex flex-col wide:flex-row wide:items-center justify-between gap-1.5">
+      <div>
+        <div className="flex items-center gap-1.5 text-xs font-bold">
+          {icon}
+          <span>{name}</span>
+        </div>
+        <div className="text-[11px] font-mono text-[#6b5a45]">
+          Qtd: {count} · {(count * weightKg).toFixed(1)} kg
+        </div>
+      </div>
+      {action}
+    </div>
+  );
+}
 
 export function InventoryModal({
   municipality,
@@ -46,6 +80,7 @@ export function InventoryModal({
   antidoteCount,
   baitCount,
   isPoisoned,
+  notice,
   onEatInventoryItem,
   onUseFood,
   onUseAntidote,
@@ -65,228 +100,193 @@ export function InventoryModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center safe-pad [--pad:1rem] bg-[#071410]/74">
-      <div className="w-full max-w-3xl max-h-[min(88vh,100%)] overflow-hidden flex flex-col bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#241d15]/12 bg-[#efe5d2]">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[#7b5d33]">
-              <Backpack className="w-3.5 h-3.5" />
-              <span>Mochila de Expedição &amp; Carga do Barco</span>
-            </div>
-            <h2
-              className="text-2xl font-bold text-[#1d1710]"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Inventário
-            </h2>
+    <ModalShell
+      title="Inventário"
+      eyebrow={
+        <span className="flex items-center gap-2">
+          <Backpack className="w-3.5 h-3.5 shrink-0" />
+          <span>Mochila de Expedição &amp; Carga do Barco</span>
+        </span>
+      }
+      headerAside={
+        <>
+          <div className="text-sm wide:text-base font-mono tabular-nums font-bold text-[#156b46] leading-tight">
+            R$ {coins}
           </div>
-
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <div className="text-base font-mono tabular-nums font-bold text-[#156b46]">
-                R$ {coins}
-              </div>
-              <div className="text-[11px] font-mono tabular-nums text-[#6a5944]">
-                {MUNICIPALITIES[municipality].name}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded-md text-xs font-semibold text-[#5c4d3c] hover:bg-[#241d15]/10 cursor-pointer"
+          <div className="text-[11px] text-[#6a5944]">{MUNICIPALITIES[municipality].name}</div>
+        </>
+      }
+      onClose={onClose}
+      closeOnBackdrop
+      panelClassName="max-w-3xl border border-[#c9b796]"
+      backdropClassName="bg-[#071410]/74"
+      status={
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs">
+            <span className="flex items-center gap-1.5 font-semibold">
+              <Weight className="w-4 h-4 text-[#186e66]" />
+              Peso Total da Carga
+            </span>
+            <span
+              className={`font-mono tabular-nums font-bold ${cargoPct >= 90 ? 'text-[#b53726]' : 'text-[#143329]'}`}
             >
-              Fechar [I]
-            </button>
+              {currentCargoKg} / {maxCargoKg} kg ({cargoPct}%)
+            </span>
+          </div>
+          <div className="w-full h-2 rounded bg-[#d5c7ab] overflow-hidden">
+            <div
+              className={`h-full transition-all ${
+                cargoPct >= 90 ? 'bg-[#d94436]' : cargoPct >= 70 ? 'bg-[#d99a2b]' : 'bg-[#2ea865]'
+              }`}
+              style={{ width: `${cargoPct}%` }}
+            />
           </div>
         </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto journal-scroll p-6 space-y-5">
-          {/* Weight Capacity Bar */}
-          <div className="p-4 rounded-xl bg-[#ede3cf] space-y-2">
-            <div className="flex items-center justify-between text-xs font-mono tabular-nums">
-              <span className="flex items-center gap-1.5 font-semibold text-[#241d15]">
-                <Weight className="w-4 h-4 text-[#186e66]" />
-                Peso Total da Carga
-              </span>
-              <span className={cargoPct >= 90 ? 'text-[#b53726] font-bold' : 'text-[#143329] font-bold'}>
-                {currentCargoKg} / {maxCargoKg} kg ({cargoPct}%)
-              </span>
-            </div>
-            <div className="w-full h-2.5 rounded bg-[#d5c7ab] overflow-hidden">
-              <div
-                className={`h-full transition-all ${
-                  cargoPct >= 90 ? 'bg-[#d94436]' : cargoPct >= 70 ? 'bg-[#d99a2b]' : 'bg-[#2ea865]'
-                }`}
-                style={{ width: `${cargoPct}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Consumables Quick Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="p-3 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-bold">
-                  <Apple className="w-3.5 h-3.5 text-[#c97a16]" />
-                  <span>Frutas/Comida</span>
-                </div>
-                <div className="text-[11px] font-mono text-[#6b5a45]">
-                  Qtd: {foodCount} · {(foodCount * 0.5).toFixed(1)} kg
-                </div>
-              </div>
+      }
+      feedback={notice && <FeedbackNote tone="hint">{notice}</FeedbackNote>}
+    >
+      <div className="space-y-4 wide:space-y-5">
+        <div className="grid grid-cols-3 gap-2">
+          <ConsumableCard
+            icon={<Apple className="w-3.5 h-3.5 shrink-0 text-[#c97a16]" />}
+            name="Frutas/Comida"
+            count={foodCount}
+            weightKg={0.5}
+            action={
               <button
                 type="button"
                 disabled={foodCount <= 0}
                 onClick={onUseFood}
-                className="px-2.5 py-1.5 rounded bg-[#143329] text-[#f6efe2] text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+                className="min-h-[44px] px-2.5 rounded-lg bg-[#143329] text-[#f6efe2] text-xs font-semibold disabled:opacity-40 cursor-pointer"
               >
                 Comer
               </button>
-            </div>
-
-            <div className="p-3 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-bold">
-                  <FlaskConical className="w-3.5 h-3.5 text-[#1a7a42]" />
-                  <span>Kits de socorro</span>
-                </div>
-                <div className="text-[11px] font-mono text-[#6b5a45]">
-                  Qtd: {antidoteCount} · {(antidoteCount * 0.4).toFixed(1)} kg
-                </div>
-              </div>
+            }
+          />
+          <ConsumableCard
+            icon={<FlaskConical className="w-3.5 h-3.5 shrink-0 text-[#1a7a42]" />}
+            name="Kits de socorro"
+            count={antidoteCount}
+            weightKg={0.4}
+            action={
               <button
                 type="button"
                 disabled={antidoteCount <= 0 || !isPoisoned}
                 onClick={onUseAntidote}
-                className="px-2.5 py-1.5 rounded bg-[#1a7a42] text-white text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+                className="min-h-[44px] px-2.5 rounded-lg bg-[#1a7a42] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
               >
                 Curar
               </button>
-            </div>
+            }
+          />
+          <ConsumableCard
+            icon={<Fish className="w-3.5 h-3.5 shrink-0 text-[#186e66]" />}
+            name="Iscas de Pesca"
+            count={baitCount}
+            weightKg={0.2}
+            action={
+              <span className="text-[11px] font-mono text-[#186e66] font-semibold">Nos decks</span>
+            }
+          />
+        </div>
 
-            <div className="p-3 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-bold">
-                  <Fish className="w-3.5 h-3.5 text-[#186e66]" />
-                  <span>Iscas de Pesca</span>
-                </div>
-                <div className="text-[11px] font-mono text-[#6b5a45]">
-                  Qtd: {baitCount} · {(baitCount * 0.2).toFixed(1)} kg
-                </div>
-              </div>
-              <span className="text-[10px] font-mono text-[#186e66] font-semibold">Nos decks</span>
-            </div>
+        {/* Fish, Fruits & Forest Finds */}
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-[#5c4d3c]">
+            Peixes, Frutas &amp; Achados da Floresta
           </div>
-
-          {/* Fish, Fruits & Forest Finds Table */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold text-[#5c4d3c]">
-              Peixes, Frutas &amp; Achados da Floresta
-            </div>
-            {ownedTradeIds.length > 0 ? (
-              <div className="rounded-lg border border-[#241d15]/14 overflow-hidden bg-[#fbf7ee]">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#ede3cf] text-[#5c4d3c] font-mono text-[11px]">
-                    <tr>
-                      <th className="py-2 px-3">Item</th>
-                      <th className="py-2 px-2">Tipo</th>
-                      <th className="py-2 px-2 text-right">Qtd</th>
-                      <th className="py-2 px-2 text-right">Peso</th>
-                      <th className="py-2 px-2 text-right">Feira Hoje</th>
-                      <th className="py-2 px-3 text-right">Ação</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#241d15]/10">
-                    {ownedTradeIds.map((id) => {
-                      const meta = TRADE_ITEMS[id];
-                      const qty = inventory[id] ?? 0;
-                      const totalKg = (meta.weightKg * qty).toFixed(1);
-                      const quote = getMarketPrice(id, municipality, timeOfDay);
-                      return (
-                        <tr key={id}>
-                          <td className="py-2.5 px-3 font-semibold text-[#1d1710]">{meta.name}</td>
-                          <td className="py-2.5 px-2 text-[#6b5a45]">{CATEGORY_LABELS[meta.category]}</td>
-                          <td className="py-2.5 px-2 text-right font-mono tabular-nums font-bold">
-                            ×{qty}
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#5c4d3c]">
-                            {totalKg} kg
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#156b46] font-semibold">
-                            R$ {quote.unitPrice}/un
-                          </td>
-                          <td className="py-2.5 px-3 text-right">
-                            {meta.hungerRestore ? (
-                              <button
-                                type="button"
-                                onClick={() => onEatInventoryItem(id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#e5a93c] hover:bg-[#f0ba52] text-[#142019] font-semibold text-[11px] cursor-pointer"
-                              >
-                                <Utensils className="w-3 h-3" />
-                                <span>Comer (+{meta.hungerRestore})</span>
-                              </button>
-                            ) : (
-                              <span className="text-[11px] text-[#7b5d33]">Vender na Feira</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="p-4 rounded-lg bg-[#fbf7ee] border border-[#241d15]/12 text-xs text-[#6b5a45] text-center">
-                Nenhum peixe, fruta ou achado na mochila no momento. Explore pontos de pesca e trilhas!
-              </div>
-            )}
-          </div>
-
-          {/* Active Gear & Samuel's Expedition Instruments */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#5c4d3c]">Equipamentos de Exploração</div>
-              <div className="space-y-1.5">
-                {gearList.map((g) => (
-                  <div
-                    key={g.label}
-                    className={`px-3 py-2 rounded-md border text-xs flex items-center justify-between ${
-                      g.owned
-                        ? 'bg-[#e3f3ea] border-[#75c498] text-[#14472d]'
-                        : 'bg-[#f1e8d8] border-[#241d15]/10 text-[#8a7a66]'
-                    }`}
+          {ownedTradeIds.length > 0 ? (
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {ownedTradeIds.map((id) => {
+                const meta = TRADE_ITEMS[id];
+                const qty = inventory[id] ?? 0;
+                const quote = getMarketPrice(id, municipality, timeOfDay);
+                return (
+                  <li
+                    key={id}
+                    className="p-2.5 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex items-center justify-between gap-2"
                   >
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <CheckCircle2 className={`w-3.5 h-3.5 ${g.owned ? 'text-[#1c8a4f]' : 'opacity-30'}`} />
-                      {g.label}
-                    </span>
-                    <span className="font-mono text-[11px]">
-                      {g.owned ? (g.weight > 0 ? `${g.weight} kg` : 'Equipado') : 'Na Feira'}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#1d1710]">
+                        {meta.name}{' '}
+                        <span className="font-mono tabular-nums text-xs text-[#186e66]">×{qty}</span>
+                      </div>
+                      <div className="text-xs font-mono tabular-nums text-[#6b5a45]">
+                        {CATEGORY_LABELS[meta.category]} · {(meta.weightKg * qty).toFixed(1)} kg ·{' '}
+                        <span className="font-semibold text-[#156b46]">
+                          {quote.sellable ? `R$ ${quote.unitPrice}/un` : 'não se vende'}
+                        </span>
+                      </div>
+                    </div>
+                    {meta.hungerRestore ? (
+                      <button
+                        type="button"
+                        onClick={() => onEatInventoryItem(id)}
+                        className="min-h-[44px] shrink-0 inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#e5a93c] hover:bg-[#f0ba52] text-[#142019] font-semibold text-xs cursor-pointer"
+                      >
+                        <Utensils className="w-3.5 h-3.5" />
+                        <span>Comer (+{meta.hungerRestore})</span>
+                      </button>
+                    ) : (
+                      quote.sellable && (
+                        <span className="shrink-0 text-[11px] text-[#7b5d33]">Vender na Feira</span>
+                      )
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="p-3 rounded-lg bg-[#fbf7ee] border border-[#241d15]/12 text-xs text-[#6b5a45] text-center">
+              Nenhum peixe, fruta ou achado na mochila no momento. Explore pontos de pesca e trilhas!
             </div>
+          )}
+        </div>
 
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#5c4d3c]">Instrumentos da Expedição</div>
-              <div className="space-y-1.5">
-                {expeditionItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="px-3 py-2 rounded-md bg-[#fbf7ee] border border-[#241d15]/12 text-xs flex items-center justify-between"
-                  >
-                    <span className="font-medium text-[#1d1710]">{item.name}</span>
-                    <span className="font-mono text-[11px] text-[#6b5a45]">{item.weightKg} kg</span>
-                  </div>
-                ))}
+        {/* Active Gear & Samuel's Expedition Instruments */}
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-[#5c4d3c]">Equipamentos de Exploração</div>
+          <div className="grid grid-cols-2 wide:md:grid-cols-3 gap-1.5">
+            {gearList.map((g) => (
+              <div
+                key={g.label}
+                className={`px-2.5 py-1.5 rounded-md border text-xs ${
+                  g.owned
+                    ? 'bg-[#e3f3ea] border-[#75c498] text-[#14472d]'
+                    : 'bg-[#f1e8d8] border-[#241d15]/10 text-[#75664f]'
+                }`}
+              >
+                <div className="flex items-start gap-1.5 font-medium">
+                  <CheckCircle2
+                    className={`w-3.5 h-3.5 mt-px shrink-0 ${g.owned ? 'text-[#1c8a4f]' : 'opacity-30'}`}
+                  />
+                  {g.label}
+                </div>
+                <div className="pl-5 font-mono text-[11px]">
+                  {g.owned ? (g.weight > 0 ? `${g.weight} kg` : 'Equipado') : 'Na Feira'}
+                </div>
               </div>
-            </div>
+            ))}
           </div>
         </div>
+
+        {expeditionItems.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-[#5c4d3c]">Instrumentos da Expedição</div>
+            <div className="grid grid-cols-2 wide:md:grid-cols-3 gap-1.5">
+              {expeditionItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="px-2.5 py-1.5 rounded-md bg-[#fbf7ee] border border-[#241d15]/12 text-xs"
+                >
+                  <div className="font-medium text-[#1d1710]">{item.name}</div>
+                  <div className="font-mono text-[11px] text-[#6b5a45]">{item.weightKg} kg</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </ModalShell>
   );
 }

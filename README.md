@@ -63,6 +63,25 @@ src/
 
 Tecnologias: React, TypeScript, Three.js para o 3D, Vite e Tailwind CSS.
 
+### Diálogos
+
+Todo diálogo usa `ModalShell`: só o corpo rola, o resto fica fixo. Nada de
+coluna longa de texto em que é preciso rolar para saber o que aconteceu.
+
+1. **Resposta junto da ação:** erro, excesso, dica e acerto vão em `feedback`,
+   logo acima do rodapé. O aviso do HUD fica atrás do diálogo e não conta.
+2. **Limites sempre à vista:** totais, medidas e dados da conta vão em `status`.
+3. **Cartões curtos:** grade de duas ou mais colunas quando couber, uma linha
+   por item e descrição só quando pedida.
+4. **Ação principal no `footer`:** se estiver desativada, o motivo aparece em
+   `feedback` ou no próprio botão.
+5. **Fechar sempre visível:** passe `onClose`. Omita só nas etapas obrigatórias
+   (as mesmas de `backLogic.ts`), e use `closeOnBackdrop` só quando um toque
+   fora não perder escolha nem conta em andamento.
+
+Quando um botão fixo troca de função no mesmo lugar, `useDoubleTapGuard` evita
+que um toque duplo pule a explicação. `modalShell.test.tsx` cobra estas regras.
+
 ## Licença
 
 Ainda sem licença definida. Até o autor escolher uma, todos os direitos
