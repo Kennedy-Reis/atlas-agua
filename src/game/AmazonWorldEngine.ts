@@ -64,6 +64,7 @@ import {
 } from './forestExplorerAssets';
 import { buildTradeAndFishingWorld, type TradeWorldHandles } from './tradeWorldAssets';
 import { FishingSceneController } from './fishingSceneController';
+import { PointerDragTracker } from './pointerDragLogic';
 import {
   computeBoatStats,
   computeWantedStars,
@@ -309,9 +310,7 @@ export class AmazonWorldEngine {
   private camPos = new THREE.Vector3(0, 24, 58);
   private camLook = new THREE.Vector3(0, 2, 0);
   private camOrbitOffsetYaw = 0;
-  private isPointerDragging = false;
-  private pointerDownX = 0;
-  private pointerMovedDist = 0;
+  private cameraDrag = new PointerDragTracker();
 
   // Input state
   private keys: Record<string, boolean> = {};
@@ -367,6 +366,8 @@ export class AmazonWorldEngine {
       container.clientWidth || window.innerWidth,
       container.clientHeight || window.innerHeight,
     );
+    // Without this the browser may claim the gesture and cancel the pointer mid-drag.
+    this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -1445,32 +1446,29 @@ export class AmazonWorldEngine {
 
   private onPointerDown = (e: PointerEvent) => {
     if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
-    this.isPointerDragging = true;
-    this.pointerDownX = e.clientX;
-    this.pointerMovedDist = 0;
+    this.cameraDrag.start(e.pointerId, e.clientX, e.clientY);
   };
 
   private onPointerMove = (e: PointerEvent) => {
-    if (!this.isPointerDragging) return;
-    const dx = e.clientX - this.pointerDownX;
-    this.pointerDownX = e.clientX;
-    this.pointerMovedDist += Math.abs(dx);
-    this.camOrbitOffsetYaw -= dx * 0.0055;
+    this.camOrbitOffsetYaw -= this.cameraDrag.move(e.pointerId, e.clientX, e.clientY) * 0.0055;
   };
 
-  private onPointerUp = () => {
-    if (!this.isPointerDragging) return;
-    this.isPointerDragging = false;
+  private onPointerUp = (e: PointerEvent) => {
+    const isTap = this.cameraDrag.end(e.pointerId);
     // Quick click on canvas in boat mode triggers Sonic Pulse!
-    if (this.pointerMovedDist < 6 && this.mode === 'boat') {
+    if (isTap && this.mode === 'boat') {
       this.triggerSonicPulse();
     }
+  };
+
+  private onPointerCancel = (e: PointerEvent) => {
+    this.cameraDrag.cancel(e.pointerId);
   };
 
   private onBlur = () => {
     this.keys = {};
     this.virtualInput = { x: 0, y: 0, boost: false };
-    this.isPointerDragging = false;
+    this.cameraDrag.cancel();
     this.fishingController.setReeling(false);
   };
 
@@ -1478,7 +1476,7 @@ export class AmazonWorldEngine {
     if (document.hidden) {
       this.keys = {};
       this.virtualInput = { x: 0, y: 0, boost: false };
-      this.isPointerDragging = false;
+      this.cameraDrag.cancel();
       this.fishingController.setReeling(false);
     }
   };
@@ -1509,6 +1507,7 @@ export class AmazonWorldEngine {
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerCancel);
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
   }
@@ -2631,7 +2630,7 @@ export class AmazonWorldEngine {
 
     if (isBoat) {
       // Gently relax manual orbit when sailing forward
-      if (!this.isPointerDragging && Math.abs(this.boatSpeed) > 5) {
+      if (!this.cameraDrag.active && Math.abs(this.boatSpeed) > 5) {
         this.camOrbitOffsetYaw = THREE.MathUtils.damp(this.camOrbitOffsetYaw, 0, 1.4, dt);
       }
       const viewYaw = this.boatYaw + this.camOrbitOffsetYaw;
@@ -3050,6 +3049,7 @@ export class AmazonWorldEngine {
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerCancel);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
 
