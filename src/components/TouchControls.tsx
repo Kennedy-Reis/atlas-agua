@@ -20,7 +20,7 @@ const RADIUS = 44;
 
 /**
  * Controles de toque: joystick virtual (polegar esquerdo) + botões grandes
- * (polegar direito). Só aparece em aparelho de toque / tela estreita.
+ * (polegar direito). O App só monta este componente no modo compacto.
  * Alvos de pelo menos 56px, acima do mínimo de 44px para criança.
  */
 export function TouchControls({
@@ -30,7 +30,6 @@ export function TouchControls({
   onInput,
   onInteract,
 }: TouchControlsProps) {
-  const [isTouch, setIsTouch] = useState(false);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [boost, setBoost] = useState(false);
   const inputRef = useRef<VirtualInput>({ x: 0, y: 0, boost: false });
@@ -42,18 +41,6 @@ export function TouchControls({
   useEffect(() => {
     onInputRef.current = onInput;
   }, [onInput]);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(pointer: coarse)');
-    const update = () => setIsTouch(mq.matches || window.innerWidth < 640);
-    update();
-    mq.addEventListener?.('change', update);
-    window.addEventListener('resize', update);
-    return () => {
-      mq.removeEventListener?.('change', update);
-      window.removeEventListener('resize', update);
-    };
-  }, []);
 
   const emit = useCallback((patch: Partial<VirtualInput>) => {
     inputRef.current = { ...inputRef.current, ...patch };
@@ -93,17 +80,16 @@ export function TouchControls({
     emit({ x: 0, y: 0 });
   };
 
-  if (!isTouch) return null;
-
   return (
     <div className="fixed inset-x-0 bottom-0 z-20 pointer-events-none" aria-label="Controles de toque">
-      <div className="flex items-end justify-between px-3 sm:px-4 pb-[92px] sm:pb-6">
+      {/* pb-[92px] keeps the thumbs above the HUD bottom row (radar and quick actions) */}
+      <div className="flex items-end justify-between gap-3 px-3 pb-[92px]">
         {/* Joystick */}
         <div
           ref={stickRef}
           role="application"
           aria-label={mode === 'boat' ? 'Joystick para navegar' : 'Joystick para andar'}
-          className="pointer-events-auto relative w-[112px] h-[112px] sm:w-[128px] sm:h-[128px] rounded-full bg-[#0b1c17]/55 border-2 border-[#f6efe2]/35 touch-none select-none"
+          className="pointer-events-auto relative shrink-0 w-[112px] h-[112px] sm:w-[128px] sm:h-[128px] rounded-full bg-[#0b1c17]/55 border-2 border-[#f6efe2]/35 touch-none select-none"
           onPointerDown={(e) => {
             // A second finger on the stick must not take over from the first.
             if (activePointer.current !== null && activePointer.current !== e.pointerId) return;
@@ -123,9 +109,6 @@ export function TouchControls({
               transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))`,
             }}
           />
-          <span className="hidden sm:block absolute inset-x-0 -bottom-6 text-center text-[11px] font-semibold text-[#f6efe2]/90">
-            {mode === 'boat' ? 'Navegar' : 'Andar'}
-          </span>
         </div>
 
         {/* Botões do polegar direito */}
@@ -134,7 +117,7 @@ export function TouchControls({
             <button
               type="button"
               onClick={onInteract}
-              className="min-h-[56px] min-w-[56px] px-5 rounded-full bg-[#f6efe2] text-[#142019] border-2 border-[#e5a93c] font-bold text-sm shadow-xl cursor-pointer touch-none"
+              className="min-h-[56px] min-w-[56px] max-w-[180px] px-5 rounded-full bg-[#f6efe2] text-[#142019] border-2 border-[#e5a93c] font-bold text-sm shadow-xl cursor-pointer touch-none"
             >
               {interactLabel ?? 'Interagir'}
             </button>
