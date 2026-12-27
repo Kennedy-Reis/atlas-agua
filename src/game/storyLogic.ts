@@ -1,4 +1,9 @@
-import type { AgeProfile, StoryState, TradeItemId } from '../types/game';
+import type {
+  AgeProfile,
+  PersistedExpeditionState,
+  StoryState,
+  TradeItemId,
+} from '../types/game';
 import { FISH_CONSERVATION_RULES, getConservationReward, TRADE_ITEMS } from './economyLogic';
 
 /**
@@ -20,7 +25,19 @@ export const DEFAULT_STORY_STATE: StoryState = {
   farolCareiroAceso: false,
   farolNovoAiraoAceso: false,
   peixesSoltosComAIara: 0,
+  manausHoldSolved: false,
 };
+
+/** Story from a saved game: fields missing in older saves get safe defaults. */
+export function restoreStoryState(saved: Partial<PersistedExpeditionState>): StoryState {
+  return {
+    ...DEFAULT_STORY_STATE,
+    atlasReceived: Boolean(saved.boatPrepared),
+    farolManausAceso: Boolean(saved.seals?.manaus),
+    farolEncontroAceso: Boolean(saved.seals?.careiro),
+    ...(saved.story ?? {}),
+  };
+}
 
 /** Faróis da rota completa (Fase A acende 2; Fase B acende Careiro e Novo Airão). */
 export const FAROIS_DA_ROTA = [
@@ -209,7 +226,7 @@ export interface FeiraJustaDeal {
   explanation: string;
 }
 
-function shuffledOptions(answer: number, distractors: number[], rng: () => number): number[] {
+export function shuffledOptions(answer: number, distractors: number[], rng: () => number): number[] {
   const values = new Set<number>([answer]);
   for (const d of distractors) {
     if (d > 0 && d !== answer && values.size < 3) values.add(d);
@@ -227,7 +244,7 @@ function shuffledOptions(answer: number, distractors: number[], rng: () => numbe
   return list;
 }
 
-function pick(rng: () => number, values: number[]): number {
+export function pick(rng: () => number, values: number[]): number {
   return values[Math.floor(rng() * values.length)];
 }
 

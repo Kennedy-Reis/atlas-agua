@@ -139,6 +139,8 @@ export interface StoryState {
   farolCareiroAceso: boolean;
   farolNovoAiraoAceso: boolean;
   peixesSoltosComAIara: number;
+  /** Manaus hold challenge (space vs weight) solved; false in older saves. */
+  manausHoldSolved: boolean;
 }
 
 export type ActiveModal =
@@ -152,6 +154,7 @@ export type ActiveModal =
   | { type: 'iara_defeso' }
   | { type: 'farol_novo_airao' }
   | { type: 'dialogue'; targetId: string }
+  | { type: 'hold_challenge' }
   | { type: 'boat_prep' }
   | { type: 'workshop' }
   | { type: 'fishing'; spotId: string; municipality: MunicipalityId }

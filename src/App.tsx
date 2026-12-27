@@ -20,10 +20,12 @@ import {
   FarolEncontroModal,
   FarolNovoAiraoModal,
   FeiraJustaModal,
+  HoldChallengeModal,
   IaraDefesoModal,
   StoryIntroModal,
 } from './components/StoryModals';
-import { DEFAULT_STORY_STATE, type AcelinoOutcome } from './game/storyLogic';
+import { shouldOpenHoldChallenge } from './game/holdLogic';
+import { DEFAULT_STORY_STATE, restoreStoryState, type AcelinoOutcome } from './game/storyLogic';
 import { updateAdaptiveState } from './data/mathEngine';
 import {
   ATLAS_PAGES,
@@ -91,13 +93,7 @@ function loadSavedState(): PersistedExpeditionState | null {
       baitCount: typeof parsed.baitCount === 'number' ? parsed.baitCount : base.baitCount,
       inventory: { ...base.inventory, ...(parsed.inventory ?? {}) },
       gear: { ...DEFAULT_GEAR, ...(parsed.gear ?? {}) },
-      story: {
-        ...DEFAULT_STORY_STATE,
-        atlasReceived: Boolean(parsed.boatPrepared),
-        farolManausAceso: Boolean(parsed.seals?.manaus),
-        farolEncontroAceso: Boolean(parsed.seals?.careiro),
-        ...(parsed.story ?? {}),
-      },
+      story: restoreStoryState(parsed),
     };
   } catch {
     return null;
@@ -808,7 +804,8 @@ export default function App() {
       return;
     }
     if (actionType === 'boat_prep') {
-      setModal({ type: 'boat_prep' });
+      const holdFirst = shouldOpenHoldChallenge(expedition.ageProfile, expedition.story);
+      setModal({ type: holdFirst ? 'hold_challenge' : 'boat_prep' });
       return;
     }
     if (actionType === 'workshop') {
@@ -1466,6 +1463,20 @@ export default function App() {
           story={expedition.story}
           onClose={() => setModal(null)}
           onTriggerAction={handleDialogueAction}
+        />
+      )}
+
+      {modal?.type === 'hold_challenge' && (
+        <HoldChallengeModal
+          onRecordAttempt={handleRecordMathAttempt}
+          onSolved={() =>
+            setExpedition((prev) => ({
+              ...prev,
+              story: { ...DEFAULT_STORY_STATE, ...prev.story, manausHoldSolved: true },
+            }))
+          }
+          onContinue={() => setModal({ type: 'boat_prep' })}
+          onClose={() => setModal(null)}
         />
       )}
 
