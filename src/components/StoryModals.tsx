@@ -1,6 +1,15 @@
 import { useMemo, useState } from 'react';
 import { amazonAudio } from '../audio/amazonAudio';
 import {
+  buildHoldSteps,
+  CANONICAL_HOLD_SCENARIO,
+  explainWrongChoice,
+  formatDimensions,
+  generateHoldScenario,
+  shouldRecordHoldAttempt,
+  solveHold,
+} from '../game/holdLogic';
+import {
   buildUltimaPagina,
   direcaoDaPegada,
   FAROIS_DA_ROTA,
@@ -243,6 +252,199 @@ export function FarolEncontroModal({
 
 const optionButton =
   'min-h-[52px] px-4 rounded-xl font-mono tabular-nums font-bold text-lg cursor-pointer transition-colors border-2';
+
+/** Manaus, grades 6-9: space vs weight in the hold, before the cargo clipboard. */
+export function HoldChallengeModal({
+  onRecordAttempt,
+  onSolved,
+  onContinue,
+  onClose,
+}: {
+  onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
+  onSolved: () => void;
+  onContinue: () => void;
+  onClose: () => void;
+}) {
+  // The first round always uses the canonical numbers; practice rounds vary.
+  const [challenge, setChallenge] = useState(() => solveHold(CANONICAL_HOLD_SCENARIO));
+  const steps = useMemo(() => buildHoldSteps(challenge), [challenge]);
+  const [stage, setStage] = useState(0);
+  const [solved, setSolved] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [showHint, setShowHint] = useState(false);
+  const [isPractice, setIsPractice] = useState(false);
+  const [attemptRecorded, setAttemptRecorded] = useState(false);
+  const [neededHelp, setNeededHelp] = useState(false);
+  const step = steps[stage];
+  const last = stage === steps.length - 1;
+
+  const goToStage = (nextStage: number) => {
+    setStage(nextStage);
+    setSolved(false);
+    setFeedback(null);
+    setShowHint(false);
+  };
+
+  const answerStep = (value: number) => {
+    const correct = value === step.answer;
+    // Adaptive: the challenge counts once, at the final decision of the
+    // first round; practice rounds never count (no level farming).
+    if (
+      shouldRecordHoldAttempt({
+        isPractice,
+        alreadyRecorded: attemptRecorded,
+        isLastStep: last,
+        correct,
+      })
+    ) {
+      onRecordAttempt(true, neededHelp || showHint);
+      setAttemptRecorded(true);
+    }
+    if (!correct) {
+      setNeededHelp(true);
+      amazonAudio.playWrong();
+      setFeedback(explainWrongChoice(challenge, step.id, value));
+      setShowHint(true);
+      return;
+    }
+    amazonAudio.playCorrect();
+    setSolved(true);
+    if (last) onSolved();
+  };
+
+  const data = [
+    { label: 'Porão (medidas internas)', value: formatDimensions(challenge.holdDm) },
+    { label: 'Cada caixa', value: formatDimensions(challenge.boxDm) },
+    { label: 'Peso de cada caixa', value: `${challenge.boxWeightKg} kg` },
+    { label: 'Limite de peso do porão', value: `${challenge.weightLimitKg} kg` },
+  ];
+
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="O porão do barco">
+      <div className={card}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-[#7b5d33]">Manaus · Farol 1 de 6</div>
+            <h2
+              className="text-2xl font-bold text-[#1d1710]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              Quantas caixas vão no porão?
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-3 rounded-lg text-sm font-semibold text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
+          >
+            Sair
+          </button>
+        </div>
+
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          A Dona Raimunda separou caixas iguais de coletes e redes para as comunidades. Planeje o
+          porão antes de carregar.
+        </p>
+
+        <dl className="p-4 rounded-xl bg-[#ede3cf] border border-[#241d15]/12 space-y-1.5 text-sm">
+          {data.map((row) => (
+            <div key={row.label} className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <dt className="text-[#5b4d3e]">{row.label}</dt>
+              <dd className="font-mono tabular-nums font-bold text-[#1d1710]">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="flex items-center justify-between text-sm text-[#6a5944]">
+          <span className="font-semibold text-[#1b5e58]">{step.title}</span>
+          <span className="font-mono tabular-nums">
+            {stage + 1} / {steps.length}
+          </span>
+        </div>
+        <p className="text-base font-semibold text-[#1d1710]">{step.question}</p>
+
+        {!solved && (
+          <>
+            <div className="grid grid-cols-3 gap-2.5">
+              {step.options.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => answerStep(value)}
+                  className={`${optionButton} bg-[#fbf7ee] border-[#241d15]/20 hover:border-[#1f8a80] text-[#1d1710]`}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+            <div aria-live="polite" className="space-y-3">
+              {feedback && (
+                <div className="p-3.5 rounded-lg bg-[#fbf0d9] border border-[#e5a93c]/60 text-sm text-[#5a4012]">
+                  {feedback}
+                </div>
+              )}
+              {showHint && (
+                <div className="p-3.5 rounded-lg bg-[#e6f3ee] border border-[#2a7b58]/30 text-sm text-[#173f2e]">
+                  <strong>Dica da Dona Raimunda:</strong> {step.hint}
+                </div>
+              )}
+            </div>
+            {!showHint && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHint(true);
+                  setNeededHelp(true);
+                }}
+                className="min-h-[44px] text-sm font-semibold text-[#1f6a52] hover:underline cursor-pointer"
+              >
+                Pedir uma dica
+              </button>
+            )}
+          </>
+        )}
+
+        {solved && (
+          <div className="space-y-3">
+            <div
+              aria-live="polite"
+              className="p-4 rounded-xl bg-[#dff5e8] border border-[#66c28e] text-base text-[#145938]"
+            >
+              <strong>Isso mesmo!</strong> {step.explanation}
+            </div>
+            {last && (
+              <p className="text-sm text-[#5b4d3e]">
+                Porão planejado. Agora escolha os instrumentos da viagem: eles vão no convés, que
+                tem um limite de peso próprio na prancheta.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => (last ? onContinue() : goToStage(stage + 1))}
+              className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+            >
+              {last ? 'Ir para a prancheta' : 'Próximo passo'}
+            </button>
+            {last && (
+              <button
+                type="button"
+                onClick={() => {
+                  amazonAudio.playClick();
+                  setChallenge(solveHold(generateHoldScenario()));
+                  setIsPractice(true);
+                  goToStage(0);
+                }}
+                className={`${bigButton} bg-[#fbf7ee] border-2 border-[#241d15]/25 text-[#1d1710] hover:border-[#1f8a80]`}
+              >
+                Praticar com outros números
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** Fase B · Careiro: três negócios da banca da Dona Raimunda. */
 export function FeiraJustaModal({

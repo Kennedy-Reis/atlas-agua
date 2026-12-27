@@ -144,6 +144,8 @@ export interface StoryState {
   acelinoParintinsChoice: 'atalho' | 'caminho_do_rio' | null;
   farolParintinsAceso: boolean;
   historiaCompleta: boolean;
+  /** Manaus hold challenge (space vs weight) solved; false in older saves. */
+  manausHoldSolved: boolean;
 }
 
 export type ActiveModal =
@@ -163,6 +165,7 @@ export type ActiveModal =
   | { type: 'farol_parintins' }
   | { type: 'final_atlas' }
   | { type: 'dialogue'; targetId: string }
+  | { type: 'hold_challenge' }
   | { type: 'boat_prep' }
   | { type: 'workshop' }
   | { type: 'fishing'; spotId: string; municipality: MunicipalityId }
