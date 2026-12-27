@@ -12,6 +12,7 @@ import { GameOverModal, PauseModal, VictoryModal } from './components/PauseVicto
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls, type VirtualInput } from './components/TouchControls';
 import { TutorialOverlay } from './components/TutorialOverlay';
+import { useCompactMode } from './components/useCompactMode';
 import { WorkshopModal } from './components/WorkshopModal';
 import {
   AcelinoCareiroModal,
@@ -141,7 +142,11 @@ export default function App() {
 
   const [screen, setScreen] = useState<GameScreen>(() => (autostart ? 'playing' : 'title'));
   const [modal, setModal] = useState<ActiveModal>(null);
-  const [dockCollapsed, setDockCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
+  const compact = useCompactMode();
+  // null = untouched: the routes dock follows the compact flag until the player toggles it.
+  const [dockOverride, setDockOverride] = useState<boolean | null>(null);
+  const dockCollapsed = dockOverride ?? compact;
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [missionBanner, setMissionBanner] = useState<MissionBannerEvent | null>(null);
@@ -217,6 +222,11 @@ export default function App() {
             : 'playing';
     document.body.dataset.state = state;
   }, [screen, modal]);
+
+  // A snake attack needs the whole screen: close the details panel.
+  useEffect(() => {
+    if (telemetry.grappleActive || screen !== 'playing') setDetailsOpen(false);
+  }, [telemetry.grappleActive, screen]);
 
   // Persist expedition progress automatically
   useEffect(() => {
@@ -789,12 +799,12 @@ export default function App() {
         handleCycleTimeOfDay();
       } else if (e.code === 'KeyH' && !modal) {
         e.preventDefault();
-        setDockCollapsed((c) => !c);
+        setDockOverride((c) => !(c ?? compact));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, modal, handleCycleTimeOfDay]);
+  }, [screen, modal, handleCycleTimeOfDay, compact]);
 
   const handleSelectAgeProfile = (profile: AgeProfile) => {
     amazonAudio.playClick();
@@ -1344,6 +1354,15 @@ export default function App() {
 
   const currentPhaseMeta = MISSION_PHASES[expedition.missionPhase];
 
+  // Fishing has its own controls, and the open details panel covers the same area.
+  const showTouchControls =
+    compact &&
+    screen === 'playing' &&
+    !modal &&
+    !showTutorial &&
+    !detailsOpen &&
+    !telemetry.fishing?.active;
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0d221c]">
       {/* Isolated WebGL Canvas Container */}
@@ -1435,6 +1454,7 @@ export default function App() {
       {/* Playing HUD */}
       {screen === 'playing' && (
         <GameHUD
+          compact={compact}
           telemetry={telemetry}
           missionPhase={expedition.missionPhase}
           coins={expedition.coins}
@@ -1452,10 +1472,12 @@ export default function App() {
           trackedMunicipality={expedition.trackedMunicipality}
           story={expedition.story}
           dockCollapsed={dockCollapsed}
+          detailsOpen={detailsOpen}
           muted={muted}
           toastMessage={toast}
           missionBanner={missionBanner}
-          onToggleDock={() => setDockCollapsed((c) => !c)}
+          onToggleDock={() => setDockOverride((c) => !(c ?? compact))}
+          onSetDetailsOpen={(open) => setDetailsOpen(open && !telemetry.grappleActive)}
           onToggleMute={() => setMuted(amazonAudio.toggleMute())}
           onCycleTimeOfDay={handleCycleTimeOfDay}
           onOpenAtlas={() => {
@@ -1488,10 +1510,10 @@ export default function App() {
         />
       )}
 
-      {screen === 'playing' && !modal && !showTutorial && (
+      {showTouchControls && (
         <TouchControls
           mode={telemetry.playerMode}
-          canInteract={Boolean(telemetry.interactable)}
+          canInteract={Boolean(telemetry.interactable) && !telemetry.grappleActive}
           interactLabel={telemetry.interactable?.label}
           onInput={(input: VirtualInput) => {
             const eng = engineRef.current as unknown as {

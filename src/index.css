@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* Full HUD: at least sm wide and outside a compact root (see useCompactMode). */
+@custom-variant wide {
+  @media (width >= 40rem) {
+    &:not([data-compact], [data-compact] *) {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --font-display: "Fraunces", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
