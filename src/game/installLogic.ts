@@ -35,10 +35,9 @@ export function isIosSafari(userAgent: string, maxTouchPoints: number): boolean 
 }
 
 export function resolveInstallOffer(signals: InstallSignals): InstallOffer {
-  const runningInstalled =
-    signals.standaloneDisplay ||
-    signals.iosStandalone ||
-    (signals.fullscreenDisplay && !signals.elementFullscreen);
+  // Fullscreen display alone does not mean installed: desktop F11 matches it
+  // too, and an installed game is never offered the install prompt again.
+  const runningInstalled = signals.standaloneDisplay || signals.iosStandalone;
   if (runningInstalled || signals.justInstalled) return 'hidden';
   if (signals.promptReady) return 'prompt';
   return isIosSafari(signals.userAgent, signals.maxTouchPoints) ? 'ios_hint' : 'hidden';

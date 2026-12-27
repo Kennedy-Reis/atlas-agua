@@ -50,7 +50,6 @@ test('a browser tab offers the prompt when available and the iOS hint otherwise'
 test('the installed game never offers to install again', () => {
   const ready = { ...BROWSER_TAB, promptReady: true };
   assert.equal(resolveInstallOffer({ ...ready, standaloneDisplay: true }), 'hidden');
-  assert.equal(resolveInstallOffer({ ...ready, fullscreenDisplay: true }), 'hidden');
   assert.equal(resolveInstallOffer({ ...ready, justInstalled: true }), 'hidden');
   assert.equal(
     resolveInstallOffer({ ...BROWSER_TAB, userAgent: IPHONE_SAFARI, iosStandalone: true }),
@@ -58,7 +57,7 @@ test('the installed game never offers to install again', () => {
   );
 });
 
-test('a tab in fullscreen through the game button is not taken for the installed game', () => {
+test('fullscreen display alone, button or F11, is not taken for the installed game', () => {
   const signals = {
     ...BROWSER_TAB,
     promptReady: true,
@@ -66,6 +65,7 @@ test('a tab in fullscreen through the game button is not taken for the installed
     elementFullscreen: true,
   };
   assert.equal(resolveInstallOffer(signals), 'prompt');
+  assert.equal(resolveInstallOffer({ ...signals, elementFullscreen: false }), 'prompt');
 });
 
 test('the fullscreen button enters, leaves or stays out of the way', () => {

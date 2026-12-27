@@ -36,10 +36,10 @@
    * Set the normal padding with [--pad:…]; screens without insets keep it exactly.
    */
   .safe-pad {
-    padding: max(var(--pad), env(safe-area-inset-top, 0px))
-      max(var(--pad), env(safe-area-inset-right, 0px))
-      max(var(--pad), env(safe-area-inset-bottom, 0px))
-      max(var(--pad), env(safe-area-inset-left, 0px));
+    padding: calc(var(--pad) + env(safe-area-inset-top, 0px))
+      calc(var(--pad) + env(safe-area-inset-right, 0px))
+      calc(var(--pad) + env(safe-area-inset-bottom, 0px))
+      calc(var(--pad) + env(safe-area-inset-left, 0px));
   }
 
   /*
@@ -47,9 +47,9 @@
    * They rise together with that row, whose compact --pad is 0.5rem.
    */
   .safe-thumbs {
-    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
-    padding-bottom: calc(92px + max(0px, env(safe-area-inset-bottom, 0px) - 0.5rem));
-    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-right: calc(0.75rem + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(0.75rem + env(safe-area-inset-left, 0px));
   }
 }
 
