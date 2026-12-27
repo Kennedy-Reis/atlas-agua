@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, CheckCircle2, Coins, HelpCircle, ShoppingBag, Store, TrendingDown, TrendingUp } from 'lucide-react';
+import { Calculator, Coins, HelpCircle, ShoppingBag, Store, TrendingDown, TrendingUp } from 'lucide-react';
 import { amazonAudio } from '../audio/amazonAudio';
 import { MUNICIPALITIES, WORLD_MARKET_STALLS } from '../data/worldData';
 import { formatBRL, formatKg } from '../data/format';
@@ -26,7 +26,9 @@ import type {
   TimeOfDayPreset,
   TradeItemId,
 } from '../types/game';
+import { FeedbackNote } from './DialogParts';
 import { ModalShell } from './ModalShell';
+import { useDoubleTapGuard } from './useDoubleTapGuard';
 
 interface MarketModalProps {
   municipality: MunicipalityId;
@@ -47,8 +49,6 @@ interface MarketModalProps {
 }
 
 type MarketTab = 'sell' | 'quotes' | 'buy';
-
-const DOUBLE_TAP_GUARD_MS = 500;
 
 interface PendingDeal {
   mode: 'buy' | 'sell';
@@ -107,7 +107,9 @@ export function MarketModal({
   // The answers are pinned, so new guidance may land below the visible body.
   const guidanceRef = useRef<HTMLDivElement>(null);
   const explanationRef = useRef<HTMLDivElement>(null);
-  const resolvedAtRef = useRef(0);
+  // The concluding buttons replace the answers in place, so the second tap of a
+  // double tap must not skip the explanation.
+  const { arm, guarded: afterReading } = useDoubleTapGuard();
   useEffect(() => {
     const target = resolved ? explanationRef.current : guidanceRef.current;
     target?.scrollIntoView({ block: 'nearest' });
@@ -253,7 +255,7 @@ export function MarketModal({
     if (!pendingDeal || resolved) return;
     const correct = optionId === pendingDeal.challenge.correctOptionId;
     onRecordMathAttempt(correct, showHint);
-    resolvedAtRef.current = performance.now();
+    arm();
 
     if (correct) {
       amazonAudio.playCorrect();
@@ -303,12 +305,6 @@ export function MarketModal({
       })}
     </div>
   );
-
-  // The concluding buttons replace the answers in place, so the second tap of a
-  // double tap must not skip the explanation.
-  const afterReading = (action: () => void) => () => {
-    if (performance.now() - resolvedAtRef.current >= DOUBLE_TAP_GUARD_MS) action();
-  };
 
   // Answers first; once the deal is resolved, the button that concludes it.
   const dealFooter =
@@ -373,10 +369,8 @@ export function MarketModal({
     </div>
   );
 
-  const toolbar = (
-    <>
-      {/* Tabs (hidden while solving a math deal) */}
-      {!pendingDeal && (
+  // Tabs are hidden while solving a math deal.
+  const toolbar = !pendingDeal && (
         <div className="px-2 pt-1 wide:px-6 wide:pt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex w-full wide:w-auto items-center wide:p-1 rounded-lg bg-[#e2d5bc]">
             <button
@@ -418,23 +412,6 @@ export function MarketModal({
             <span>A conta do feirante é o valor real da compra ou da venda!</span>
           </div>
         </div>
-      )}
-
-      {/* Feedback Banner */}
-      {feedback && (
-        <div
-          role="status"
-          className={`mx-2 mt-1.5 wide:mx-6 wide:mt-3 px-3 py-1.5 wide:px-3.5 wide:py-2 rounded-lg text-xs font-medium flex items-center gap-2 border ${
-            feedback.ok
-              ? 'bg-[#dff5e8] text-[#145938] border-[#66c28e]'
-              : 'bg-[#fae3e1] text-[#8c231c] border-[#e07b72]'
-          }`}
-        >
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{feedback.text}</span>
-        </div>
-      )}
-    </>
   );
 
   return (
@@ -453,12 +430,24 @@ export function MarketModal({
           <div className="text-sm wide:text-lg font-mono tabular-nums font-bold text-[#156b46] leading-tight">
             {formatBRL(coins)}
           </div>
-          <div className="hidden wide:block text-[11px] font-mono tabular-nums text-[#6a5944]">
-            Carga {formatKg(currentCargoKg)} de {formatKg(maxCargoKg)}
-          </div>
         </>
       }
       toolbar={toolbar}
+      status={
+        !pendingDeal && (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 text-[11px] wide:text-xs font-mono tabular-nums">
+            <span className="font-semibold text-[#143329]">
+              Carga {formatKg(currentCargoKg)} de {formatKg(maxCargoKg)}
+            </span>
+            <span className="text-[#186e66]">{TIME_MARKET_NOTE[timeOfDay]}</span>
+          </div>
+        )
+      }
+      feedback={
+        feedback && (
+          <FeedbackNote tone={feedback.ok ? 'success' : 'error'}>{feedback.text}</FeedbackNote>
+        )
+      }
       footer={dealFooter}
       onClose={onClose}
       // A stray tap must not throw away a calculation in progress.
@@ -467,14 +456,6 @@ export function MarketModal({
       panelClassName="max-w-4xl border border-[#c9b796]"
       backdropClassName="bg-[#071410]/74"
     >
-          {!pendingDeal && (
-            <div className="mb-2 wide:mb-4 text-[11px] font-mono text-[#186e66]">
-              <span className="wide:hidden">
-                Carga {formatKg(currentCargoKg)} de {formatKg(maxCargoKg)} ·{' '}
-              </span>
-              {TIME_MARKET_NOTE[timeOfDay]}
-            </div>
-          )}
           {pendingDeal ? (
             /* ── MONTANHA DO TESOURO: MATH TRADE CHALLENGE VIEW ── */
             <div className="max-w-2xl mx-auto wide:bg-[#fbf7ee] wide:border-2 wide:border-[#e5a93c] wide:rounded-xl wide:p-6 space-y-2.5 wide:space-y-4 wide:shadow-md">
@@ -600,7 +581,7 @@ export function MarketModal({
                               <div className="text-[11px] text-[#6b5a45]">
                                 {formatKg(meta.weightKg)}/un · {quote.reason}
                               </div>
-                              <p className="text-[11px] text-[#5c4d3c] leading-snug mt-1">
+                              <p className="hidden wide:block text-[11px] text-[#5c4d3c] leading-snug mt-1">
                                 {meta.description}
                               </p>
                             </div>
@@ -719,7 +700,7 @@ export function MarketModal({
                         <span className="text-[#7b5d33] font-semibold">{statusLabel}</span>
                       </div>
                       <div className="font-bold text-sm text-[#1d1710]">{spec.name}</div>
-                      <p className="text-xs text-[#5c4d3c] leading-snug">{spec.description}</p>
+                      <p className="hidden wide:block text-xs text-[#5c4d3c] leading-snug">{spec.description}</p>
                       <div className="text-[11px] font-mono text-[#174635] pt-0.5">
                         {spec.benefitSummary}
                       </div>
