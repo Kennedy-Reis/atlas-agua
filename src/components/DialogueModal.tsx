@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DIALOGUES } from '../data/worldData';
-import type { GuardianSealId, StoryState } from '../types/game';
+import { canOpenFinalLock } from '../game/finalLockLogic';
+import type { DialogueActionType, GuardianSealId, StoryState } from '../types/game';
 import { ModalShell } from './ModalShell';
 
 interface DialogueModalProps {
@@ -8,10 +9,7 @@ interface DialogueModalProps {
   seals: Record<GuardianSealId, boolean>;
   story?: StoryState;
   onClose: () => void;
-  onTriggerAction: (
-    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop' | 'feira_justa' | 'iara_defeso',
-    municipality: GuardianSealId,
-  ) => void;
+  onTriggerAction: (actionType: DialogueActionType, municipality: GuardianSealId) => void;
 }
 
 export function DialogueModal({
@@ -35,6 +33,7 @@ export function DialogueModal({
   const iaraPendente = Boolean(
     speakerId === 'mestre_joaquim' && story?.farolCareiroAceso && !story.farolNovoAiraoAceso,
   );
+  const finalLockWaiting = speakerId === 'dona_raimunda' && canOpenFinalLock(story);
   const lines = feiraPendente
     ? [
         'O Farol do Encontro está aceso, Denis! Agora o farol daqui é o da feira: preço sem peso e peso sem preço apagaram o combinado.',
@@ -45,19 +44,27 @@ export function DialogueModal({
           'O Farol de Careiro acendeu, Denis! Aqui em Novo Airão o farol apagou porque pescaram no defeso, sem medir e sem esperar.',
           'A Iara guarda o tempo do peixe entre as ilhas de Anavilhanas. Meça na régua, confira o calendário e decida: soltar ou ficar.',
         ]
-      : sealDone
-        ? speaker.afterSealLines
-        : speaker.greeting;
+      : finalLockWaiting
+        ? [
+            'Os seis faróis estão acesos, meu neto! Só a trava do seu avô ainda prende a última página do Atlas. Ela gira com o que cada farol te ensinou.',
+          ]
+        : sealDone
+          ? speaker.afterSealLines
+          : speaker.greeting;
   const actionType = feiraPendente
     ? 'feira_justa'
     : iaraPendente
       ? 'iara_defeso'
-      : speaker.actionType;
+      : finalLockWaiting
+        ? 'final_lock'
+        : speaker.actionType;
   const actionLabel = feiraPendente
     ? 'Organizar a feira justa'
     : iaraPendente
       ? 'Aprender o tempo do peixe com a Iara'
-      : speaker.actionLabel;
+      : finalLockWaiting
+        ? 'Abrir a trava do Atlas'
+        : speaker.actionLabel;
   const isLastLine = lineIndex >= lines.length - 1;
 
   return (

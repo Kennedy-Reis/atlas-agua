@@ -32,6 +32,7 @@ export const DEFAULT_STORY_STATE: StoryState = {
   farolItacoatiaraAceso: false,
   acelinoParintinsChoice: null,
   farolParintinsAceso: false,
+  finalLockOpened: false,
   historiaCompleta: false,
   manausHoldSolved: false,
 };
@@ -48,14 +49,17 @@ const PENDING_STEPS: readonly StoryPendingStep[] = [
 /**
  * Older saves have no pendingStep. Two losses can still be recognised and
  * repaired: the Manaus choice skipped after its lighthouse was saved, and the
- * ending skipped after the sixth lighthouse.
+ * ending skipped after the sixth lighthouse. Newer saves write null when the
+ * final lock was left for later: it waits in Manaus instead of reopening.
  */
 function inferPendingStep(
   story: StoryState,
   missionPhase: MissionPhaseId | undefined,
+  hasPendingStepField: boolean,
 ): StoryPendingStep | null {
   if (faroisAcesos(story) === FAROIS_DA_ROTA.length && !story.historiaCompleta) {
-    return 'farol_parintins';
+    if (story.finalLockOpened) return 'final_atlas';
+    return hasPendingStepField ? null : 'farol_parintins';
   }
   if (
     missionPhase === 'fase2_santuario' &&
@@ -76,11 +80,18 @@ export function restoreStoryState(saved: Partial<PersistedExpeditionState>): Sto
     farolManausAceso: Boolean(saved.seals?.manaus),
     farolEncontroAceso: Boolean(saved.seals?.careiro),
     farolParintinsAceso: Boolean(saved.seals?.parintins),
+    // Reached the ending before the lock existed: never ask for it afterwards.
+    finalLockOpened: Boolean(
+      saved.story?.historiaCompleta || saved.story?.pendingStep === 'final_atlas',
+    ),
     ...(saved.story ?? {}),
   };
   if (story.pendingStep && PENDING_STEPS.includes(story.pendingStep)) return story;
   // Saves from before the story existed never reached these screens.
-  return { ...story, pendingStep: saved.story ? inferPendingStep(story, saved.missionPhase) : null };
+  const pendingStep = saved.story
+    ? inferPendingStep(story, saved.missionPhase, saved.story.pendingStep !== undefined)
+    : null;
+  return { ...story, pendingStep };
 }
 
 /** Faróis da rota completa: seis, de Manaus a Parintins. */
@@ -110,6 +121,13 @@ export const faroisAcesosFaseA = faroisAcesos;
 /** A grande cheia vem em sete dias de jogo; cada farol aceso é um dia de rota. */
 export function diasParaCheia(story: StoryState): number {
   return Math.max(1, 7 - faroisAcesos(story));
+}
+
+/** Where the story stands, shown in the HUD next to the lighthouse count. */
+export function getFloodLabel(story: StoryState): string {
+  if (story.historiaCompleta) return 'História completa';
+  if (faroisAcesos(story) === FAROIS_DA_ROTA.length) return 'A cheia chegou';
+  return `Cheia em ${diasParaCheia(story)} dias`;
 }
 
 export interface StoryObjective {
@@ -172,7 +190,7 @@ export function getStoryObjective(story: StoryState): StoryObjective {
   if (!story.historiaCompleta) {
     return {
       titulo: 'Volte a Manaus na cheia',
-      texto: 'Os seis faróis estão acesos. Entregue o Atlas e escreva a última página.',
+      texto: 'Os seis faróis estão acesos. Fale com a Dona Raimunda e abra a trava do Atlas.',
       proximoDestino: 'Manaus',
     };
   }

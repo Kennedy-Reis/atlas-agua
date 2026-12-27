@@ -163,6 +163,9 @@ export interface StoryState {
   farolItacoatiaraAceso: boolean;
   acelinoParintinsChoice: 'atalho' | 'caminho_do_rio' | null;
   farolParintinsAceso: boolean;
+  /** The lock on the last Atlas page is open; saves that ended before it existed count as open. */
+  finalLockOpened: boolean;
+  /** The ending was read: the story is over and the river is free. */
   historiaCompleta: boolean;
   /** Manaus hold challenge (space vs weight) solved; false in older saves. */
   manausHoldSolved: boolean;
@@ -181,6 +184,7 @@ export type ActiveModal =
   | { type: 'chase_lost'; reason: 'hull' | 'timer' }
   | { type: 'farol_itacoatiara' }
   | { type: 'festa_parintins' }
+  | { type: 'final_lock' }
   | { type: 'dialogue'; targetId: string }
   | { type: 'hold_challenge' }
   | { type: 'boat_prep' }
@@ -266,6 +270,15 @@ export interface MunicipalityMeta {
   accentHex: string;
 }
 
+export type DialogueActionType =
+  | 'boat_prep'
+  | 'guardian_puzzle'
+  | 'refuel'
+  | 'workshop'
+  | 'feira_justa'
+  | 'iara_defeso'
+  | 'final_lock';
+
 export interface DialogueSpeaker {
   id: string;
   name: string;
@@ -274,7 +287,7 @@ export interface DialogueSpeaker {
   greeting: string[];
   afterSealLines: string[];
   actionLabel?: string;
-  actionType?: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop' | 'feira_justa' | 'iara_defeso';
+  actionType?: DialogueActionType;
   grantsPageId?: string;
 }
 
