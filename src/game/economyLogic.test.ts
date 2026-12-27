@@ -125,7 +125,7 @@ test('tamanho mínimo e manejo: abaixo do mínimo ou pirarucu sempre solta, com 
 
 test('conta da feira É o valor real: resposta = total pago/recebido em 100% de amostra grande', () => {
   const municipalities = ['manaus', 'careiro', 'novo_airao', 'parintins'] as const;
-  const profiles = ['mirim_5_8', 'cartografo_9_11', 'naturalista_12_14'] as const;
+  const bands = ['cartografo_9_11', 'naturalista_12_14', 'cartografo_9_11'] as const;
   const rng = seededRng(2026);
   let checked = 0;
   const correctPositions = new Set<number>();
@@ -133,7 +133,7 @@ test('conta da feira É o valor real: resposta = total pago/recebido em 100% de 
 
   for (let i = 0; i < 4000; i++) {
     const municipality = municipalities[i % municipalities.length];
-    const ageProfile = profiles[i % profiles.length];
+    const gradeBand = bands[i % bands.length];
     const mode = i % 2 === 0 ? 'buy' : 'sell';
     const quantity = 1 + Math.floor(rng() * 5);
     const unitPrice = 3 + Math.floor(rng() * 60);
@@ -141,7 +141,7 @@ test('conta da feira É o valor real: resposta = total pago/recebido em 100% de 
     const challenge = generateShopMathChallenge({
       mode,
       municipality,
-      ageProfile,
+      gradeBand,
       itemName: 'Item de teste',
       quantity,
       unitPrice,
@@ -165,6 +165,53 @@ test('conta da feira É o valor real: resposta = total pago/recebido em 100% de 
   assert.equal(checked, 4000);
   assert.deepEqual([...correctPositions].sort(), [0, 1, 2, 3], 'correta em todas as posições');
   assert.ok(correctWasExtreme > 200, `correta também é extrema às vezes: ${correctWasExtreme}`);
+});
+
+test('8th-9th market: the data alone lead to the total, which is never written', () => {
+  const rng = seededRng(89);
+  /** Amounts in the text, reading "R$ 1.234,50" as 1234.5. */
+  const amounts = (text: string) =>
+    [...text.matchAll(/R\$ (\d[\d.]*(?:,\d+)?)/g)].map((m) =>
+      Number(m[1].replace(/\.(?=\d{3})/g, '').replace(/\.$/, '').replace(',', '.')),
+    );
+  const solve = {
+    manaus: (text: string) => {
+      const [freight, sum] = amounts(text);
+      return (sum - freight) / 2;
+    },
+    careiro: (text: string) => {
+      const [sum, difference] = amounts(text);
+      return (sum + difference) / 2;
+    },
+    novo_airao: (text: string) => {
+      const [near, far, target] = [...text.matchAll(/(\d+) km/g)].map((m) => Number(m[1]));
+      const [nearPrice, farPrice] = amounts(text);
+      return farPrice + ((farPrice - nearPrice) / (far - near)) * (target - far);
+    },
+    parintins: (text: string) => {
+      const pct = Number(text.match(/(\d+)%/)![1]) / 100;
+      const [part] = amounts(text);
+      return part / pct + (text.includes('desconto') ? -part : part);
+    },
+  };
+  for (let i = 0; i < 4000; i++) {
+    const municipality = (['manaus', 'careiro', 'novo_airao', 'parintins'] as const)[i % 4];
+    const totalPrice = 3 + Math.floor(rng() * 400);
+    const { vendorLine, question } = generateShopMathChallenge({
+      mode: i % 8 < 4 ? 'buy' : 'sell',
+      municipality,
+      gradeBand: 'naturalista_12_14',
+      itemName: 'Item',
+      quantity: 1,
+      unitPrice: totalPrice,
+      totalPrice,
+      rng,
+    });
+    const label = `${municipality}, ${totalPrice}: ${vendorLine}`;
+    assert.ok(Math.abs(solve[municipality](vendorLine) - totalPrice) < 0.01, label);
+    assert.ok(!amounts(vendorLine + question).includes(totalPrice), label);
+    assert.ok(vendorLine.length <= 220, label);
+  }
 });
 
 test('liquidação sem farm: acertar ou errar nunca muda o preço; saldo fecha', () => {

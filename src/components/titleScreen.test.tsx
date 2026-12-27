@@ -11,10 +11,10 @@ const noop = () => {};
 function render(slots: SlotView[], suggestedSlotId: 1 | 2 | 3 | null): string {
   return renderToStaticMarkup(
     <TitleScreen
-      ageProfile="cartografo_9_11"
+      gradeBand="cartografo_9_11"
       slots={slots}
       suggestedSlotId={suggestedSlotId}
-      onSelectAgeProfile={noop}
+      onSelectGradeBand={noop}
       onStartNew={noop}
       onResume={noop}
       onDelete={noop}
@@ -37,11 +37,14 @@ test('first visit offers three free slots and nothing to delete', () => {
   assert.equal(count(html, /data-start="true"/g), 1);
   assert.doesNotMatch(html, />Continuar</);
   assert.doesNotMatch(html, />Apagar</);
+  assert.equal(count(html, /role="radio"/g), 2);
+  assert.match(html, /aria-checked="true"[^>]*><div[^>]*>6º e 7º ano</);
+  assert.match(html, /aria-checked="false"[^>]*><div[^>]*>8º e 9º ano</);
 });
 
 test('a saved story shows its summary; a damaged one can only be deleted', () => {
   const expedition = {
-    ...createInitialExpeditionState(),
+    ...createInitialExpeditionState('naturalista_12_14'),
     coins: 245,
     story: { ...DEFAULT_STORY_STATE, farolManausAceso: true, farolEncontroAceso: true },
   };
@@ -63,7 +66,7 @@ test('a saved story shows its summary; a damaged one can only be deleted', () =>
     1,
   );
   assert.match(html, /Faróis 2\/6/);
-  assert.match(html, /R\$ 245/);
+  assert.match(html.replaceAll('<!-- -->', ''), /R\$ 245 · 8º e 9º ano/);
   assert.match(html, /09\/05\/2026/);
   assert.equal(count(html, />Continuar</g), 1);
   assert.equal(count(html, />Nova história</g), 1);

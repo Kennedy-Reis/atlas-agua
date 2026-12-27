@@ -52,7 +52,7 @@ const market = (
   <MarketModal
     municipality="manaus"
     timeOfDay="manha"
-    ageProfile="cartografo_9_11"
+    gradeBand="cartografo_9_11"
     coins={100}
     currentCargoKg={2}
     maxCargoKg={30}
@@ -69,10 +69,10 @@ const market = (
 );
 const pause = (
   <PauseModal
-    ageProfile="cartografo_9_11"
+    gradeBand="cartografo_9_11"
     adaptive={ADAPTIVE}
     muted={false}
-    onSelectAgeProfile={noop}
+    onSelectGradeBand={noop}
     onToggleMute={noop}
     onResume={noop}
     onReturnToTitle={noop}
@@ -105,7 +105,7 @@ const dialogue = (
 
 const boatPrep = (selectedIds: string[]) => (
   <BoatPrepModal
-    ageProfile="cartografo_9_11"
+    gradeBand="cartografo_9_11"
     adaptiveLevel={1}
     initialSelectedIds={selectedIds}
     onClose={noop}
@@ -115,7 +115,7 @@ const boatPrep = (selectedIds: string[]) => (
 const guardian = (municipality: 'careiro' | 'novo_airao' | 'parintins') => (
   <GuardianPuzzleModal
     municipality={municipality}
-    ageProfile="cartografo_9_11"
+    gradeBand="cartografo_9_11"
     adaptiveLevel={1}
     seals={SEALS}
     onRecordAttempt={noop}
@@ -181,7 +181,7 @@ const atlas = (pageId?: string) => (
 );
 
 const calculation = {
-  ageProfile: 'cartografo_9_11',
+  gradeBand: 'cartografo_9_11',
   onRecordAttempt: noop,
   onComplete: noop,
   onClose: noop,
@@ -208,7 +208,7 @@ const DIALOGS: Record<Exclude<ModalType, 'fishing'>, ReactElement> = {
     <HoldChallengeModal onRecordAttempt={noop} onSolved={noop} onContinue={noop} onClose={noop} />
   ),
   feira_justa: <FeiraJustaModal {...calculation} />,
-  iara_defeso: <IaraDefesoModal onRecordAttempt={noop} onComplete={noop} onClose={noop} />,
+  iara_defeso: <IaraDefesoModal {...calculation} />,
   rota_curupira: <RotaCurupiraModal {...calculation} />,
   chase_briefing: <ChaseBriefingModal onStart={noop} />,
   chase_lost: <ChaseLostModal reason="timer" onRetry={noop} />,
@@ -302,6 +302,39 @@ test('the clipboard explains what is missing and enables confirm once the load i
   assert.match(valid.top, /31 \/ 42 kg/);
   assert.match(valid.feedback, /data-tone="success"/);
   assert.doesNotMatch(valid.footer, /disabled=""/);
+});
+
+test('the 8th-9th clipboard asks for a better load until the fuel goal is met', () => {
+  const upper = (ids: string[]) =>
+    slots(
+      <BoatPrepModal
+        gradeBand="naturalista_12_14"
+        adaptiveLevel={2}
+        initialSelectedIds={[...EXPEDITION_ITEMS.filter((i) => i.essential).map((i) => i.id), ...ids]}
+        onClose={noop}
+        onConfirmExpedition={noop}
+      />,
+    );
+  assert.match(upper(['galao_extra']).feedback, /data-tone="warning"[^>]*>Inclua pelo menos 2/);
+  const noFuel = upper(['cesta_farinha', 'maraca_festiva']);
+  assert.match(noFuel.feedback, /data-tone="warning"[^>]*>[^<]*mais combustível/);
+  assert.match(noFuel.footer, /disabled=""/);
+  assert.doesNotMatch(upper(['galao_extra', 'maraca_festiva']).footer, /disabled=""/);
+});
+
+test('the 8th-9th fair goes straight to the answers; 6th-7th places the objects first', () => {
+  const lower = slots(<FeiraJustaModal {...calculation} />);
+  assert.match(lower.footer, /Colocar cesta na banca/);
+  const upper = slots(<FeiraJustaModal {...calculation} gradeBand="naturalista_12_14" />);
+  assert.equal(upper.footer.match(/<button/g)?.length, 3);
+  assert.doesNotMatch(upper.body, /0 de 0/);
+});
+
+test('the pause menu offers both grade bands and says that progress stays', () => {
+  const { body } = slots(pause);
+  assert.equal(body.match(/role="radio"/g)?.length, 2);
+  assert.match(body, /8º e 9º ano/);
+  assert.match(body, /mantém o seu progresso/);
 });
 
 test('clipboard cards are toggles without prose; descriptions open on demand', () => {

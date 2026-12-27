@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { AGE_PROFILES, ATLAS_PAGES } from '../data/worldData';
+import { ATLAS_PAGES } from '../data/worldData';
+import { GRADE_BANDS } from '../game/gradeBand';
 import { getRankTitle } from '../game/missionLogic';
-import type { AdaptiveState, AgeProfile } from '../types/game';
+import type { AdaptiveState, GradeBand } from '../types/game';
 import { ModalShell } from './ModalShell';
 import { FullscreenButton } from './ScreenOptions';
 
 interface PauseModalProps {
-  ageProfile: AgeProfile;
+  gradeBand: GradeBand;
   adaptive: AdaptiveState;
   muted: boolean;
-  onSelectAgeProfile: (profile: AgeProfile) => void;
+  onSelectGradeBand: (band: GradeBand) => void;
   onToggleMute: () => void;
   onResume: () => void;
   onReturnToTitle: () => void;
@@ -17,10 +18,10 @@ interface PauseModalProps {
 }
 
 export function PauseModal({
-  ageProfile,
+  gradeBand,
   adaptive,
   muted,
-  onSelectAgeProfile,
+  onSelectGradeBand,
   onToggleMute,
   onResume,
   onReturnToTitle,
@@ -62,16 +63,18 @@ export function PauseModal({
       <div className="space-y-3 wide:space-y-5">
         <div className="space-y-2">
           <div className="text-xs font-semibold text-[#5c4d3c]">
-            Alterar faixa etária (atualiza os próximos desafios automaticamente)
+            Ano escolar: muda os próximos desafios e mantém o seu progresso
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {AGE_PROFILES.map((p) => {
-              const active = ageProfile === p.id;
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Ano escolar">
+            {GRADE_BANDS.map((p) => {
+              const active = gradeBand === p.id;
               return (
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => onSelectAgeProfile(p.id)}
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onSelectGradeBand(p.id)}
                   className={`text-left p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
                     active
                       ? 'bg-[#143329] text-[#f6efe2] border-[#e5a93c]'
@@ -79,8 +82,8 @@ export function PauseModal({
                   }`}
                 >
                   <div className="font-semibold">{p.label}</div>
-                  <div className="font-mono tabular-nums text-[11px] text-[#e5a93c] mt-0.5">
-                    {p.ageRange}
+                  <div className={`text-[11px] mt-0.5 ${active ? 'text-[#e5a93c]' : 'text-[#6b5a45]'}`}>
+                    {p.focus}
                   </div>
                 </button>
               );

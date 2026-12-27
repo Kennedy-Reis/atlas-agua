@@ -42,6 +42,7 @@ import {
   resolveBackAction,
   shouldPauseOnFullscreenExit,
 } from './game/backLogic';
+import { changeGradeBand } from './game/gradeBand';
 import { shouldOpenHoldChallenge } from './game/holdLogic';
 import {
   deleteSlot,
@@ -86,9 +87,9 @@ import {
 import { computeDefeatCargoPenalty } from './game/survivalLogic';
 import type {
   ActiveModal,
-  AgeProfile,
   BoatUpgrades,
   GameScreen,
+  GradeBand,
   GuardianSealId,
   InteractableHint,
   LiveTelemetry,
@@ -177,12 +178,12 @@ export default function App() {
   const [slotList, setSlotList] = useState<ReturnType<typeof readSlots>>(boot);
   // On the title screen this is only scenery; nothing is saved without an active slot.
   const [expedition, setExpedition] = useState<PersistedExpeditionState>(
-    () => boot.expedition ?? createInitialExpeditionState('cartografo_9_11'),
+    () => boot.expedition ?? createInitialExpeditionState(),
   );
   const [activeSlotId, setActiveSlotId] = useState<SlotId | null>(() =>
     autostart ? boot.suggestedSlotId : null,
   );
-  const [newStoryProfile, setNewStoryProfile] = useState<AgeProfile>(expedition.ageProfile);
+  const [newStoryBand, setNewStoryBand] = useState<GradeBand>(expedition.ageProfile);
   /** Exact object already in storage, so that opening a story does not rewrite it. */
   const persistedRef = useRef<PersistedExpeditionState | null>(boot.expedition);
   const [saveError, setSaveError] = useState<'migration' | 'write' | null>(() =>
@@ -1013,13 +1014,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [screen, modal, closeModal, handleCycleTimeOfDay, compact]);
 
-  const handleSelectAgeProfile = (profile: AgeProfile) => {
+  const handleSelectGradeBand = (band: GradeBand) => {
     amazonAudio.playClick();
-    setExpedition((prev) => ({
-      ...prev,
-      ageProfile: profile,
-      adaptive: { ...prev.adaptive, profile },
-    }));
+    setExpedition((prev) => changeGradeBand(prev, band));
   };
 
   /** Makes a story the running one, leaving nothing from the previous one on screen. */
@@ -1062,8 +1059,8 @@ export default function App() {
 
   const refreshSlots = () => setSlotList(readSlots());
 
-  const startFreshStory = (slotId: SlotId | null, profile: AgeProfile) => {
-    enterExpedition(slotId, createInitialExpeditionState(profile), false);
+  const startFreshStory = (slotId: SlotId | null, band: GradeBand) => {
+    enterExpedition(slotId, createInitialExpeditionState(band), false);
     setModal({ type: 'story_intro' });
   };
 
@@ -1073,7 +1070,7 @@ export default function App() {
       refreshSlots();
       return;
     }
-    startFreshStory(slotId, newStoryProfile);
+    startFreshStory(slotId, newStoryBand);
   };
 
   const handleDeleteSlot = (slotId: SlotId) => {
@@ -1130,7 +1127,7 @@ export default function App() {
       return;
     }
     if (actionType === 'boat_prep') {
-      const holdFirst = shouldOpenHoldChallenge(expedition.ageProfile, expedition.story);
+      const holdFirst = shouldOpenHoldChallenge(expedition.story);
       setModal({ type: holdFirst ? 'hold_challenge' : 'boat_prep' });
       return;
     }
@@ -1735,12 +1732,12 @@ export default function App() {
       {/* Title Screen */}
       {screen === 'title' && (
         <TitleScreen
-          ageProfile={newStoryProfile}
+          gradeBand={newStoryBand}
           slots={slotList.slots}
           suggestedSlotId={slotList.suggestedSlotId}
-          onSelectAgeProfile={(profile) => {
+          onSelectGradeBand={(band) => {
             amazonAudio.playClick();
-            setNewStoryProfile(profile);
+            setNewStoryBand(band);
           }}
           onStartNew={handleStartNew}
           onResume={handleResume}
@@ -1837,7 +1834,7 @@ export default function App() {
       )}
       {modal?.type === 'feira_justa' && (
         <FeiraJustaModal
-          ageProfile={expedition.ageProfile}
+          gradeBand={expedition.ageProfile}
           onRecordAttempt={handleRecordMathAttempt}
           onComplete={() => openStoryStep('acelino_careiro')}
           onClose={closeModal}
@@ -1863,6 +1860,7 @@ export default function App() {
       )}
       {modal?.type === 'iara_defeso' && (
         <IaraDefesoModal
+          gradeBand={expedition.ageProfile}
           onRecordAttempt={handleRecordMathAttempt}
           onComplete={handleIaraComplete}
           onClose={closeModal}
@@ -1886,7 +1884,7 @@ export default function App() {
       )}
       {modal?.type === 'rota_curupira' && (
         <RotaCurupiraModal
-          ageProfile={expedition.ageProfile}
+          gradeBand={expedition.ageProfile}
           onRecordAttempt={handleRecordMathAttempt}
           onComplete={() => openStoryStep('chase_briefing')}
           onClose={closeModal}
@@ -1911,7 +1909,7 @@ export default function App() {
       )}
       {modal?.type === 'festa_parintins' && (
         <FestaParintinsModal
-          ageProfile={expedition.ageProfile}
+          gradeBand={expedition.ageProfile}
           onRecordAttempt={handleRecordMathAttempt}
           onComplete={() => openStoryStep('acelino_parintins')}
           onClose={closeModal}
@@ -1969,7 +1967,7 @@ export default function App() {
 
       {modal?.type === 'boat_prep' && (
         <BoatPrepModal
-          ageProfile={expedition.ageProfile}
+          gradeBand={expedition.ageProfile}
           adaptiveLevel={expedition.adaptive.level}
           initialSelectedIds={expedition.selectedItemIds}
           onClose={closeModal}
@@ -2037,7 +2035,7 @@ export default function App() {
         <MarketModal
           municipality={modal.municipality}
           timeOfDay={expedition.timeOfDay}
-          ageProfile={expedition.ageProfile}
+          gradeBand={expedition.ageProfile}
           coins={expedition.coins}
           currentCargoKg={currentCargoKg}
           maxCargoKg={effectiveMaxCargoKg}
@@ -2078,7 +2076,7 @@ export default function App() {
       {modal?.type === 'guardian_puzzle' && (
         <GuardianPuzzleModal
           municipality={modal.municipality}
-          ageProfile={expedition.ageProfile}
+          gradeBand={expedition.ageProfile}
           adaptiveLevel={expedition.adaptive.level}
           seals={expedition.seals}
           onRecordAttempt={handleRecordMathAttempt}
@@ -2110,10 +2108,10 @@ export default function App() {
 
       {modal?.type === 'pause' && (
         <PauseModal
-          ageProfile={expedition.ageProfile}
+          gradeBand={expedition.ageProfile}
           adaptive={expedition.adaptive}
           muted={muted}
-          onSelectAgeProfile={handleSelectAgeProfile}
+          onSelectGradeBand={handleSelectGradeBand}
           onToggleMute={() => setMuted(amazonAudio.toggleMute())}
           onResume={() => setModal(null)}
           onReturnToTitle={handleSwitchStory}

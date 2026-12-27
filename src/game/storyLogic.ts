@@ -1,5 +1,6 @@
+import { formatDecimalBR } from '../data/format';
 import type {
-  AgeProfile,
+  GradeBand,
   MissionPhaseId,
   PersistedExpeditionState,
   StoryPendingStep,
@@ -271,22 +272,23 @@ export function resolveAcelinoCareiroChoice(
 
 // ── Fase B · Careiro: a feira justa ─────────────────────────────────────
 //
-// Três negócios da banca da Dona Raimunda, gerados por faixa de idade:
-// multiplicação (quantidade × preço), troco (nota − total) e lucro
-// (venda − compra). A criança manipula as cestas na tela antes de
-// responder; a resposta é sempre a conta real do negócio.
+// Three deals at Dona Raimunda's stall. 6th-7th: proportional price, fraction
+// of a price and percentage profit, placing objects on the stall first.
+// 8th-9th: break-even equation, system of two purchases and best price; the
+// card shows only the data, because writing the equation is the challenge.
 
 export interface FeiraJustaDeal {
-  id: 'multiplicacao' | 'troco' | 'lucro';
+  id: 'proporcao' | 'fracao' | 'porcentagem' | 'equacao' | 'sistema' | 'otimizacao';
   titulo: string;
   emoji: string;
   itemName: string;
-  /** Objetos que a criança coloca na banca tocando, antes de responder. */
+  /** Objects placed on the stall by tapping before answering; 0 goes straight to the question. */
   objetos: number;
   objetoLabel: string;
   prompt: string;
   equacao: string;
   answer: number;
+  unit: 'R$' | 'cestas';
   options: number[];
   hint: string;
   explanation: string;
@@ -315,73 +317,167 @@ export function pick(rng: () => number, values: number[]): number {
 }
 
 export function generateFeiraJustaDeals(
-  ageProfile: AgeProfile,
+  gradeBand: GradeBand,
   rng: () => number = Math.random,
 ): FeiraJustaDeal[] {
-  const mirim = ageProfile === 'mirim_5_8';
-  const navegador = ageProfile === 'naturalista_12_14';
+  return gradeBand === 'naturalista_12_14' ? algebraicDeals(rng) : proportionalDeals(rng);
+}
 
-  // 1) Multiplicação: cestas de açaí × preço de cada cesta.
-  const qty1 = mirim ? pick(rng, [2, 3, 4]) : navegador ? pick(rng, [6, 7, 8, 9]) : pick(rng, [3, 4, 5, 6]);
-  const unit1 = mirim ? pick(rng, [3, 4, 5]) : navegador ? pick(rng, [9, 11, 12, 14]) : pick(rng, [5, 6, 7, 8]);
-  const total1 = qty1 * unit1;
+function proportionalDeals(rng: () => number): FeiraJustaDeal[] {
+  // 1) Same unit price for another quantity.
+  const knownQty = pick(rng, [2, 3]);
+  const wantedQty = pick(rng, [4, 5, 6]);
+  const unitPrice = pick(rng, [6, 7, 8, 9]);
+  const knownPrice = knownQty * unitPrice;
+  const wantedPrice = wantedQty * unitPrice;
 
-  // 2) Troco: cliente paga com nota maior que o total.
-  const qty2 = mirim ? pick(rng, [2, 3]) : pick(rng, [3, 4, 5]);
-  const unit2 = mirim ? pick(rng, [4, 5]) : navegador ? pick(rng, [8, 9, 11]) : pick(rng, [6, 7, 8]);
-  const total2 = qty2 * unit2;
-  const bill = [20, 50, 100].find((b) => b > total2) ?? total2 + 50;
-  const troco = bill - total2;
+  // 2) Fraction of a whole price.
+  const fractions: Array<[number, number]> = [[3, 4], [2, 3], [2, 5], [3, 5]];
+  const [num, den] = fractions[Math.floor(rng() * fractions.length)];
+  const partPrice = pick(rng, [6, 7, 8, 9]);
+  const wholePrice = den * partPrice;
+  const fractionPrice = num * partPrice;
 
-  // 3) Lucro: comprou do ribeirinho, vende na feira.
-  const qty3 = mirim ? pick(rng, [2, 3, 4]) : navegador ? pick(rng, [8, 10, 12]) : pick(rng, [4, 5, 6]);
-  const buyUnit = mirim ? pick(rng, [2, 3]) : navegador ? pick(rng, [7, 8, 9]) : pick(rng, [4, 5, 6]);
-  const margin = mirim ? pick(rng, [1, 2]) : navegador ? pick(rng, [4, 5, 6]) : pick(rng, [2, 3, 4]);
-  const sellUnit = buyUnit + margin;
-  const lucro = qty3 * margin;
+  // 3) Percentage profit over the cost.
+  const sacks = pick(rng, [2, 3, 4]);
+  const cost = pick(rng, [40, 60, 80]);
+  const pct = pick(rng, [10, 20, 25, 30]);
+  const profit = (cost * pct) / 100;
+  const salePrice = cost + profit;
 
   return [
     {
-      id: 'multiplicacao',
-      titulo: 'Negócio 1 · Pesar e multiplicar',
+      id: 'proporcao',
+      titulo: 'Negócio 1 · O mesmo preço por cesta',
       emoji: '🧺',
       itemName: 'cestas de açaí',
-      objetos: qty1,
+      objetos: wantedQty,
       objetoLabel: 'cesta',
-      prompt: `Um comprador quer ${qty1} cestas de açaí. Cada cesta custa R$ ${unit1}. Coloque as cestas na banca e descubra o total.`,
-      equacao: `${qty1} × R$ ${unit1} = ?`,
-      answer: total1,
-      options: shuffledOptions(total1, [qty1 + unit1, (qty1 + 1) * unit1, Math.max(1, (qty1 - 1) * unit1)], rng),
-      hint: `Some R$ ${unit1} repetido ${qty1} vezes, uma para cada cesta que você colocou.`,
-      explanation: `${qty1} × R$ ${unit1} = R$ ${total1}. Multiplicar é somar o mesmo preço várias vezes.`,
+      prompt: `${knownQty} cestas de açaí custam R$ ${knownPrice}. Um comprador quer ${wantedQty}, pelo mesmo preço cada. Quanto ele paga?`,
+      equacao: `${knownQty} → R$ ${knownPrice} · ${wantedQty} → ?`,
+      answer: wantedPrice,
+      unit: 'R$',
+      options: shuffledOptions(
+        wantedPrice,
+        [knownPrice + wantedQty - knownQty, wantedPrice + unitPrice, wantedPrice - unitPrice],
+        rng,
+      ),
+      hint: `Ache primeiro o preço de uma cesta: R$ ${knownPrice} ÷ ${knownQty}.`,
+      explanation: `Uma cesta: R$ ${knownPrice} ÷ ${knownQty} = R$ ${unitPrice}. Então ${wantedQty} × R$ ${unitPrice} = R$ ${wantedPrice}.`,
     },
     {
-      id: 'troco',
-      titulo: 'Negócio 2 · Dar o troco certo',
-      emoji: '💵',
-      itemName: 'pencas de cupuaçu',
-      objetos: qty2,
-      objetoLabel: 'penca',
-      prompt: `Uma cliente levou ${qty2} pencas de cupuaçu de R$ ${unit2} cada, total R$ ${total2}, e pagou com uma nota de R$ ${bill}. Quanto de troco ela recebe?`,
-      equacao: `R$ ${bill} − R$ ${total2} = ?`,
-      answer: troco,
-      options: shuffledOptions(troco, [total2, bill - unit2, troco + unit2], rng),
-      hint: `Comece em R$ ${bill} e conte para trás o total da compra, R$ ${total2}.`,
-      explanation: `R$ ${bill} − R$ ${total2} = R$ ${troco} de troco. Troco certo é respeito com o cliente.`,
+      id: 'fracao',
+      titulo: 'Negócio 2 · Só uma parte do paneiro',
+      emoji: '🥣',
+      itemName: 'partes de cupuaçu',
+      objetos: den,
+      objetoLabel: 'parte',
+      prompt: `O paneiro inteiro de cupuaçu custa R$ ${wholePrice}. Ele foi repartido em ${den} partes iguais, e a cliente leva ${num}/${den}. Quanto ela paga?`,
+      equacao: `${num}/${den} de R$ ${wholePrice} = ?`,
+      answer: fractionPrice,
+      unit: 'R$',
+      options: shuffledOptions(
+        fractionPrice,
+        [wholePrice - fractionPrice, partPrice, fractionPrice + partPrice],
+        rng,
+      ),
+      hint: `Cada parte custa R$ ${wholePrice} ÷ ${den}. A cliente leva ${num} partes.`,
+      explanation: `R$ ${wholePrice} ÷ ${den} = R$ ${partPrice} por parte. ${num} × R$ ${partPrice} = R$ ${fractionPrice}.`,
     },
     {
-      id: 'lucro',
+      id: 'porcentagem',
       titulo: 'Negócio 3 · Lucro justo',
       emoji: '🌰',
       itemName: 'sacos de castanha',
-      objetos: qty3,
+      objetos: sacks,
       objetoLabel: 'saco',
-      prompt: `A Dona Raimunda comprou ${qty3} sacos de castanha por R$ ${buyUnit} cada e vende por R$ ${sellUnit} cada. Quanto ela ganha no total?`,
-      equacao: `${qty3} × (R$ ${sellUnit} − R$ ${buyUnit}) = ?`,
-      answer: lucro,
-      options: shuffledOptions(lucro, [qty3 * sellUnit, qty3 * buyUnit, margin], rng),
-      hint: `Primeiro ache o ganho de um saco: R$ ${sellUnit} − R$ ${buyUnit}. Depois repita para os ${qty3} sacos.`,
-      explanation: `Ganho por saco: R$ ${sellUnit} − R$ ${buyUnit} = R$ ${margin}. Em ${qty3} sacos: ${qty3} × R$ ${margin} = R$ ${lucro} de lucro justo.`,
+      prompt: `A Dona Raimunda pagou R$ ${cost} por ${sacks} sacos de castanha e quer ganhar ${pct}% sobre esse custo. Por quanto ela vende todos?`,
+      equacao: `R$ ${cost} + ${pct}% de R$ ${cost} = ?`,
+      answer: salePrice,
+      unit: 'R$',
+      options: shuffledOptions(salePrice, [cost + pct, profit, salePrice + 5], rng),
+      hint: `Ache ${pct}% de R$ ${cost}: 10% é dividir por 10. Depois some ao custo.`,
+      explanation: `${pct}% de R$ ${cost} = R$ ${profit} de lucro. R$ ${cost} + R$ ${profit} = R$ ${salePrice}.`,
+    },
+  ];
+}
+
+function algebraicDeals(rng: () => number): FeiraJustaDeal[] {
+  // 1) Break-even: fixed cost paid by the margin of each basket.
+  const margin = pick(rng, [4, 5, 6]);
+  const baskets = pick(rng, [9, 12, 15]);
+  const buyPrice = pick(rng, [7, 8, 10]);
+  const sellPrice = buyPrice + margin;
+  const fixedCost = margin * baskets;
+
+  // 2) System: both purchases have the same number of cupuaçu jars.
+  const acaiPrice = pick(rng, [7, 8, 9, 11]);
+  const cupuacuPrice = pick(rng, [5, 6, 10]);
+  const quantities: Array<[number, number, number]> = [[2, 1, 1], [3, 1, 1], [3, 1, 2], [4, 2, 1]];
+  const [acaiA, acaiB, cupuacu] = quantities[Math.floor(rng() * quantities.length)];
+  const totalA = acaiA * acaiPrice + cupuacu * cupuacuPrice;
+  const totalB = acaiB * acaiPrice + cupuacu * cupuacuPrice;
+  const jars = (acai: number) =>
+    `${acai} ${acai === 1 ? 'pote' : 'potes'} de açaí e ${cupuacu} de cupuaçu`;
+
+  // 3) Revenue is quadratic in the price: sales reach zero at twice the best price.
+  const bestPrice = pick(rng, [8, 10, 12]);
+  const lostPerReal = pick(rng, [1, 2]);
+  const lowPrice = bestPrice - pick(rng, [2, 3]);
+  const highPrice = bestPrice + 4;
+  const salesAt = (price: number) => lostPerReal * (2 * bestPrice - price);
+  const revenueText = (price: number) =>
+    `R$ ${price} × ${salesAt(price)} = R$ ${price * salesAt(price)}`;
+
+  return [
+    {
+      id: 'equacao',
+      titulo: 'Negócio 1 · Quando a banca se paga?',
+      emoji: '🧺',
+      itemName: 'cestas de açaí',
+      objetos: 0,
+      objetoLabel: 'cesta',
+      prompt: `A banca custa R$ ${fixedCost} por dia. A Dona Raimunda compra a cesta de açaí por R$ ${buyPrice} e vende por R$ ${sellPrice}. Quantas cestas precisa vender para pagar a banca?`,
+      equacao: `banca R$ ${fixedCost} · cesta R$ ${buyPrice} → R$ ${sellPrice}`,
+      answer: baskets,
+      unit: 'cestas',
+      options: shuffledOptions(
+        baskets,
+        [Math.ceil(fixedCost / sellPrice), baskets + 3, Math.ceil(fixedCost / buyPrice)],
+        rng,
+      ),
+      hint: `Com x cestas, o ganho é (${sellPrice} − ${buyPrice})x. Iguale esse ganho ao custo da banca.`,
+      explanation: `${margin}x = ${fixedCost}, então x = ${baskets} cestas. Da próxima em diante, é lucro.`,
+    },
+    {
+      id: 'sistema',
+      titulo: 'Negócio 2 · Duas compras, dois preços',
+      emoji: '🥣',
+      itemName: 'potes',
+      objetos: 0,
+      objetoLabel: 'pote',
+      prompt: `Uma cliente levou ${jars(acaiA)} por R$ ${totalA}. Outra levou ${jars(acaiB)} por R$ ${totalB}. Quanto custa um pote de açaí?`,
+      equacao: `açaí = x · cupuaçu = y`,
+      answer: acaiPrice,
+      unit: 'R$',
+      options: shuffledOptions(acaiPrice, [cupuacuPrice, totalA - totalB, acaiPrice + 2], rng),
+      hint: `Escreva uma equação para cada compra. O cupuaçu é igual nas duas: subtraia uma da outra.`,
+      explanation: `Subtraindo as compras: ${acaiA - acaiB === 1 ? '' : acaiA - acaiB}x = ${totalA} − ${totalB} = ${totalA - totalB}, então x = R$ ${acaiPrice}. O cupuaçu sai a R$ ${cupuacuPrice}.`,
+    },
+    {
+      id: 'otimizacao',
+      titulo: 'Negócio 3 · O preço que rende mais',
+      emoji: '🌰',
+      itemName: 'sacos de castanha',
+      objetos: 0,
+      objetoLabel: 'saco',
+      prompt: `A R$ ${lowPrice}, ela vende ${salesAt(lowPrice)} sacos de castanha. Cada R$ 1 a mais no preço tira ${lostPerReal} ${lostPerReal === 1 ? 'saco' : 'sacos'} da venda. Qual destes preços traz a maior receita?`,
+      equacao: 'receita = preço × quantidade',
+      answer: bestPrice,
+      unit: 'R$',
+      options: shuffledOptions(bestPrice, [lowPrice, highPrice], rng),
+      hint: `Subindo x reais, a receita é (${lowPrice} + x) × (${salesAt(lowPrice)} − ${lostPerReal === 1 ? '' : lostPerReal}x). Calcule para cada preço.`,
+      explanation: `${revenueText(lowPrice)}; ${revenueText(bestPrice)}; ${revenueText(highPrice)}. Nem o mais barato nem o mais caro: o meio rende mais.`,
     },
   ];
 }
@@ -413,24 +509,129 @@ export interface IaraFishCase {
   decisionExplanation: string;
   mathQuestion: string;
   mathAnswer: number;
+  mathUnit: 'cm' | '%' | 'meses';
   mathOptions: number[];
+  mathHint: string;
   mathExplanation: string;
   releaseRewardCoins: number;
 }
 
-export function generateIaraFishCases(rng: () => number = Math.random): IaraFishCase[] {
+type FishMath = Pick<
+  IaraFishCase,
+  'mathQuestion' | 'mathAnswer' | 'mathUnit' | 'mathOptions' | 'mathHint' | 'mathExplanation'
+>;
+
+/** Sizes shared by both bands, chosen so that every calculation below is exact. */
+const TAMBAQUI_CM = 43;
+const MATRINXA_CM = 42;
+const TUCUNARE_CM = 40;
+
+/** 6th-7th: growth in proportion, percentage above the minimum and a fraction of the length. */
+function proportionalFishMath(rng: () => number): FishMath[] {
+  const missingCm = FISH_CONSERVATION_RULES.fish_tambaqui!.minSizeCm - TAMBAQUI_CM;
+  const growth: Array<[number, number]> = [[3, 2], [4, 3], [6, 5]];
+  const [growCm, growMonths] = growth[Math.floor(rng() * growth.length)];
+  const months = (missingCm / growCm) * growMonths;
+
+  const minCm = FISH_CONSERVATION_RULES.fish_matrinxa!.minSizeCm;
+  const aboveCm = MATRINXA_CM - minCm;
+  const abovePct = (aboveCm / minCm) * 100;
+
+  const tailParts = pick(rng, [4, 5, 8]);
+  const tailCm = TUCUNARE_CM / tailParts;
+  const bodyCm = TUCUNARE_CM - tailCm;
+
+  return [
+    {
+      mathQuestion: `Se ele cresce ${growCm} cm a cada ${growMonths} meses, em quantos meses chega ao mínimo?`,
+      mathAnswer: months,
+      mathUnit: 'meses',
+      mathOptions: shuffledOptions(months, [missingCm, missingCm / growCm, months + growMonths], rng),
+      mathHint: `Veja quantos centímetros faltam e quantos saltos de ${growCm} cm cabem neles.`,
+      mathExplanation: `Faltam ${missingCm} cm: ${missingCm / growCm} saltos de ${growCm} cm. ${missingCm / growCm} × ${growMonths} = ${months} meses.`,
+    },
+    {
+      mathQuestion: 'Quantos por cento ele mede acima do mínimo?',
+      mathAnswer: abovePct,
+      mathUnit: '%',
+      mathOptions: shuffledOptions(abovePct, [aboveCm, abovePct + 5, MATRINXA_CM], rng),
+      mathHint: `Compare os centímetros a mais com o mínimo de ${minCm} cm, que vale 100%.`,
+      mathExplanation: `${MATRINXA_CM} − ${minCm} = ${aboveCm} cm a mais. ${aboveCm} em ${minCm} é 1/5, ou ${abovePct}%.`,
+    },
+    {
+      mathQuestion: `A cauda é 1/${tailParts} do comprimento. Quantos centímetros ele mede sem a cauda?`,
+      mathAnswer: bodyCm,
+      mathUnit: 'cm',
+      mathOptions: shuffledOptions(bodyCm, [tailCm, TUCUNARE_CM - tailParts, bodyCm - tailCm], rng),
+      mathHint: `Divida ${TUCUNARE_CM} cm em ${tailParts} partes iguais. A cauda é uma delas.`,
+      mathExplanation: `${TUCUNARE_CM} ÷ ${tailParts} = ${tailCm} cm de cauda. ${TUCUNARE_CM} − ${tailCm} = ${bodyCm} cm.`,
+    },
+  ];
+}
+
+/** 8th-9th: linear function from two measurements, reverse percentage and an equation. */
+function algebraicFishMath(rng: () => number): FishMath[] {
+  const missingCm = FISH_CONSERVATION_RULES.fish_tambaqui!.minSizeCm - TAMBAQUI_CM;
+  const pastMonths = 4;
+  const monthlyCm = pick(rng, [1, 1.5, 2]);
+  const pastCm = TAMBAQUI_CM - pastMonths * monthlyCm;
+  const months = missingCm / monthlyCm;
+
+  // Growth in %, the size before it, and the usual mistake: discounting from the final size.
+  const growth: Array<[number, number, number]> = [[40, 30, 25], [50, 28, 21]];
+  const [growthPct, previousCm, discountedCm] = growth[Math.floor(rng() * growth.length)];
+  const factor = formatDecimalBR(1 + growthPct / 100);
+
+  // Body = times × tail + extra, always 40 cm in all.
+  const shapes: Array<[number, number, number]> = [[3, 4, 9], [4, 5, 7], [4, 10, 6]];
+  const [times, extraCm, tailCm] = shapes[Math.floor(rng() * shapes.length)];
+
+  return [
+    {
+      mathQuestion: `Há ${pastMonths} meses ele media ${pastCm} cm. Crescendo sempre igual, em quantos meses chega ao mínimo?`,
+      mathAnswer: months,
+      mathUnit: 'meses',
+      mathOptions: shuffledOptions(months, [months + pastMonths, months - 2, months + 2], rng),
+      mathHint: `Ache quanto ele cresce por mês e escreva o tamanho depois de t meses, partindo de ${TAMBAQUI_CM} cm.`,
+      mathExplanation: `(${TAMBAQUI_CM} − ${pastCm}) ÷ ${pastMonths} = ${formatDecimalBR(monthlyCm)} cm por mês. ${TAMBAQUI_CM} + ${formatDecimalBR(monthlyCm)}t = ${TAMBAQUI_CM + missingCm} dá t = ${months} meses.`,
+    },
+    {
+      mathQuestion: `Desde a última medição ele cresceu ${growthPct}%. Quanto media antes?`,
+      mathAnswer: previousCm,
+      mathUnit: 'cm',
+      mathOptions: shuffledOptions(previousCm, [discountedCm, previousCm + 3], rng),
+      mathHint: `Os ${growthPct}% são do tamanho antigo, não dos ${MATRINXA_CM} cm. Chame o antigo de x.`,
+      mathExplanation: `${factor}x = ${MATRINXA_CM}, então x = ${previousCm} cm. Tirar ${growthPct}% de ${MATRINXA_CM} daria outro número.`,
+    },
+    {
+      mathQuestion: `O corpo mede o ${times === 3 ? 'triplo' : 'quádruplo'} da cauda mais ${extraCm} cm. Quanto mede a cauda?`,
+      mathAnswer: tailCm,
+      mathUnit: 'cm',
+      mathOptions: shuffledOptions(tailCm, [TUCUNARE_CM / (times + 1), tailCm + 2, TUCUNARE_CM - tailCm], rng),
+      mathHint: `Cauda x, corpo ${times}x + ${extraCm}. Os dois juntos dão ${TUCUNARE_CM} cm.`,
+      mathExplanation: `x + ${times}x + ${extraCm} = ${TUCUNARE_CM}, então ${times + 1}x = ${TUCUNARE_CM - extraCm} e x = ${tailCm} cm.`,
+    },
+  ];
+}
+
+export function generateIaraFishCases(
+  gradeBand: GradeBand,
+  rng: () => number = Math.random,
+): IaraFishCase[] {
+  const [tambaquiMath, matrinxaMath, tucunareMath] =
+    gradeBand === 'naturalista_12_14' ? algebraicFishMath(rng) : proportionalFishMath(rng);
   const make = (
     fishId: TradeItemId,
     emoji: string,
     sizeCm: number,
     month: number,
+    math: FishMath,
   ): IaraFishCase => {
     const meta = TRADE_ITEMS[fishId];
     const rule = FISH_CONSERVATION_RULES[fishId]!;
     const inDefeso = rule.defesoMonths.includes(month);
     const undersized = sizeCm < rule.minSizeCm;
     const mustRelease = inDefeso || undersized || rule.manejoOnly;
-    const diff = Math.abs(sizeCm - rule.minSizeCm);
     const decisionExplanation = rule.manejoOnly
       ? `${meta.name} só pode ser pescado em área de manejo autorizada. Aqui a gente solta e ganha o selo.`
       : inDefeso
@@ -450,34 +651,28 @@ export function generateIaraFishCases(rng: () => number = Math.random): IaraFish
       defesoLabel: rule.defesoLabel,
       correctDecision: mustRelease ? 'soltar' : 'ficar',
       decisionExplanation,
-      mathQuestion: undersized
-        ? `Quantos centímetros faltam para ele chegar ao mínimo? (${rule.minSizeCm} − ${sizeCm})`
-        : `Quantos centímetros ele tem acima do mínimo? (${sizeCm} − ${rule.minSizeCm})`,
-      mathAnswer: diff,
-      mathOptions: shuffledOptions(diff, [diff + 5, Math.max(1, diff - 4), sizeCm], rng),
-      mathExplanation: undersized
-        ? `${rule.minSizeCm} − ${sizeCm} = ${diff} cm faltando. Soltando hoje, ele cresce esses centímetros no rio.`
-        : `${sizeCm} − ${rule.minSizeCm} = ${diff} cm acima do mínimo. Medir antes de decidir é o combinado.`,
+      ...math,
       releaseRewardCoins: getConservationReward(fishId).coins,
     };
   };
 
   return [
     // Pequeno demais, fora do defeso: a régua decide.
-    make('fish_tambaqui', '🐟', 42, 6),
+    make('fish_tambaqui', '🐟', TAMBAQUI_CM, 6, tambaquiMath),
     // Grande, mas em defeso: o calendário decide.
-    make('fish_matrinxa', '🐠', 44, 1),
+    make('fish_matrinxa', '🐠', MATRINXA_CM, 1, matrinxaMath),
     // Dentro das regras: pode ficar.
-    make('fish_tucunare', '🐡', 38, 6),
+    make('fish_tucunare', '🐡', TUCUNARE_CM, 6, tucunareMath),
   ];
 }
 
 // ── Fase C · Itacoatiara: a rota e o relógio com o Curupira ────────────
 //
 // Levar remédio e material escolar a uma comunidade antes da chuva.
-// Três contas que nascem do planejamento: tempo = distância ÷ velocidade,
-// fração do tanque e comparação de rotas (o caminho mais curto, contra a
-// correnteza, pode demorar mais e gastar mais).
+// 6th-7th: time in proportion, fraction of the tank and comparing routes (the
+// shortest one, against the current, can take longer). 8th-9th: when a faster
+// boat catches up, fuel with a reserve and the speed that arrives in time
+// burning the least.
 // Then the Curupira's reversed footprints show the way out (a wrong one is
 // simply tried again), and the 3D chase to the Uatumã community starts.
 
@@ -494,29 +689,92 @@ export interface RotaChallenge {
 }
 
 export function generateRotaChallenges(
-  ageProfile: AgeProfile,
+  gradeBand: GradeBand,
   rng: () => number = Math.random,
 ): RotaChallenge[] {
-  const avancado = ageProfile === 'naturalista_12_14';
+  return gradeBand === 'naturalista_12_14' ? algebraicRoute(rng) : proportionalRoute(rng);
+}
 
-  // 1) Tempo de viagem: distância ÷ velocidade.
-  const speed = pick(rng, avancado ? [12, 15, 18] : [8, 10, 12]);
-  const hours = pick(rng, avancado ? [3, 4, 5] : [2, 3, 4]);
+function algebraicRoute(rng: () => number): RotaChallenge[] {
+  // 1) Pursuit: head start in hours, both speeds, hours until caught.
+  const pursuits: Array<[number, number, number, number]> = [
+    [1, 12, 18, 2],
+    [1, 12, 16, 3],
+    [1, 15, 20, 3],
+    [1, 16, 20, 4],
+    [2, 12, 18, 4],
+  ];
+  const [headStart, ownSpeed, chaserSpeed, caughtAfter] =
+    pursuits[Math.floor(rng() * pursuits.length)];
+
+  // 2) Fuel as a decreasing function of time, with a reserve to respect.
+  const litersPerHour = pick(rng, [4, 5, 6]);
+  const maxHours = pick(rng, [5, 6, 8]);
+  const reserve = pick(rng, [10, 12, 15]);
+  const tank = litersPerHour * maxHours + reserve;
+
+  // 3) Fuel per hour is v²/10, so the whole trip burns distance × v / 10.
+  const trips: Array<[number, number]> = [[60, 5], [60, 4], [72, 4], [80, 5]];
+  const [distance, deadline] = trips[Math.floor(rng() * trips.length)];
+  const bestSpeed = distance / deadline;
+  const lateSpeed = bestSpeed - 2;
+  const fastSpeed = bestSpeed + pick(rng, [3, 4]);
+  const tripLiters = (speed: number) => formatDecimalBR((distance * speed) / 10);
+
+  return [
+    {
+      id: 'tempo',
+      titulo: 'Plano 1 · Quando a Veloz te alcança?',
+      prompt: `Você sai ${headStart} h antes, a ${ownSpeed} km/h. A Veloz do Rio vem atrás a ${chaserSpeed} km/h. Quantas horas depois de sair ela te alcança?`,
+      equacao: `você: ${ownSpeed} km/h, ${headStart} h antes · Veloz: ${chaserSpeed} km/h`,
+      answer: caughtAfter,
+      unit: 'h',
+      options: shuffledOptions(caughtAfter, [caughtAfter + headStart, caughtAfter - 1, caughtAfter + 3], rng),
+      hint: `Depois de t horas, a Veloz andou ${chaserSpeed}t e você, ${ownSpeed}(t + ${headStart}). Ela alcança quando as distâncias são iguais.`,
+      explanation: `${chaserSpeed}t = ${ownSpeed}(t + ${headStart}) dá ${chaserSpeed - ownSpeed}t = ${ownSpeed * headStart}, então t = ${caughtAfter} h. É o tempo que você tem para chegar antes dela.`,
+    },
+    {
+      id: 'tanque',
+      titulo: 'Plano 2 · Combustível com reserva',
+      prompt: `O tanque tem ${tank} L e o motor gasta ${litersPerHour} L por hora. Você precisa chegar com pelo menos ${reserve} L. Por quantas horas, no máximo, pode navegar?`,
+      equacao: `tanque ${tank} L · ${litersPerHour} L/h · reserva ≥ ${reserve} L`,
+      answer: maxHours,
+      unit: 'h',
+      options: shuffledOptions(maxHours, [Math.floor(tank / litersPerHour), maxHours + 1, maxHours - 1], rng),
+      hint: `Depois de t horas sobram ${tank} − ${litersPerHour}t litros. Isso precisa ser maior ou igual a ${reserve}.`,
+      explanation: `${tank} − ${litersPerHour}t ≥ ${reserve} dá ${litersPerHour}t ≤ ${tank - reserve}, então t ≤ ${maxHours} h. Sem contar a reserva, você ficaria à deriva.`,
+    },
+    {
+      id: 'rota',
+      titulo: 'Plano 3 · A velocidade certa',
+      prompt: `São ${distance} km, e a chuva chega em ${deadline} h. A v km/h, o motor gasta v² ÷ 10 litros por hora. Qual velocidade chega a tempo gastando menos?`,
+      equacao: `${distance} km · até ${deadline} h · v² ÷ 10 L/h`,
+      answer: bestSpeed,
+      unit: 'km/h',
+      options: shuffledOptions(bestSpeed, [lateSpeed, fastSpeed], rng),
+      hint: `Para cada velocidade, ache o tempo (${distance} ÷ v) e multiplique pelo gasto por hora. Descarte quem passa de ${deadline} h.`,
+      explanation: `A ${lateSpeed} km/h a chuva chega antes. A ${bestSpeed} km/h são ${deadline} h e ${tripLiters(bestSpeed)} L; a ${fastSpeed} km/h, ${tripLiters(fastSpeed)} L. Pressa a mais só queima combustível.`,
+    },
+  ];
+}
+
+function proportionalRoute(rng: () => number): RotaChallenge[] {
+  // 1) Same pace: from a known stretch to the whole trip.
+  const speed = pick(rng, [8, 10, 12]);
+  const knownHours = pick(rng, [2, 3]);
+  const knownKm = speed * knownHours;
+  const hours = pick(rng, [4, 5, 7]);
   const distance = speed * hours;
 
   // 2) Fração do tanque: quanto gasta / quanto sobra.
-  const fractions: Array<[number, number]> = avancado
-    ? [[3, 4], [2, 5], [5, 8]]
-    : [[1, 2], [1, 4], [3, 4]];
+  const fractions: Array<[number, number]> = [[3, 4], [2, 5], [5, 8]];
   const [num, den] = fractions[Math.floor(rng() * fractions.length)];
-  const tank = den * pick(rng, avancado ? [12, 15, 20] : [10, 15, 20]);
+  const tank = den * pick(rng, [10, 12, 15]);
   const used = (tank * num) / den;
   const left = tank - used;
 
   // 3) Comparar rotas: rio principal (longo, a favor) × furo (curto, contra).
-  const rotaPairs: Array<[number, number]> = avancado
-    ? [[60, 15], [72, 12], [90, 15]]
-    : [[36, 12], [48, 12], [60, 15]];
+  const rotaPairs: Array<[number, number]> = [[36, 12], [48, 12], [60, 15]];
   const [mainDist, mainSpeed] = rotaPairs[Math.floor(rng() * rotaPairs.length)];
   const mainHours = mainDist / mainSpeed;
   const furoDist = mainDist / 2;
@@ -528,13 +786,13 @@ export function generateRotaChallenges(
     {
       id: 'tempo',
       titulo: 'Plano 1 · Quanto tempo até a comunidade?',
-      prompt: `A comunidade fica a ${distance} km rio abaixo. Seu barco anda a ${speed} km por hora, com a correnteza a favor. Em quantas horas você chega, antes da chuva?`,
-      equacao: `${distance} km ÷ ${speed} km/h = ?`,
+      prompt: `Em ${knownHours} horas, seu barco anda ${knownKm} km. A comunidade fica a ${distance} km. No mesmo ritmo, em quantas horas você chega?`,
+      equacao: `${knownKm} km → ${knownHours} h · ${distance} km → ? h`,
       answer: hours,
       unit: 'h',
-      options: shuffledOptions(hours, [hours + 1, Math.max(1, hours - 1), hours + 2], rng),
-      hint: `Conte de ${speed} em ${speed} até chegar em ${distance}: cada salto é uma hora de viagem.`,
-      explanation: `${distance} ÷ ${speed} = ${hours} horas. Tempo = distância ÷ velocidade. Planejar é saber a hora de chegar antes de sair.`,
+      options: shuffledOptions(hours, [hours + 1, hours - 1, hours + 2], rng),
+      hint: `Ache quantos quilômetros o barco anda em 1 hora: ${knownKm} ÷ ${knownHours}.`,
+      explanation: `${knownKm} ÷ ${knownHours} = ${speed} km em cada hora. ${distance} ÷ ${speed} = ${hours} horas no mesmo ritmo.`,
     },
     {
       id: 'tanque',
@@ -587,9 +845,10 @@ export function nextFootprintIndex(
 
 // ── Fase C · Parintins: repartir a festa dos dois bois ──────────────────
 //
-// Garantido (vermelho) e Caprichoso (azul) com o mesmo respeito. Três
-// contas da festa: divisão igual do tecido, área da praça e partilha
-// proporcional aos brincantes — igual e justo nem sempre são a mesma conta.
+// Garantido (vermelho) e Caprichoso (azul) com o mesmo respeito. Three
+// calculations: sharing the fabric, the area of the square and kits in
+// proportion to the players. 6th-7th uses percentages, fractions and ratios;
+// 8th-9th writes equations and looks for the largest area for a given rope.
 
 export interface FestaChallenge {
   id: 'divisao' | 'area' | 'proporcional';
@@ -604,24 +863,90 @@ export interface FestaChallenge {
 }
 
 export function generateFestaChallenges(
-  ageProfile: AgeProfile,
+  gradeBand: GradeBand,
   rng: () => number = Math.random,
 ): FestaChallenge[] {
-  const avancado = ageProfile === 'naturalista_12_14';
+  return gradeBand === 'naturalista_12_14' ? algebraicFestival(rng) : proportionalFestival(rng);
+}
 
-  // 1) Divisão igual: tecido para os dois bois.
-  const perBoi = pick(rng, avancado ? [36, 45, 60, 75] : [18, 24, 30, 36]);
-  const tecido = perBoi * 2;
+function algebraicFestival(rng: () => number): FestaChallenge[] {
+  // 1) Equal shares plus half a share: x + x + x/2.
+  const share = pick(rng, [36, 40, 48, 60]);
+  const fabric = share * 2.5;
 
-  // 2) Área da praça retangular da festa.
-  const largura = pick(rng, avancado ? [24, 30, 36] : [12, 15, 18]);
-  const comprimento = pick(rng, avancado ? [40, 50, 60] : [20, 25, 30]);
-  const area = largura * comprimento;
+  // 2) Rope on three sides, river on the fourth: the area x(rope − 2x) peaks at rope/4.
+  const rope = pick(rng, [60, 84, 96, 120]);
+  const bestWidth = rope / 4;
+  const squareWidth = rope / 3;
+  const narrowWidth = rope / 6;
+  const areaText = (width: number) => `${width} × ${rope - 2 * width} = ${width * (rope - 2 * width)} m²`;
+
+  // 3) Shares in a ratio after setting a reserve apart.
+  const ratios: Array<[number, number]> = [[5, 3], [7, 5], [5, 4]];
+  const [ratioG, ratioC] = ratios[Math.floor(rng() * ratios.length)];
+  const parts = ratioG + ratioC;
+  const perPart = pick(rng, [12, 15, 20]);
+  const reserve = pick(rng, [10, 15, 25]);
+  const kits = parts * perPart + reserve;
+  const kitsG = ratioG * perPart;
+  const kitsC = ratioC * perPart;
+
+  return [
+    {
+      id: 'divisao',
+      titulo: 'Festa 1 · Tecido para os bois e para a praça',
+      prompt: `Chegaram ${fabric} metros de tecido. Garantido e Caprichoso recebem a mesma quantidade, e a praça usa metade do que um boi recebe. Quantos metros vão para cada boi?`,
+      equacao: `cada boi: x · praça: metade de x · total: ${fabric} m`,
+      answer: share,
+      unit: 'm',
+      options: shuffledOptions(share, [fabric / 2, Math.round(fabric / 3), share / 2], rng),
+      hint: 'Some as três partes em função de x e iguale ao total de tecido.',
+      explanation: `x + x + x/2 = ${fabric}, ou seja, 2,5x = ${fabric} e x = ${share} m para cada boi. A praça fica com ${share / 2} m.`,
+    },
+    {
+      id: 'area',
+      titulo: 'Festa 2 · A maior praça com a mesma corda',
+      prompt: `São ${rope} m de corda para cercar uma praça retangular na beira do rio. O lado do rio fica sem corda. Que largura x, do rio até o fundo, dá a maior área?`,
+      equacao: `2 larguras + 1 comprimento = ${rope} m`,
+      answer: bestWidth,
+      unit: 'm',
+      options: shuffledOptions(bestWidth, [squareWidth, narrowWidth], rng),
+      hint: `O comprimento é ${rope} − 2x, e a área é x(${rope} − 2x). Calcule para cada largura.`,
+      explanation: `${areaText(narrowWidth)}; ${areaText(bestWidth)}; ${areaText(squareWidth)}. Mesma corda, áreas diferentes: aqui o quadrado não é o maior.`,
+    },
+    {
+      id: 'proporcional',
+      titulo: 'Festa 3 · Igual e justo nem sempre são a mesma conta',
+      prompt: `São ${kits} kits de lanche. Separe ${reserve} de reserva e reparta o resto na proporção dos brincantes: ${ratioG * 20} do Garantido e ${ratioC * 20} do Caprichoso. Quantos vão para o Garantido?`,
+      equacao: `${kits} kits · reserva ${reserve} · ${ratioG * 20} : ${ratioC * 20}`,
+      answer: kitsG,
+      unit: 'kits',
+      options: shuffledOptions(kitsG, [Math.round((kits * ratioG) / parts), kitsC, Math.round((kits - reserve) / 2)], rng),
+      hint: `Simplifique ${ratioG * 20} : ${ratioC * 20}. Se cada parte vale k, some as partes e a reserva para dar ${kits}.`,
+      explanation: `${ratioG}k + ${ratioC}k + ${reserve} = ${kits} dá k = ${perPart}. Garantido ${ratioG} × ${perPart} = ${kitsG} kits, Caprichoso ${ratioC} × ${perPart} = ${kitsC} kits.`,
+    },
+  ];
+}
+
+function proportionalFestival(rng: () => number): FestaChallenge[] {
+  // 1) A percentage comes off before the equal split.
+  const fabric = pick(rng, [80, 120, 160, 200]);
+  const flagsPct = pick(rng, [10, 20, 25, 30]);
+  const flags = (fabric * flagsPct) / 100;
+  const perBoi = (fabric - flags) / 2;
+
+  // 2) Fraction of the rectangular square.
+  const width = pick(rng, [12, 15, 18]);
+  const length = pick(rng, [20, 24, 28]);
+  const fullArea = width * length;
+  const crowdFractions: Array<[number, number]> = [[2, 3], [3, 4], [1, 4]];
+  const [crowdNum, crowdDen] = crowdFractions[Math.floor(rng() * crowdFractions.length)];
+  const crowdArea = (fullArea * crowdNum) / crowdDen;
 
   // 3) Partilha proporcional: kits conforme o número de brincantes.
-  const ratios: Array<[number, number]> = avancado ? [[5, 3], [7, 5], [5, 4]] : [[3, 2], [2, 1], [3, 1]];
+  const ratios: Array<[number, number]> = [[3, 2], [2, 1], [3, 1]];
   const [ratioG, ratioC] = ratios[Math.floor(rng() * ratios.length)];
-  const perPart = pick(rng, avancado ? [12, 15, 20] : [10, 12, 15]);
+  const perPart = pick(rng, [10, 12, 15]);
   const kits = (ratioG + ratioC) * perPart;
   const kitsGarantido = ratioG * perPart;
   const kitsCaprichoso = ratioC * perPart;
@@ -632,24 +957,24 @@ export function generateFestaChallenges(
     {
       id: 'divisao',
       titulo: 'Festa 1 · Tecido para os dois bois',
-      prompt: `Chegaram ${tecido} metros de tecido para as fantasias. Garantido e Caprichoso recebem a mesma quantidade. Quantos metros vão para cada boi?`,
-      equacao: `${tecido} ÷ 2 = ?`,
+      prompt: `Chegaram ${fabric} metros de tecido. ${flagsPct}% viram bandeiras da praça, e o resto é dividido igualmente entre Garantido e Caprichoso. Quantos metros vão para cada boi?`,
+      equacao: `(${fabric} − ${flagsPct}% de ${fabric}) ÷ 2 = ?`,
       answer: perBoi,
       unit: 'm',
-      options: shuffledOptions(perBoi, [perBoi + 6, Math.max(1, perBoi - 6), tecido], rng),
-      hint: `Reparta um a um entre vermelho e azul, ou pense: que número, somado com ele mesmo, dá ${tecido}?`,
-      explanation: `${tecido} ÷ 2 = ${perBoi} m para cada boi. Dividir igual é ninguém ficar com mais tecido que o outro.`,
+      options: shuffledOptions(perBoi, [fabric / 2, fabric - flags, perBoi - 4], rng),
+      hint: `Ache ${flagsPct}% de ${fabric} e tire do total. Só depois divida entre os dois bois.`,
+      explanation: `${flagsPct}% de ${fabric} = ${flags} m de bandeiras. (${fabric} − ${flags}) ÷ 2 = ${perBoi} m para cada boi.`,
     },
     {
       id: 'area',
-      titulo: 'Festa 2 · A área da praça',
-      prompt: `A praça da festa é um retângulo de ${comprimento} m de comprimento por ${largura} m de largura. Qual é a área da praça, em metros quadrados?`,
-      equacao: `${comprimento} × ${largura} = ?`,
-      answer: area,
+      titulo: 'Festa 2 · O espaço das torcidas',
+      prompt: `A praça mede ${length} m por ${width} m. As torcidas ocupam ${crowdNum}/${crowdDen} da área. Quantos metros quadrados são das torcidas?`,
+      equacao: `${crowdNum}/${crowdDen} de (${length} × ${width}) = ?`,
+      answer: crowdArea,
       unit: 'm²',
-      options: shuffledOptions(area, [(comprimento + largura) * 2, area + comprimento, Math.max(1, area - largura)], rng),
-      hint: `Área é quantos quadrados de 1 m × 1 m cabem na praça: ${largura} fileiras de ${comprimento}. Não confunda com o contorno.`,
-      explanation: `${comprimento} × ${largura} = ${area} m². Área mede a superfície: é o tamanho do chão onde os dois bois vão brincar.`,
+      options: shuffledOptions(crowdArea, [fullArea, fullArea - crowdArea, (length + width) * 2], rng),
+      hint: `Calcule a área inteira, ${length} × ${width}, e divida em ${crowdDen} partes iguais.`,
+      explanation: `${length} × ${width} = ${fullArea} m². ${crowdNum}/${crowdDen} de ${fullArea} = ${crowdArea} m² para as torcidas.`,
     },
     {
       id: 'proporcional',
@@ -658,7 +983,7 @@ export function generateFestaChallenges(
       equacao: `${kits} × ${ratioG}/${ratioG + ratioC} = ?`,
       answer: kitsGarantido,
       unit: 'kits',
-      options: shuffledOptions(kitsGarantido, [kits / 2, kitsCaprichoso, kitsGarantido + perPart], rng),
+      options: shuffledOptions(kitsGarantido, [Math.round(kits / 2), kitsCaprichoso,kitsGarantido + perPart], rng),
       hint: `A proporção é ${ratioG} para ${ratioC}: são ${ratioG + ratioC} partes iguais de ${perPart} kits. O Garantido fica com ${ratioG} partes.`,
       explanation: `${kits} kits em ${ratioG + ratioC} partes de ${perPart}: Garantido ${ratioG} × ${perPart} = ${kitsGarantido} kits, Caprichoso ${ratioC} × ${perPart} = ${kitsCaprichoso} kits. Metade para cada um seria igual, mas não justo: quem traz mais gente precisa de mais lanche.`,
     },

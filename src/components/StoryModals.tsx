@@ -29,7 +29,7 @@ import {
   type PegadaDirecao,
   type RotaChallenge,
 } from '../game/storyLogic';
-import type { AgeProfile } from '../types/game';
+import type { GradeBand } from '../types/game';
 import { FeedbackNote, HintButton } from './DialogParts';
 import { ModalShell } from './ModalShell';
 import { useDoubleTapGuard } from './useDoubleTapGuard';
@@ -525,17 +525,17 @@ export function HoldChallengeModal({
 
 /** Fase B · Careiro: três negócios da banca da Dona Raimunda. */
 export function FeiraJustaModal({
-  ageProfile,
+  gradeBand,
   onRecordAttempt,
   onComplete,
   onClose,
 }: {
-  ageProfile: AgeProfile;
+  gradeBand: GradeBand;
   onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
   onComplete: () => void;
   onClose: () => void;
 }) {
-  const deals = useMemo(() => generateFeiraJustaDeals(ageProfile), [ageProfile]);
+  const deals = useMemo(() => generateFeiraJustaDeals(gradeBand), [gradeBand]);
   const [stage, setStage] = useState(0);
   const [placed, setPlaced] = useState(0);
   const [solved, setSolved] = useState(false);
@@ -581,7 +581,7 @@ export function FeiraJustaModal({
   ) : allPlaced ? (
     <AnswerOptions
       options={deal.options}
-      format={(value) => `R$ ${value}`}
+      format={(value) => (deal.unit === 'R$' ? `R$ ${value}` : `${value} ${deal.unit}`)}
       onAnswer={(value) => guarded(() => answer(value))}
     />
   ) : (
@@ -615,8 +615,8 @@ export function FeiraJustaModal({
           <>
             {wrong > 0 && (
               <FeedbackNote tone="error">
-                Quase lá! Olhe as {deal.itemName} na banca e tente de novo — sem vergonha, feira
-                boa confere a conta.
+                Quase lá! Confira os dados da banca e tente de novo — sem vergonha, feira boa
+                confere a conta.
               </FeedbackNote>
             )}
             {showHint && (
@@ -634,20 +634,22 @@ export function FeiraJustaModal({
 
       {/* Manipular antes de responder: colocar os objetos na banca */}
       <div className="p-3 wide:p-4 rounded-xl bg-[#ede3cf] border border-[#241d15]/12 space-y-2">
-        <div className="flex flex-wrap items-center gap-1.5 wide:gap-2" aria-live="polite">
-          {Array.from({ length: deal.objetos }, (_, i) => (
-            <span
-              key={i}
-              className={`text-3xl wide:text-4xl transition-opacity ${i < placed ? 'opacity-100' : 'opacity-25'}`}
-              aria-hidden="true"
-            >
-              {deal.emoji}
+        {deal.objetos > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 wide:gap-2" aria-live="polite">
+            {Array.from({ length: deal.objetos }, (_, i) => (
+              <span
+                key={i}
+                className={`text-3xl wide:text-4xl transition-opacity ${i < placed ? 'opacity-100' : 'opacity-25'}`}
+                aria-hidden="true"
+              >
+                {deal.emoji}
+              </span>
+            ))}
+            <span className="ml-1 font-mono tabular-nums font-bold text-[#143329]">
+              {placed} de {deal.objetos} {deal.itemName}
             </span>
-          ))}
-          <span className="ml-1 font-mono tabular-nums font-bold text-[#143329]">
-            {placed} de {deal.objetos} {deal.itemName}
-          </span>
-        </div>
+          </div>
+        )}
         {allPlaced && (
           <div className="text-center font-mono tabular-nums text-xl font-bold text-[#1d1710]">
             {deal.equacao}
@@ -694,7 +696,7 @@ export function FarolCareiroModal(props: FarolModalProps) {
         </>
       }
     >
-      Você multiplicou, deu troco certo e calculou o lucro justo. A feira vende pesado e contado de
+      Você achou o preço certo de cada negócio e um lucro justo. A feira vende pesado e contado de
       novo. Nova página no seu Atlas: <strong>As Terras de Várzea do Careiro</strong>.
     </LighthouseDialog>
   );
@@ -702,15 +704,17 @@ export function FarolCareiroModal(props: FarolModalProps) {
 
 /** Fase B · Novo Airão: medir, conferir o calendário e decidir com a Iara. */
 export function IaraDefesoModal({
+  gradeBand,
   onRecordAttempt,
   onComplete,
   onClose,
 }: {
+  gradeBand: GradeBand;
   onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
   onComplete: (releasedCount: number, rewardCoins: number) => void;
   onClose: () => void;
 }) {
-  const cases = useMemo(() => generateIaraFishCases(), []);
+  const cases = useMemo(() => generateIaraFishCases(gradeBand), [gradeBand]);
   const [stage, setStage] = useState(0);
   const [step, setStep] = useState<'decidir' | 'conta' | 'explicacao'>('decidir');
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -748,7 +752,7 @@ export function IaraDefesoModal({
     onRecordAttempt(correct, false);
     if (!correct) {
       amazonAudio.playWrong();
-      setFeedback('Quase lá! Conte na régua, do tamanho dele até a marca do mínimo.');
+      setFeedback(`Quase lá! ${fish.mathHint}`);
       return;
     }
     amazonAudio.playCorrect();
@@ -828,7 +832,7 @@ export function IaraDefesoModal({
         ) : step === 'conta' ? (
           <AnswerOptions
             options={fish.mathOptions}
-            format={(value) => `${value} cm`}
+            format={(value) => (fish.mathUnit === '%' ? `${value}%` : `${value} ${fish.mathUnit}`)}
             onAnswer={(value) => guarded(() => answerMath(value))}
           />
         ) : (
@@ -1016,17 +1020,17 @@ function useChallengeSteps({
 
 /** Itacoatiara: plan the route, then read the Curupira's reversed footprints. The chase comes next. */
 export function RotaCurupiraModal({
-  ageProfile,
+  gradeBand,
   onRecordAttempt,
   onComplete,
   onClose,
 }: {
-  ageProfile: AgeProfile;
+  gradeBand: GradeBand;
   onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
   onComplete: () => void;
   onClose: () => void;
 }) {
-  const challenges = useMemo(() => generateRotaChallenges(ageProfile), [ageProfile]);
+  const challenges = useMemo(() => generateRotaChallenges(gradeBand), [gradeBand]);
   const pegadas = useMemo(() => generatePegadasSequence(), []);
   const [phase, setPhase] = useState<'plan' | 'footprints'>('plan');
   const [pegadaIndex, setPegadaIndex] = useState(0);
@@ -1220,17 +1224,17 @@ export function FarolItacoatiaraModal(props: FarolModalProps) {
 
 /** Fase C · Parintins: divisão, área e partilha proporcional entre os bois. */
 export function FestaParintinsModal({
-  ageProfile,
+  gradeBand,
   onRecordAttempt,
   onComplete,
   onClose,
 }: {
-  ageProfile: AgeProfile;
+  gradeBand: GradeBand;
   onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
   onComplete: () => void;
   onClose: () => void;
 }) {
-  const challenges = useMemo(() => generateFestaChallenges(ageProfile), [ageProfile]);
+  const challenges = useMemo(() => generateFestaChallenges(gradeBand), [gradeBand]);
   const steps = useChallengeSteps({
     challenges,
     icons: ['🧵', '🏟️', '🥪'],

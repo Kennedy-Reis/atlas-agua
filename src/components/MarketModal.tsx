@@ -11,6 +11,7 @@ import {
   getMarketPrice,
   getShopItemCost,
   isSellableItem,
+  MARKET_MATH_TOPIC,
   SHOP_CATALOG,
   TRADE_ITEM_ORDER,
   TRADE_ITEMS,
@@ -18,8 +19,8 @@ import {
   type ShopMathChallenge,
 } from '../game/economyLogic';
 import type {
-  AgeProfile,
   GearState,
+  GradeBand,
   InventoryMap,
   MunicipalityId,
   ShopItemId,
@@ -33,7 +34,7 @@ import { useDoubleTapGuard } from './useDoubleTapGuard';
 interface MarketModalProps {
   municipality: MunicipalityId;
   timeOfDay: TimeOfDayPreset;
-  ageProfile: AgeProfile;
+  gradeBand: GradeBand;
   coins: number;
   currentCargoKg: number;
   maxCargoKg: number;
@@ -67,17 +68,10 @@ const TIME_MARKET_NOTE: Record<TimeOfDayPreset, string> = {
   crepusculo: 'Crepúsculo · Feira Noturna (+25% produtos manejados da mata)',
 };
 
-const MUNICIPALITY_MATH_TOPIC: Record<MunicipalityId, string> = {
-  manaus: 'Manaus · Soma e Subtração',
-  careiro: 'Careiro da Várzea · Multiplicação',
-  novo_airao: 'Novo Airão · Divisão e Frações',
-  parintins: 'Parintins · Porcentagem e Etapas',
-};
-
 export function MarketModal({
   municipality,
   timeOfDay,
-  ageProfile,
+  gradeBand,
   coins,
   currentCargoKg,
   maxCargoKg,
@@ -145,7 +139,7 @@ export function MarketModal({
     const challenge = generateShopMathChallenge({
       mode: 'buy',
       municipality,
-      ageProfile,
+      gradeBand,
       itemName: spec.name,
       quantity: pricing.quantity,
       unitPrice: pricing.unitPrice,
@@ -176,7 +170,7 @@ export function MarketModal({
     const challenge = generateShopMathChallenge({
       mode: 'sell',
       municipality,
-      ageProfile,
+      gradeBand,
       itemName: meta.name,
       quantity: qty,
       unitPrice: quote.unitPrice,
@@ -421,7 +415,7 @@ export function MarketModal({
         <span className="flex items-center gap-2">
           <Store className="w-3.5 h-3.5 shrink-0" />
           <span>
-            {stall.vendorName} · {MUNICIPALITY_MATH_TOPIC[municipality]}
+            {stall.vendorName} · {MARKET_MATH_TOPIC[gradeBand][municipality]}
           </span>
         </span>
       }

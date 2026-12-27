@@ -1,5 +1,5 @@
 import { formatDecimalBR, formatMeters } from '../data/format';
-import type { AgeProfile, StoryState } from '../types/game';
+import type { StoryState } from '../types/game';
 import { pick, shuffledOptions } from './storyLogic';
 
 /**
@@ -174,13 +174,11 @@ export function explainWrongChoice(
 }
 
 /**
- * The challenge comes before the first Manaus cargo clipboard, for the
- * target audience (grades 6-9; profiles 6th-7th and 8th-9th). Legacy
- * profiles from before that decision migrate on load and never reach here
- * unmigrated; saves that already lit the Manaus lighthouse skip it.
+ * The challenge comes before the first Manaus cargo clipboard, in both grade
+ * bands; saves that already lit the Manaus lighthouse skip it.
  */
-export function shouldOpenHoldChallenge(ageProfile: AgeProfile, story?: StoryState): boolean {
-  return ageProfile !== 'mirim_5_8' && !story?.manausHoldSolved && !story?.farolManausAceso;
+export function shouldOpenHoldChallenge(story?: StoryState): boolean {
+  return !story?.manausHoldSolved && !story?.farolManausAceso;
 }
 
 /**

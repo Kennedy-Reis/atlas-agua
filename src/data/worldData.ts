@@ -1,7 +1,7 @@
 import { DEFAULT_GEAR } from '../game/economyLogic';
+import { DEFAULT_GRADE_BAND } from '../game/gradeBand';
 import { DEFAULT_STORY_STATE } from '../game/storyLogic';
 import type {
-  AgeProfileInfo,
   AtlasPage,
   BlockedTrailSpec,
   DialogueSpeaker,
@@ -9,28 +9,13 @@ import type {
   FishingSpotSpec,
   ForageSpotSpec,
   ForestChestSpec,
+  GradeBand,
   MarketStallSpec,
   MunicipalityId,
   MunicipalityMeta,
   PersistedExpeditionState,
 } from '../types/game';
-
-// Alvo definido pelo Japiim: ensino fundamental, 6º ao 9º ano.
-// Os ids antigos ficam por compatibilidade de save; o modo 5 a 8 saiu da tela.
-export const AGE_PROFILES: AgeProfileInfo[] = [
-  {
-    id: 'cartografo_9_11',
-    label: 'Cartógrafo do Rio',
-    ageRange: '6º e 7º ano',
-    focus: 'Volume, área, aritmética, soma e divisão no mundo real',
-  },
-  {
-    id: 'naturalista_12_14',
-    label: 'Naturalista',
-    ageRange: '8º e 9º ano',
-    focus: 'Proporções, velocidade fluvial, área, volume e razões',
-  },
-];
+import { createInitialAdaptiveState } from './mathEngine';
 
 export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
   manaus: {
@@ -799,18 +784,11 @@ export const WORLD_BLOCKED_TRAILS: BlockedTrailSpec[] = [
 ];
 
 export function createInitialExpeditionState(
-  ageProfile: PersistedExpeditionState['ageProfile'] = 'cartografo_9_11',
+  gradeBand: GradeBand = DEFAULT_GRADE_BAND,
 ): PersistedExpeditionState {
   return {
-    ageProfile,
-    adaptive: {
-      profile: ageProfile,
-      level: ageProfile === 'mirim_5_8' ? 1 : 2,
-      streak: 0,
-      mistakes: 0,
-      hintsUsed: 0,
-      solvedCount: 0,
-    },
+    ageProfile: gradeBand,
+    adaptive: createInitialAdaptiveState(gradeBand),
     coins: 90,
     respect: 0,
     maxCargoKg: 42,
