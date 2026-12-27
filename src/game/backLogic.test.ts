@@ -5,6 +5,7 @@ import {
   canOpenPanelByShortcut,
   canShowUpdateNotice,
   resolveBackAction,
+  shouldPauseOnFullscreenExit,
   type BackAction,
   type BackContext,
 } from './backLogic';
@@ -66,4 +67,20 @@ test('the update notice waits for choices, calculations, fishing and attacks', (
   assert.equal(canShowUpdateNotice({ ...calm, modalType: 'boat_prep' }), false);
   assert.equal(canShowUpdateNotice({ ...calm, fishingActive: true }), false);
   assert.equal(canShowUpdateNotice({ ...calm, grappleActive: true }), false);
+});
+
+test('leaving fullscreen pauses only a free game', () => {
+  assert.equal(shouldPauseOnFullscreenExit(FREE_GAME), true);
+  const stays: Array<[string, Partial<BackContext>]> = [
+    ['title screen', { screen: 'title' }],
+    ['the pause itself, where its button left fullscreen', { modalType: 'pause' }],
+    ['a calculation', { modalType: 'feira_justa' }],
+    ['a mandatory dialog', { modalType: 'story_intro' }],
+    ['the tutorial', { tutorialOpen: true }],
+    ['fishing', { fishingActive: true }],
+    ['the details panel', { detailsOpen: true }],
+  ];
+  for (const [label, ctx] of stays) {
+    assert.equal(shouldPauseOnFullscreenExit({ ...FREE_GAME, ...ctx }), false, label);
+  }
 });

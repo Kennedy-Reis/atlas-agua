@@ -84,7 +84,7 @@ e desbloquear o próximo trecho até despertar os Guardiões.
 - **Histórias salvas:** são três espaços na tela inicial. Para mudar de um
   para outro, use "Trocar de história" na pausa.
 - **Tela cheia:** botão na tela inicial e na pausa, nos navegadores que
-  permitem.
+  permitem. Sair da tela cheia no meio do jogo (Esc ou voltar) pausa o jogo.
 
 Regras que o jogo ensina de verdade: pesca com **defeso** e **tamanho
 mínimo** (peixe pequeno e espécie protegida voltam para a água e rendem
@@ -97,6 +97,10 @@ Nenhum dado da criança é coletado ou enviado para fora do aparelho.
 - **Android e computador (Chrome, Edge):** botão "Instalar o jogo" na tela
   inicial, quando o navegador oferece a instalação.
 - **iPhone e iPad (Safari):** Compartilhar → Adicionar à Tela de Início.
+
+Se a instalação for cancelada, o botão some até o navegador oferecer de novo,
+o que costuma exigir recarregar a página: cada oferta do navegador só abre o
+diálogo uma vez.
 
 No iPhone e no iPad, o jogo instalado guarda as histórias separadas do Safari:
 as que foram salvas no Safari não aparecem no jogo instalado, e vice-versa. Vale
