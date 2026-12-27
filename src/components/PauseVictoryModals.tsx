@@ -46,7 +46,7 @@ export function PauseModal({
             onClick={onReturnToTitle}
             className="min-h-[48px] px-4 rounded-lg bg-[#e6dac3] text-[#241d15] text-xs font-semibold hover:bg-[#dacab0] cursor-pointer"
           >
-            Tela Inicial
+            Trocar de história
           </button>
           <button
             type="button"
@@ -99,7 +99,7 @@ export function PauseModal({
           <div className="flex flex-wrap items-center gap-2">
             {confirmingReset ? (
               <>
-                <span className="text-xs font-semibold text-[#9a2e23]">Apagar tudo?</span>
+                <span className="text-xs font-semibold text-[#9a2e23]">Apagar esta história e recomeçar?</span>
                 <button
                   type="button"
                   onClick={onResetExpedition}

@@ -128,7 +128,17 @@ export interface ForageSpotSpec {
   pos: [number, number];
 }
 
+/** Story screens the player must finish; saved so leaving the game never skips them. */
+export type StoryPendingStep =
+  | 'acelino'
+  | 'acelino_careiro'
+  | 'acelino_parintins'
+  | 'farol_parintins'
+  | 'final_atlas';
+
 export interface StoryState {
+  /** Reopened whenever the player is back in the game with no dialog open. */
+  pendingStep: StoryPendingStep | null;
   introSeen: boolean;
   atlasReceived: boolean;
   acelinoChoice: 'atalho' | 'caminho_do_rio' | null;
@@ -151,31 +161,35 @@ export interface StoryState {
 export type ActiveModal =
   | null
   | { type: 'story_intro' }
-  | { type: 'acelino' }
+  | { type: StoryPendingStep }
   | { type: 'farol_encontro' }
   | { type: 'feira_justa' }
-  | { type: 'acelino_careiro' }
   | { type: 'farol_careiro' }
   | { type: 'iara_defeso' }
   | { type: 'farol_novo_airao' }
   | { type: 'rota_curupira' }
   | { type: 'farol_itacoatiara' }
   | { type: 'festa_parintins' }
-  | { type: 'acelino_parintins' }
-  | { type: 'farol_parintins' }
-  | { type: 'final_atlas' }
   | { type: 'dialogue'; targetId: string }
   | { type: 'hold_challenge' }
   | { type: 'boat_prep' }
-  | { type: 'workshop' }
+  | { type: 'workshop'; returnTo?: GameOverModalState }
   | { type: 'fishing'; spotId: string; municipality: MunicipalityId }
   | { type: 'market'; municipality: MunicipalityId }
   | { type: 'inventory' }
   | { type: 'guardian_puzzle'; municipality: Exclude<MunicipalityId, 'manaus'> }
   | { type: 'atlas'; tab?: 'map' | 'pages' | 'missions'; pageId?: string }
   | { type: 'pause' }
-  | { type: 'gameover'; reason: 'hull' | 'timer'; phaseLabel: string }
+  | GameOverModalState
   | { type: 'victory' };
+
+export interface GameOverModalState {
+  type: 'gameover';
+  reason: 'hull' | 'timer';
+  phaseLabel: string;
+}
+
+export type ModalType = NonNullable<ActiveModal>['type'];
 
 export interface BoatUpgrades {
   engineLevel: 1 | 2 | 3;

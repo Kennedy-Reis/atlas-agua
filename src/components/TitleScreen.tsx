@@ -1,39 +1,81 @@
 import { useEffect, useState } from 'react';
 import { AGE_PROFILES } from '../data/worldData';
+import { MISSION_PHASES } from '../game/missionLogic';
+import type { SaveSlot, SlotId, SlotView } from '../game/saveSlots';
+import { DEFAULT_STORY_STATE, FAROIS_DA_ROTA, faroisAcesos } from '../game/storyLogic';
 import type { AgeProfile } from '../types/game';
 
 interface TitleScreenProps {
+  /** School year used by new stories; saved stories keep their own. */
   ageProfile: AgeProfile;
-  hasSavedProgress: boolean;
-  savedChapterLabel: string;
+  slots: SlotView[];
+  /** Highlighted slot, also started by Enter and Space. */
+  suggestedSlotId: SlotId | null;
   onSelectAgeProfile: (profile: AgeProfile) => void;
-  onStartNew: () => void;
-  onContinue: () => void;
+  onStartNew: (slotId: SlotId) => void;
+  onResume: (slotId: SlotId) => void;
+  onDelete: (slotId: SlotId) => void;
+}
+
+const primaryButton = 'bg-[#e5a93c] text-[#142019] font-semibold hover:bg-[#f0ba52]';
+const secondaryButton =
+  'bg-[#17382d] border border-[#f6efe2]/25 text-[#f6efe2] font-semibold hover:border-[#e5a93c]/60';
+
+function formatUpdatedAt(updatedAt: number): string {
+  return new Date(updatedAt).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function SlotSummary({ save }: { save: SaveSlot }) {
+  const { expedition, updatedAt } = save;
+  const lit = faroisAcesos(expedition.story ?? DEFAULT_STORY_STATE);
+  const year = AGE_PROFILES.find((p) => p.id === expedition.ageProfile)?.label;
+  return (
+    <>
+      <div className="text-xs text-[#e8dec9]">
+        Faróis {lit}/{FAROIS_DA_ROTA.length} · R$ {expedition.coins}
+        {year ? ` · ${year}` : ''}
+      </div>
+      <div className="text-[11px] text-[#cfe0d8]/85">
+        {expedition.story?.historiaCompleta
+          ? 'Rio Livre'
+          : MISSION_PHASES[expedition.missionPhase].chapterName}
+        {updatedAt > 0 ? ` · Salva em ${formatUpdatedAt(updatedAt)}` : ''}
+      </div>
+    </>
+  );
 }
 
 export function TitleScreen({
   ageProfile,
-  hasSavedProgress,
-  savedChapterLabel,
+  slots,
+  suggestedSlotId,
   onSelectAgeProfile,
   onStartNew,
-  onContinue,
+  onResume,
+  onDelete,
 }: TitleScreenProps) {
-  const [confirmingNew, setConfirmingNew] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState<SlotId | null>(null);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Enter' || e.code === 'Space') {
-        e.preventDefault();
-        if (hasSavedProgress) {
-          onContinue();
-        } else {
-          onStartNew();
-        }
-      }
+      if (e.code !== 'Enter' && e.code !== 'Space') return;
+      // A focused button (such as delete) must receive its own key press.
+      if (e.target instanceof Element && e.target.closest('button')) return;
+      const slot = slots.find((s) => s.slotId === suggestedSlotId);
+      if (!slot || confirmingDelete !== null) return;
+      e.preventDefault();
+      if (slot.status === 'ready') onResume(slot.slotId);
+      else if (slot.status === 'empty') onStartNew(slot.slotId);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hasSavedProgress, onContinue, onStartNew]);
+  }, [slots, suggestedSlotId, confirmingDelete, onResume, onStartNew]);
 
   return (
     // Spread out on tall screens; on short ones the column overflows downwards and scrolls.
@@ -79,10 +121,102 @@ export function TitleScreen({
           </p>
         </div>
 
+        {/* Save slots */}
+        <section className="space-y-2" aria-label="Histórias salvas">
+          <h2 className="text-xs font-medium text-[#d7ccb5]">
+            Histórias salvas neste navegador
+          </h2>
+          <ul className="space-y-2">
+            {slots.map((slot) => {
+              const suggested = slot.slotId === suggestedSlotId;
+              const mainStyle = suggested ? primaryButton : secondaryButton;
+              return (
+                <li
+                  key={slot.slotId}
+                  className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border bg-[#0e231c]/92 px-3.5 py-2.5 ${
+                    suggested ? 'border-[#e5a93c]' : 'border-[#f6efe2]/15'
+                  }`}
+                >
+                  <div className="min-w-0 flex-auto">
+                    <div className="text-sm font-semibold text-[#f6efe2]">História {slot.slotId}</div>
+                    {slot.status === 'ready' && <SlotSummary save={slot.save} />}
+                    {slot.status === 'empty' && (
+                      <div className="text-xs text-[#cfe0d8]/85">Espaço livre</div>
+                    )}
+                    {slot.status === 'unreadable' && (
+                      <div className="text-xs text-[#ffcf6b]">
+                        Não foi possível ler esta história nesta versão do jogo.
+                      </div>
+                    )}
+                  </div>
+
+                  {confirmingDelete === slot.slotId ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm text-[#ffe8e5]">
+                        Apagar a História {slot.slotId} para sempre?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmingDelete(null);
+                          onDelete(slot.slotId);
+                        }}
+                        className="min-h-[44px] px-4 rounded-lg bg-[#c9382b] text-white font-semibold text-sm cursor-pointer"
+                      >
+                        Sim, apagar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingDelete(null)}
+                        className={`min-h-[44px] px-4 rounded-lg text-sm cursor-pointer ${secondaryButton}`}
+                      >
+                        Voltar
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      {slot.status === 'ready' && (
+                        <button
+                          type="button"
+                          data-start={suggested || undefined}
+                          onClick={() => onResume(slot.slotId)}
+                          className={`min-h-[48px] px-5 rounded-lg text-sm transition-colors cursor-pointer ${mainStyle}`}
+                        >
+                          Continuar
+                        </button>
+                      )}
+                      {slot.status === 'empty' && (
+                        <button
+                          type="button"
+                          data-start={suggested || undefined}
+                          onClick={() => onStartNew(slot.slotId)}
+                          className={`min-h-[48px] px-5 rounded-lg text-sm transition-colors cursor-pointer ${mainStyle}`}
+                        >
+                          Nova história
+                        </button>
+                      )}
+                      {slot.status !== 'empty' && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingDelete(slot.slotId)}
+                          aria-label={`Apagar a História ${slot.slotId}`}
+                          className="min-h-[48px] px-3 rounded-lg text-sm font-medium text-[#ffb4a8] hover:bg-[#2c1712] cursor-pointer"
+                        >
+                          Apagar
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
         {/* Age-Group Selector */}
         <div className="space-y-2">
           <div className="text-xs font-medium text-[#d7ccb5]">
-            Ensino fundamental: escolha seu ano para os desafios de matemática do mundo real
+            Ano escolar para novas histórias (nas histórias salvas, a troca fica na pausa)
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Ano escolar">
             {AGE_PROFILES.map((p) => {
@@ -113,60 +247,6 @@ export function TitleScreen({
               );
             })}
           </div>
-        </div>
-
-        {/* Primary Action CTAs */}
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          {hasSavedProgress ? (
-            <>
-              <button
-                type="button"
-                data-start="true"
-                onClick={onContinue}
-                className="min-h-[48px] max-w-full px-6 py-3 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold text-sm hover:bg-[#f0ba52] transition-colors cursor-pointer"
-              >
-                Continuar a história ({savedChapterLabel})
-              </button>
-              {confirmingNew ? (
-                <span className="flex flex-wrap items-center gap-2 rounded-lg bg-[#2c1712]/95 border border-[#e04a3a]/70 px-3 py-2">
-                  <span className="text-sm text-[#ffe8e5]">
-                    Apagar o progresso salvo e começar do zero?
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onStartNew}
-                    className="min-h-[44px] px-4 py-2 rounded-lg bg-[#c9382b] text-white font-semibold text-sm cursor-pointer"
-                  >
-                    Sim, apagar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmingNew(false)}
-                    className="min-h-[44px] px-4 py-2 rounded-lg bg-[#17382d] border border-[#f6efe2]/25 text-[#f6efe2] font-semibold text-sm cursor-pointer"
-                  >
-                    Voltar
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmingNew(true)}
-                  className="min-h-[48px] px-5 py-3 rounded-lg bg-[#142c24] border border-[#f6efe2]/20 text-[#f6efe2] font-medium text-sm hover:border-[#e5a93c]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Nova Campanha
-                </button>
-              )}
-            </>
-          ) : (
-            <button
-              type="button"
-              data-start="true"
-              onClick={onStartNew}
-              className="px-7 py-3.5 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold text-sm hover:bg-[#f0ba52] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Começar a história
-            </button>
-          )}
         </div>
       </div>
 
