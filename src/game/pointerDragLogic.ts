@@ -24,15 +24,15 @@ export class PointerDragTracker {
     this.travel = 0;
   }
 
-  /** Returns the horizontal delta to apply to the camera (0 for other pointers). */
-  move(pointerId: number, x: number, y: number): number {
-    if (this.pointerId !== pointerId) return 0;
+  /** Returns the travel (px) to apply to the camera (zero for other pointers). */
+  move(pointerId: number, x: number, y: number): { dx: number; dy: number } {
+    if (this.pointerId !== pointerId) return { dx: 0, dy: 0 };
     const dx = x - this.lastX;
     const dy = y - this.lastY;
     this.lastX = x;
     this.lastY = y;
     this.travel += Math.hypot(dx, dy);
-    return dx;
+    return { dx, dy };
   }
 
   /** Ends the drag. Returns true only when the tracked pointer made a tap. */
