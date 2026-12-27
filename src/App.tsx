@@ -10,6 +10,8 @@ import { InventoryModal } from './components/InventoryModal';
 import { MarketModal } from './components/MarketModal';
 import { GameOverModal, PauseModal, VictoryModal } from './components/PauseVictoryModals';
 import { TitleScreen } from './components/TitleScreen';
+import { TouchControls, type VirtualInput } from './components/TouchControls';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import { WorkshopModal } from './components/WorkshopModal';
 import { updateAdaptiveState } from './data/mathEngine';
 import {
@@ -91,7 +93,7 @@ export default function App() {
 
   const initialSaved = useMemo(() => loadSavedState(), []);
   const [expedition, setExpedition] = useState<PersistedExpeditionState>(
-    () => initialSaved ?? createInitialExpeditionState('cartografo_9_11'),
+    () => initialSaved ?? createInitialExpeditionState('mirim_5_8'),
   );
   const [hasSavedProgress, setHasSavedProgress] = useState<boolean>(() =>
     Boolean(
@@ -105,11 +107,14 @@ export default function App() {
 
   const [screen, setScreen] = useState<GameScreen>(() => (autostart ? 'playing' : 'title'));
   const [modal, setModal] = useState<ActiveModal>(null);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [dockCollapsed, setDockCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [missionBanner, setMissionBanner] = useState<MissionBannerEvent | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [engineLoading, setEngineLoading] = useState(true);
+  const [engineFailed, setEngineFailed] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
 
   const [telemetry, setTelemetry] = useState<LiveTelemetry>({
     playerMode: 'foot',
@@ -186,6 +191,24 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [expedition]);
+
+  const telemetryRef = useRef(telemetry);
+  telemetryRef.current = telemetry;
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (screen !== 'playing') return;
+      const t = telemetryRef.current;
+      setExpedition((prev) => {
+        const pos = { x: t.playerX, z: t.playerZ, mode: t.playerMode, yaw: t.headingRad };
+        const old = prev.playerPosition;
+        if (old && Math.hypot(old.x - pos.x, old.z - pos.z) < 0.5 && old.mode === pos.mode) {
+          return prev;
+        }
+        return { ...prev, playerPosition: pos };
+      });
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [screen]);
 
   const expeditionItemsWeightKg = useMemo(
     () =>
@@ -573,12 +596,16 @@ export default function App() {
     handleCastFishingLine,
   ]);
 
-  // Mount isolated Three.js engine ONCE
+  // Mount isolated Three.js engine ONCE (deferido p/ tela de carregamento pintar antes)
   useEffect(() => {
     const mountEl = canvasMountRef.current;
     if (!mountEl) return;
-
-    const engine = new AmazonWorldEngine(mountEl, engineSyncState, {
+    let engine: AmazonWorldEngine | null = null;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      try {
+        engine = new AmazonWorldEngine(mountEl, engineSyncState, {
       onTelemetry: (t) => setTelemetry(t),
       onInteract: (hint) => callbacksRef.current.onInteract(hint),
       onModeChanged: (mode) => {
@@ -605,9 +632,26 @@ export default function App() {
       onContextLost: (lost) => setContextLost(lost),
     });
 
-    engineRef.current = engine;
+        engineRef.current = engine;
+        // Continuar onde parou: restaura posição/modo salvos, se a engine suportar.
+        const savedPos = initialSaved?.playerPosition;
+        if (savedPos && hasSavedProgress) {
+          const eng = engine as unknown as {
+            restorePlayerState?: (p: typeof savedPos) => void;
+          };
+          eng.restorePlayerState?.(savedPos);
+        }
+        setEngineLoading(false);
+      } catch (err) {
+        console.error('[Atlas das Águas] falha ao iniciar o mundo 3D:', err);
+        setEngineLoading(false);
+        setEngineFailed(true);
+      }
+    }, 60);
     return () => {
-      engine.dispose();
+      cancelled = true;
+      window.clearTimeout(timer);
+      engine?.dispose();
       engineRef.current = null;
     };
     // Intentionally mounted once for stable WebGL lifecycle
@@ -682,10 +726,11 @@ export default function App() {
     engineRef.current?.resetToManaus();
     setModal(null);
     setScreen('playing');
+    if (!expedition.tutorialSeen) setShowTutorial(true);
     showMissionBanner({
       kind: 'started',
       title: MISSION_PHASES.fase1_porto.title,
-      subtitle: 'Fale com Dona Raimunda no feixe dourado [E] e prepare o barco!',
+      subtitle: 'Fale com Dona Raimunda no feixe dourado e prepare o barco!',
     });
   };
 
@@ -732,7 +777,7 @@ export default function App() {
     selectedIds: string[],
     _totalWeightKg: number,
     maxCargoKg: number,
-    remainingCoins: number,
+    totalCostCoins: number,
     fuelBonus: number,
     usedHint: boolean,
   ) => {
@@ -746,7 +791,7 @@ export default function App() {
         ...prev,
         selectedItemIds: selectedIds,
         maxCargoKg,
-        coins: Math.max(prev.coins, remainingCoins) + phaseMeta.rewardCoins,
+        coins: Math.max(0, prev.coins - totalCostCoins) + phaseMeta.rewardCoins,
         respect: prev.respect + phaseMeta.rewardRespect,
         maxFuel: 100 + fuelBonus,
         fuel: 100 + fuelBonus,
@@ -771,7 +816,7 @@ export default function App() {
     showMissionBanner({
       kind: 'passed',
       title: 'Barco Pronto · Selo I!',
-      subtitle: 'Acelere [W] + Turbo [SHIFT] e cruze os 5 portais dourados!',
+      subtitle: 'Acelere [W] + Turbo e cruze os 5 portais dourados!',
       rewardCoins: phaseMeta.rewardCoins,
       rewardRespect: phaseMeta.rewardRespect,
     });
@@ -1063,6 +1108,49 @@ export default function App() {
         </div>
       )}
 
+      {/* Tela de carregamento / falha amigável do mundo 3D */}
+      {engineLoading && (
+        <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-[#0d221c] text-[#f6efe2] p-6 text-center">
+          <div className="text-6xl animate-bounce" aria-hidden="true">🛶</div>
+          <h1 className="text-2xl font-bold text-[#e5a93c]" style={{ fontFamily: 'var(--font-display)' }}>
+            Preparando o rio…
+          </h1>
+          <p className="text-sm text-[#d7ccb5] max-w-sm">
+            Enchendo o tanque, amarrando a rede e chamando os botos. Já já a expedição começa.
+          </p>
+        </div>
+      )}
+      {engineFailed && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d221c] text-[#f6efe2] p-6">
+          <div className="max-w-md text-center space-y-4">
+            <div className="text-5xl" aria-hidden="true">🌧️</div>
+            <h1 className="text-2xl font-bold text-[#e5a93c]" style={{ fontFamily: 'var(--font-display)' }}>
+              O rio não abriu neste aparelho
+            </h1>
+            <p className="text-sm leading-relaxed text-[#d7ccb5]">
+              O navegador não conseguiu iniciar o mundo 3D (WebGL). Seu progresso continua salvo.
+              Tente recarregar, fechar outras abas ou usar outro navegador.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="min-h-[48px] px-6 py-3 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold cursor-pointer"
+            >
+              Tentar de novo
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showTutorial && screen === 'playing' && (
+        <TutorialOverlay
+          onDone={() => {
+            setShowTutorial(false);
+            setExpedition((prev) => ({ ...prev, tutorialSeen: true }));
+          }}
+        />
+      )}
+
       {/* Title Screen */}
       {screen === 'title' && (
         <TitleScreen
@@ -1127,6 +1215,21 @@ export default function App() {
             setExpedition((prev) => ({ ...prev, trackedMunicipality: id }));
             showToast(`GPS fluvial traçado para ${MUNICIPALITIES[id].name}`);
           }}
+        />
+      )}
+
+      {screen === 'playing' && !modal && !showTutorial && (
+        <TouchControls
+          mode={telemetry.playerMode}
+          canInteract={Boolean(telemetry.interactable)}
+          interactLabel={telemetry.interactable?.label}
+          onInput={(input: VirtualInput) => {
+            const eng = engineRef.current as unknown as {
+              setVirtualInput?: (i: VirtualInput) => void;
+            } | null;
+            eng?.setVirtualInput?.(input);
+          }}
+          onInteract={() => engineRef.current?.triggerInteract()}
         />
       )}
 

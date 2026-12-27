@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { ATLAS_PAGES, MUNICIPALITIES, MUNICIPALITY_ORDER } from '../data/worldData';
+import {
+  ATLAS_PAGES,
+  MUNICIPALITIES,
+  MUNICIPALITY_ORDER,
+  WORLD_FOREST_CENTERS,
+  WORLD_RIVER_POIS,
+} from '../data/worldData';
 import { MISSION_PHASES, PHASE_SEQUENCE } from '../game/missionLogic';
 import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type { GuardianSealId, LiveTelemetry, MissionPhaseId, MunicipalityId } from '../types/game';
@@ -19,10 +25,10 @@ interface AtlasModalProps {
 }
 
 function worldToMapSvg(x: number, z: number): { cx: number; cy: number } {
-  // World coords roughly [-110..110] -> SVG [0..520] x [0..320]
-  const cx = 260 + x * 2.1;
-  const cy = 165 + z * 1.55;
-  return { cx: Math.max(30, Math.min(490, cx)), cy: Math.max(25, Math.min(295, cy)) };
+  // Expanded world: x roughly [-250..260], z roughly [-240..190] -> SVG 520x320
+  const cx = 260 + x * 0.9;
+  const cy = 158 + (z + 20) * 0.62;
+  return { cx: Math.max(36, Math.min(484, cx)), cy: Math.max(28, Math.min(292, cy)) };
 }
 
 export function AtlasModal({
@@ -193,7 +199,7 @@ export function AtlasModal({
                 <svg viewBox="0 0 520 320" className="w-full h-auto rounded-lg bg-[#d9e5dc]">
                   {/* Rio Negro dark blue-teal channel (NW -> Center) */}
                   <path
-                    d="M 40 20 Q 150 70 260 165 T 495 190"
+                    d="M 62 26 Q 120 56 260 170 T 500 212"
                     fill="none"
                     stroke="#1c4445"
                     strokeWidth="36"
@@ -202,7 +208,7 @@ export function AtlasModal({
                   />
                   {/* Rio Solimões warm ochre channel (SW -> Encontro das Águas -> Amazonas) */}
                   <path
-                    d="M 20 295 Q 130 235 235 182 T 505 205"
+                    d="M 18 302 Q 89 254 235 190 T 505 212"
                     fill="none"
                     stroke="#b98b56"
                     strokeWidth="34"
@@ -211,7 +217,7 @@ export function AtlasModal({
                   />
                   {/* Encontro das Águas dashed highlight */}
                   <path
-                    d="M 110 245 Q 200 205 290 185"
+                    d="M 96 252 Q 190 208 292 188"
                     fill="none"
                     stroke="#f6efe2"
                     strokeWidth="2"
@@ -219,13 +225,13 @@ export function AtlasModal({
                   />
 
                   {/* River labels */}
-                  <text x="58" y="34" fill="#f6efe2" fontSize="9.5" fontFamily="IBM Plex Mono">
+                  <text x="52" y="40" fill="#f6efe2" fontSize="9.5" fontFamily="IBM Plex Mono">
                     RIO NEGRO
                   </text>
-                  <text x="155" y="292" fill="#5e4120" fontSize="9.5" fontWeight="600" fontFamily="IBM Plex Mono">
+                  <text x="120" y="300" fill="#5e4120" fontSize="9.5" fontWeight="600" fontFamily="IBM Plex Mono">
                     RIO SOLIMÕES
                   </text>
-                  <text x="342" y="156" fill="#184749" fontSize="9.5" fontWeight="600" fontFamily="IBM Plex Mono">
+                  <text x="352" y="168" fill="#184749" fontSize="9.5" fontWeight="600" fontFamily="IBM Plex Mono">
                     RIO AMAZONAS
                   </text>
 
@@ -234,7 +240,10 @@ export function AtlasModal({
                     const m = MUNICIPALITIES[id];
                     const b = MUNICIPALITY_BIOMES[id];
                     const pt = worldToMapSvg(m.islandCenter[0], m.islandCenter[1]);
-                    const fPt = worldToMapSvg(b.forestCenter[0], b.forestCenter[1]);
+                    const fPt = worldToMapSvg(
+                      WORLD_FOREST_CENTERS[id][0],
+                      WORLD_FOREST_CENTERS[id][1],
+                    );
                     const isTracked = trackedMunicipality === id;
                     const done = seals[id];
                     return (
@@ -246,7 +255,7 @@ export function AtlasModal({
                         <circle
                           cx={fPt.cx}
                           cy={fPt.cy}
-                          r={18}
+                          r={13}
                           fill="#205234"
                           fillOpacity="0.65"
                           stroke="#387d52"
@@ -255,7 +264,7 @@ export function AtlasModal({
                         <circle
                           cx={pt.cx}
                           cy={pt.cy}
-                          r={isTracked ? 20 : 16}
+                          r={isTracked ? 17 : 14}
                           fill={done ? '#1f7a58' : '#2a453b'}
                           stroke={isTracked ? '#e5a93c' : '#f6efe2'}
                           strokeWidth={isTracked ? 3.5 : 2}
@@ -287,6 +296,36 @@ export function AtlasModal({
                           {m.distanceFromManausKm === 0
                             ? 'Base Central'
                             : `${m.distanceFromManausKm} km de Manaus`}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* River POIs between ports (comunidades, furos, pesqueiros) */}
+                  {WORLD_RIVER_POIS.map((poi) => {
+                    const pt = worldToMapSvg(poi.pos[0], poi.pos[1]);
+                    return (
+                      <g key={poi.id}>
+                        <circle
+                          cx={pt.cx}
+                          cy={pt.cy}
+                          r={poi.kind === 'comunidade' ? 5 : 4}
+                          fill={poi.kind === 'pesca' ? '#7fd4c9' : '#e5c87a'}
+                          stroke="#5c4a26"
+                          strokeWidth="1"
+                        />
+                        <text
+                          x={pt.cx}
+                          y={pt.cy - 8}
+                          textAnchor="middle"
+                          fill="#3f3326"
+                          stroke="#e6dbc4"
+                          strokeWidth="2.5"
+                          paintOrder="stroke"
+                          fontSize="7.5"
+                          fontFamily="IBM Plex Mono"
+                        >
+                          {poi.name.replace('Comunidade ', '').replace('Pesqueiro ', '')}
                         </text>
                       </g>
                     );

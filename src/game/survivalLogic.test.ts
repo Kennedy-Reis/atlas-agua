@@ -84,7 +84,7 @@ test('sprinting and flashlight drain energy, flashlight shuts off at zero, and r
   assert.ok(rest.vitals.energy > 0);
 });
 
-test('poison drains health until antidote is consumed and food restores hunger and health', () => {
+test('poison drains slowly for a child, first-aid kit only stabilizes (never cures), food restores', () => {
   const poisonedState: SurvivalVitalsState = {
     health: 70,
     hunger: 50,
@@ -101,16 +101,31 @@ test('poison drains health until antidote is consumed and food restores hunger a
   });
   assert.ok(ticked.vitals.health < 70);
 
-  const cured = consumeAntidote(ticked.vitals, 2);
-  assert.equal(cured.used, true);
-  assert.equal(cured.antidoteCount, 1);
-  assert.equal(cured.vitals.poisoned, false);
+  // Kit de primeiros socorros NÃO cura picada: estabiliza e manda ao hospital.
+  const stabilized = consumeAntidote(ticked.vitals, 2);
+  assert.equal(stabilized.used, true);
+  assert.equal(stabilized.antidoteCount, 1);
+  assert.equal(stabilized.vitals.poisoned, true, 'continua envenenado: soro é só no hospital');
+  assert.equal(stabilized.stabilized, true);
+  assert.equal(stabilized.needsHospital, true);
+  assert.match(stabilized.message, /hospital/i);
+  assert.ok((stabilized.vitals.poisonStabilizedSecLeft ?? 0) > 0);
 
-  const fed = consumeFoodRation(cured.vitals, 2);
+  // Estabilizado, o veneno quase não piora enquanto espera ajuda.
+  const afterKit = tickSurvivalVitals(stabilized.vitals, {
+    dt: 0.25,
+    isOnFoot: true,
+    isMoving: false,
+    isSprinting: false,
+    isGrappled: false,
+  });
+  assert.ok(stabilized.vitals.health - afterKit.vitals.health < 0.05);
+
+  const fed = consumeFoodRation(stabilized.vitals, 2);
   assert.equal(fed.used, true);
   assert.equal(fed.foodCount, 1);
-  assert.ok(fed.vitals.hunger > cured.vitals.hunger);
-  assert.ok(fed.vitals.health > cured.vitals.health);
+  assert.ok(fed.vitals.hunger > stabilized.vitals.hunger);
+  assert.ok(fed.vitals.health > stabilized.vitals.health);
 });
 
 test('jacare advances when player approaches and retreats when sprinting or flashlight hits it', () => {
@@ -183,7 +198,7 @@ test('sucuri grapples close player and repeated key presses break free', () => {
   assert.equal(prog, 100);
 });
 
-test('jararaca inflicts venom on close strike and defeat drops non-essential cargo safely', () => {
+test('jararaca inflicts venom on close strike and fainting costs no cargo, coins or food', () => {
   const bite = evaluateWildlifeAI({
     kind: 'jararaca',
     distToPlayer: 2.0,
@@ -198,15 +213,97 @@ test('jararaca inflicts venom on close strike and defeat drops non-essential car
   assert.equal(bite.inflictPoison, true);
   assert.ok(bite.inflictBiteDamage > 0);
 
+  // Desmaio não é derrota punitiva: nada se perde além de tempo.
   const penalty = computeDefeatCargoPenalty({
     selectedItemIds: ['bussola_solar', 'sonda_fluvial', 'cesta_farinha'],
     essentialItemIds: ['bussola_solar', 'sonda_fluvial', 'lanterna_igapo'],
     coins: 200,
     foodCount: 3,
   });
-  assert.equal(penalty.lostItemId, 'cesta_farinha');
-  assert.deepEqual(penalty.selectedItemIds, ['bussola_solar', 'sonda_fluvial']);
-  assert.equal(penalty.lostCoins, 40);
-  assert.equal(penalty.coins, 160);
-  assert.equal(penalty.foodCount, 2);
+  assert.equal(penalty.lostItemId, null);
+  assert.deepEqual(penalty.selectedItemIds, ['bussola_solar', 'sonda_fluvial', 'cesta_farinha']);
+  assert.equal(penalty.lostCoins, 0);
+  assert.equal(penalty.coins, 200);
+  assert.equal(penalty.foodCount, 3);
+});
+
+test('ninguém morre: veneno/fome levam a desmaio no porto, e o perigo escala por idade', () => {
+  // Veneno sem kit: mirim demora muito mais que naturalista para desmaiar,
+  // e em nenhum caso a vida chega a zero ou `died` vira true.
+  const timeToFaint = (ageProfile: 'mirim_5_8' | 'naturalista_12_14'): number => {
+    let vitals: SurvivalVitalsState = {
+      health: 100,
+      hunger: 100,
+      energy: 100,
+      poisoned: true,
+      flashlightOn: false,
+    };
+    for (let t = 0; t < 3600; t += 0.25) {
+      const res = tickSurvivalVitals(vitals, {
+        dt: 0.25,
+        isOnFoot: true,
+        isMoving: false,
+        isSprinting: false,
+        isGrappled: false,
+        ageProfile,
+      });
+      vitals = res.vitals;
+      assert.equal(res.died, false, 'nunca morre');
+      assert.ok(vitals.health > 0, 'vida nunca chega a zero');
+      if (res.fainted) {
+        assert.equal(res.faintReason, 'veneno');
+        assert.match(res.recoveryMessage ?? '', /acordou no porto/);
+        assert.equal(vitals.poisoned, false, 'resgate leva ao hospital');
+        return t;
+      }
+    }
+    throw new Error('não desmaiou');
+  };
+  const mirimTime = timeToFaint('mirim_5_8');
+  const naturalistaTime = timeToFaint('naturalista_12_14');
+  assert.ok(mirimTime > 60, `mirim tem tempo de sobra para pedir ajuda: ${mirimTime}s`);
+  assert.ok(mirimTime > naturalistaTime * 1.8, 'perigo escala por idade');
+
+  // Sem perfil informado, o padrão é o seguro (mirim), não o letal.
+  const defaultTick = tickSurvivalVitals(
+    { health: 100, hunger: 100, energy: 100, poisoned: true, flashlightOn: false },
+    { dt: 0.25, isOnFoot: true, isMoving: false, isSprinting: false, isGrappled: false },
+  );
+  const mirimTick = tickSurvivalVitals(
+    { health: 100, hunger: 100, energy: 100, poisoned: true, flashlightOn: false },
+    {
+      dt: 0.25,
+      isOnFoot: true,
+      isMoving: false,
+      isSprinting: false,
+      isGrappled: false,
+      ageProfile: 'mirim_5_8',
+    },
+  );
+  assert.equal(defaultTick.vitals.health, mirimTick.vitals.health);
+
+  // Fome extrema também desmaia em vez de matar.
+  let starvingVitals: SurvivalVitalsState = {
+    health: 30,
+    hunger: 0,
+    energy: 50,
+    poisoned: false,
+    flashlightOn: false,
+  };
+  let fainted = false;
+  for (let i = 0; i < 2000 && !fainted; i++) {
+    const res = tickSurvivalVitals(starvingVitals, {
+      dt: 0.25,
+      isOnFoot: true,
+      isMoving: true,
+      isSprinting: false,
+      isGrappled: false,
+      ageProfile: 'mirim_5_8',
+    });
+    starvingVitals = res.vitals;
+    assert.equal(res.died, false);
+    fainted = res.fainted;
+  }
+  assert.equal(fainted, true);
+  assert.ok(starvingVitals.health > 0);
 });

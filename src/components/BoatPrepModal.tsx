@@ -13,7 +13,7 @@ interface BoatPrepModalProps {
     selectedIds: string[],
     totalWeightKg: number,
     maxCargoKg: number,
-    remainingCoins: number,
+    totalCostCoins: number,
     fuelBonus: number,
     usedHint: boolean,
   ) => void;
@@ -85,7 +85,7 @@ export function BoatPrepModal({
       selected,
       totalWeight,
       rules.maxCargoKg,
-      rules.budget - totalCost,
+      totalCost,
       fuelBonus,
       showHint,
     );

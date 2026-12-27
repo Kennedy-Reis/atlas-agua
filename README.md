@@ -62,3 +62,20 @@ Tecnologias: React, TypeScript, Three.js para o 3D, Vite e Tailwind CSS.
 Ainda sem licença definida. Até o autor escolher uma, todos os direitos
 estão reservados: o código pode ser lido, mas não reutilizado ou
 redistribuído sem permissão.
+
+## Como jogar
+
+O loop do jogo: navegar pelo rio, descobrir um porto, pescar e negociar na
+feira, resolver a matemática da viagem (carga, rota, combustível, orçamento)
+e desbloquear o próximo trecho até despertar os Guardiões.
+
+- **Celular:** joystick virtual para andar e navegar, botão TURBO/CORRER e
+  botão grande para interagir. Arraste a tela para olhar em volta.
+- **Computador:** WASD ou setas, SHIFT para turbo/correr, E para interagir,
+  M abre o Atlas, I a mochila, Esc pausa.
+
+Regras que o jogo ensina de verdade: pesca com **defeso** e **tamanho
+mínimo** (peixe pequeno e espécie protegida voltam para a água e rendem
+respeito), a conta da feira é exatamente o valor pago ou recebido, e o
+progresso — incluindo onde você parou no rio — fica salvo neste navegador.
+Nenhum dado da criança é coletado ou enviado para fora do aparelho.

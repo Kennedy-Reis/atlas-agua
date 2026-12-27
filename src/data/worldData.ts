@@ -61,10 +61,10 @@ export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
     sealTitle: 'Selo II · Guardiã das Águas',
     pillarName: 'Ecologicamente Adequado',
     distanceFromManausKm: 28,
-    islandCenter: [-76, 54],
+    islandCenter: [-190, 135],
     islandRadius: 20,
-    pierPosition: [-60, 42],
-    boatDockPosition: [-55, 38],
+    pierPosition: [-174, 123],
+    boatDockPosition: [-169, 119],
     boatDockHeading: -2.35,
     accentHex: '#26C6B8',
   },
@@ -72,31 +72,31 @@ export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
     id: 'novo_airao',
     name: 'Novo Airão',
     regionSubtitle: 'Arquipélago de Anavilhanas · Floresta de Igapó',
-    riverName: 'Alto Rio Negro',
+    riverName: 'Baixo Rio Negro',
     guardianName: 'Curupira & Boto-Cor-de-Rosa',
     sealTitle: 'Selo III · Guardião da Floresta',
     pillarName: 'Socialmente Justo',
     distanceFromManausKm: 115,
-    islandCenter: [-62, -74],
+    islandCenter: [-155, -185],
     islandRadius: 21,
-    pierPosition: [-46, -60],
-    boatDockPosition: [-42, -55],
+    pierPosition: [-139, -171],
+    boatDockPosition: [-135, -166],
     boatDockHeading: -0.78,
     accentHex: '#4FA85D',
   },
   parintins: {
     id: 'parintins',
     name: 'Parintins',
-    regionSubtitle: 'Ilha Tupinambarana & Cachoeiras da Iara',
+    regionSubtitle: 'Ilha Tupinambarana · Rio Amazonas · Festival dos Bois Garantido e Caprichoso',
     riverName: 'Rio Amazonas',
     guardianName: 'Iara & Coração da Amazônia',
     sealTitle: 'Selo IV · Harmonia das Águas',
     pillarName: 'Politicamente Equilibrado',
     distanceFromManausKm: 369,
-    islandCenter: [80, 20],
+    islandCenter: [200, 50],
     islandRadius: 23,
-    pierPosition: [58, 16],
-    boatDockPosition: [52, 15],
+    pierPosition: [178, 46],
+    boatDockPosition: [172, 45],
     boatDockHeading: 1.45,
     accentHex: '#D45B3E',
   },
@@ -107,6 +107,52 @@ export const MUNICIPALITY_ORDER: MunicipalityId[] = [
   'careiro',
   'novo_airao',
   'parintins',
+];
+
+/**
+ * Centros das florestas (hinterland) de cada município, já deslocados junto
+ * com os portos na expansão do mundo (2,5x a partir de Manaus).
+ * Fonte única de coordenadas: engine, assets e Atlas leem daqui.
+ * (MUNICIPALITY_BIOMES em survivalLogic guarda só dificuldade/multiplicadores;
+ * o forestCenter de lá está defasado e não deve ser usado para posição.)
+ */
+export const WORLD_FOREST_CENTERS: Record<MunicipalityId, [number, number]> = {
+  manaus: [2, -22],
+  careiro: [-212, 155],
+  novo_airao: [-179, -205],
+  parintins: [226, 58],
+};
+
+/** Limites navegáveis do mundo expandido (unidades de mundo). */
+export const WORLD_BOUNDS = { minX: -310, maxX: 330, minZ: -300, maxZ: 260 } as const;
+
+export type RiverPoiKind = 'comunidade' | 'ilha' | 'pesca';
+
+export interface RiverPoiSpec {
+  id: string;
+  name: string;
+  kind: RiverPoiKind;
+  pos: [number, number];
+  /** Raio da ilhazinha decorativa (colisão do barco usa radius + margem). */
+  radius: number;
+}
+
+/**
+ * Pontos de interesse entre os portos: comunidades ribeirinhas, ilhas de
+ * furo e pesqueiros ao longo das rotas Manaus<->Careiro/Novo Airão/Parintins.
+ * Decorativos e descobríveis navegando (toast na primeira aproximação).
+ */
+export const WORLD_RIVER_POIS: RiverPoiSpec[] = [
+  { id: 'poi_janauari', name: 'Comunidade do Janauari', kind: 'comunidade', pos: [-58, 74], radius: 10 },
+  { id: 'poi_furo_paracuuba', name: 'Furo do Paracuúba', kind: 'ilha', pos: [-134, 78], radius: 8 },
+  { id: 'poi_pesqueiro_encontro', name: 'Pesqueiro do Encontro das Águas', kind: 'pesca', pos: [-88, 44], radius: 6 },
+  { id: 'poi_sao_jose_negro', name: 'Comunidade São José do Rio Negro', kind: 'comunidade', pos: [-46, -64], radius: 10 },
+  { id: 'poi_furos_anavilhanas', name: 'Furos de Anavilhanas', kind: 'ilha', pos: [-100, -130], radius: 9 },
+  { id: 'poi_pesqueiro_igapo', name: 'Pesqueiro do Igapó', kind: 'pesca', pos: [-72, -104], radius: 6 },
+  { id: 'poi_itacoatiara', name: 'Itacoatiara', kind: 'comunidade', pos: [82, 80], radius: 11 },
+  { id: 'poi_uatuma', name: 'Comunidade do Uatumã', kind: 'comunidade', pos: [132, 6], radius: 9 },
+  { id: 'poi_pesqueiro_amazonas', name: 'Pesqueiro dos Pirarucus', kind: 'pesca', pos: [44, 64], radius: 6 },
+  { id: 'poi_manaquiri', name: 'Comunidade do Manaquiri', kind: 'comunidade', pos: [-196, -28], radius: 9 },
 ];
 
 export const EXPEDITION_ITEMS: ExpeditionItem[] = [
@@ -184,12 +230,12 @@ export const DIALOGUES: Record<string, DialogueSpeaker> = {
     municipality: 'manaus',
     greeting: [
       'Denis, meu neto querido! Que alegria ver o atlas do Professor Samuel em suas mãos. Desde cedo ouvi o canto do uirapuru sobre o trapiche — sinal de boa travessia!',
-      'Seu avô dizia sempre: "Para cuidar da Amazônia, precisamos, antes, compreendê-la." E tudo começa no porto, sabendo equilibrar o barco e os recursos com sabedoria.',
+      'Seu avô, inspirado nas ideias de Samuel Benchimol, dizia sempre que para cuidar da Amazônia precisamos, antes, compreendê-la. E tudo começa no porto, sabendo equilibrar o barco e os recursos com sabedoria.',
       'Antes de zarpar rumo a Careiro da Várzea, Novo Airão e Parintins, venha à prancheta de embarque escolher os instrumentos essenciais sem estourar o orçamento nem afundar a linha d\'água!',
     ],
     afterSealLines: [
       'O barco "Esperança do Negro" está tinindo, equilibrado e abastecido! O Selo de Manaus já brilha no seu Atlas.',
-      'Suba no barco no trapiche com [E]. Rumo ao sudoeste fica Careiro da Várzea e o Encontro das Águas — onde a Cobra Grande guarda os segredos dos dois rios!',
+      'Suba no barco no trapiche com. Atravessando o rio rumo ao sudeste fica Careiro da Várzea e o Encontro das Águas — onde a Cobra Grande guarda os segredos dos dois rios!',
     ],
     actionLabel: 'Preparar o Barco no Porto',
     actionType: 'boat_prep',
@@ -207,7 +253,7 @@ export const DIALOGUES: Record<string, DialogueSpeaker> = {
     ],
     afterSealLines: [
       'Olhe só o brilho da Boiúna sobre as águas! Você compreendeu o equilíbrio ecológico do encontro dos rios.',
-      'Se quiser reabastecer o barco, pode contar comigo. Depois, navegue ao norte pelo Rio Negro até Novo Airão e as ilhas alagadas de Anavilhanas!',
+      'Se quiser reabastecer o barco, pode contar comigo. Depois, suba o Baixo Rio Negro rumo ao noroeste até Novo Airão e as ilhas alagadas de Anavilhanas!',
     ],
     actionLabel: 'Ativar Santuário da Cobra Grande',
     actionType: 'guardian_puzzle',
@@ -225,7 +271,7 @@ export const DIALOGUES: Record<string, DialogueSpeaker> = {
     ],
     afterSealLines: [
       'O Curupira abriu a névoa de Anavilhanas! Você provou que logística, respeito à floresta e justiça social caminham juntos.',
-      'Agora desça o grande rio rumo ao leste, até a Ilha Tupinambarana em Parintins, onde as cachoeiras da Iara guardam o Coração da Amazônia!',
+      'Agora desça o grande rio rumo ao leste, até a Ilha Tupinambarana em Parintins, terra do Festival Folclórico dos bois Garantido e Caprichoso, onde a Iara guarda o Coração da Amazônia!',
     ],
     actionLabel: 'Enfrentar a Trilha do Curupira',
     actionType: 'guardian_puzzle',
@@ -237,8 +283,8 @@ export const DIALOGUES: Record<string, DialogueSpeaker> = {
     role: 'Guardiã das Lendas · Parintins (Ilha Tupinambarana)',
     municipality: 'parintins',
     greeting: [
-      'A Ilha Tupinambarana te recebe em festa, Denis! Aqui em Parintins, o azul e o vermelho se unem no compasso dos tambores para celebrar todas as lendas da nossa Amazônia.',
-      'Nas águas cristalinas desta cachoeira canta a Iara, a Mãe d\'Água. Ela só desperta o Coração da Amazônia quando os quatro pilares do seu avô vibram em perfeita proporção.',
+      'A Ilha Tupinambarana te recebe em festa, Denis! Aqui em Parintins, no Rio Amazonas, o boi Garantido, de vermelho e branco, disputa com o boi Caprichoso, de azul e preto, no maior festival folclórico da Amazônia!',
+      'Nas águas do Rio Amazonas, em frente à ilha, canta a Iara, a Mãe d\'Água da lenda. Ela só desperta o Coração da Amazônia quando os quatro pilares do seu avô vibram em perfeita proporção.',
       'Aproxime-se do Altar da Iara para afinar os cristais d\'água e revelar o segredo final do Atlas!',
     ],
     afterSealLines: [
@@ -262,9 +308,9 @@ export const ATLAS_PAGES: AtlasPage[] = [
     legendText:
       'Na mesa do ateliê em Manaus, o Professor Samuel deixou uma bússola desenhada com quatro pontas douradas. Ela lembra que a Amazônia não é um museu vazio: é casa viva de milhões de pessoas.',
     samuelNote:
-      '"Para cuidar da Amazônia, precisamos, antes, compreendê-la. Todo projeto duradouro precisa ser economicamente viável, ecologicamente adequado, socialmente justo e politicamente equilibrado."',
+      'Frase de homenagem do jogo, inspirada nas ideias de Samuel Benchimol (não é citação literal): cuidar da Amazônia pede projetos economicamente viáveis, ecologicamente adequados, socialmente justos e politicamente equilibrados.',
     mathInsight: 'Equilíbrio de sistemas: somas de recursos, limites de carga e orçamento sustentável.',
-    pillarTag: 'Legado Samuel Benchimol & Denis Minev',
+    pillarTag: 'Homenagem inspirada em Samuel Benchimol',
   },
   {
     id: 'page_uirapuru',
@@ -379,9 +425,9 @@ export const ATLAS_PAGES: AtlasPage[] = [
     title: 'Parintins e a Ilha Tupinambarana',
     category: 'Folclore & Guardiões',
     municipality: 'parintins',
-    summary: 'O encontro do azul e do vermelho na maior celebração folclórica da floresta.',
+    summary: 'Garantido (vermelho) e Caprichoso (azul) na maior celebração folclórica da floresta.',
     legendText:
-      'Na Ilha Tupinambarana, em Parintins, a cultura amazônica ganha vida nos ritmos de toadas, alegorias e histórias dos povos da floresta — celebrando a união entre tradição, arte e respeito à natureza.',
+      'Na Ilha Tupinambarana, em Parintins, às margens do Rio Amazonas, acontece o Festival Folclórico: o boi Garantido, de vermelho e branco, e o boi Caprichoso, de azul e preto, disputam em toadas, alegorias e histórias dos povos da floresta.',
     samuelNote:
       'Anotação de campo #88: Cultura e identidade fortalecem o cuidado com a Amazônia tanto quanto a ciência.',
     mathInsight: 'Simetria, ritmo musical e organização coletiva.',
@@ -392,9 +438,9 @@ export const ATLAS_PAGES: AtlasPage[] = [
     title: 'Iara, a Mãe d\'Água',
     category: 'Folclore & Guardiões',
     municipality: 'parintins',
-    summary: 'A guardiã das cachoeiras cuja canção harmoniza todos os rios.',
+    summary: 'A Mãe d\'Água da lenda, cuja canção harmoniza todos os rios.',
     legendText:
-      'Nas quedas d\'água luminosas da Amazônia, Iara entoa melodias que ecoam pelas pedras e espelhos d\'água. Sua música nasce quando cada correnteza encontra sua proporção certa.',
+      'Na lenda amazônica, Iara, a Mãe d\'Água, entoa melodias nas águas dos rios e igarapés. No jogo, o altar dela fica em Parintins, na Ilha Tupinambarana; sua música nasce quando cada correnteza encontra sua proporção certa.',
     samuelNote:
       'Anotação de campo #95: As notas musicais harmônicas correspondem a frações simples de comprimento e volume d\'água.',
     mathInsight: 'Frações equivalentes, proporções e razões harmônicas.',
@@ -410,7 +456,7 @@ export const ATLAS_PAGES: AtlasPage[] = [
     legendText:
       'A samaúma — conhecida como a Rainha da Floresta — ergue sua copa acima de todas as árvores e bombeia rios invisíveis de vapor para o céu. Ela simboliza o Coração da Amazônia: tudo está conectado.',
     samuelNote:
-      'Última página do Atlas: "Compreender os padrões das águas, da floresta e das pessoas é a chave para proteger o Coração da Amazônia. O futuro agora navega com você, Denis."',
+      'Última página do Atlas (texto do jogo, em homenagem): compreender os padrões das águas, da floresta e das pessoas é a chave para proteger o Coração da Amazônia. O futuro agora navega com você, Denis.',
     mathInsight: 'Síntese de padrões, equilíbrio de sistemas e visão integrada.',
     pillarTag: 'O Coração da Amazônia',
   },
@@ -440,10 +486,10 @@ export const WORLD_TREASURE_CRATES: Array<{
 }> = [
   { id: 'crate_manaus_1', label: 'Caixa de Castanha-do-Brasil', municipality: 'manaus', pos: [14, -10], rewardCoins: 45 },
   { id: 'crate_rio_negro', label: 'Bóia de Suprimentos do Rio Negro', municipality: 'manaus', pos: [-28, -14], rewardCoins: 55 },
-  { id: 'crate_careiro_1', label: 'Reserva de Bio-Óleo da Várzea', municipality: 'careiro', pos: [-64, 62], rewardCoins: 60 },
-  { id: 'crate_encontro', label: 'Cápsula Hidrográfica do Solimões', municipality: 'careiro', pos: [-18, 46], rewardCoins: 65 },
-  { id: 'crate_anavilhanas', label: 'Baú Artesanal de Novo Airão', municipality: 'novo_airao', pos: [-72, -56], rewardCoins: 75 },
-  { id: 'crate_parintins', label: 'Relíquia Festiva de Parintins', municipality: 'parintins', pos: [66, 32], rewardCoins: 90 },
+  { id: 'crate_careiro_1', label: 'Reserva de Bio-Óleo da Várzea', municipality: 'careiro', pos: [-178, 143], rewardCoins: 60 },
+  { id: 'crate_encontro', label: 'Cápsula Hidrográfica do Solimões', municipality: 'careiro', pos: [-64, 58], rewardCoins: 65 },
+  { id: 'crate_anavilhanas', label: 'Baú Artesanal de Novo Airão', municipality: 'novo_airao', pos: [-165, -167], rewardCoins: 75 },
+  { id: 'crate_parintins', label: 'Relíquia Festiva de Parintins', municipality: 'parintins', pos: [186, 62], rewardCoins: 90 },
 ];
 
 export const WORLD_FOREST_CHESTS: ForestChestSpec[] = [
@@ -471,7 +517,7 @@ export const WORLD_FOREST_CHESTS: ForestChestSpec[] = [
     id: 'chest_careiro_varzea',
     municipality: 'careiro',
     label: 'Baú da Várzea Alagada',
-    pos: [-103, 68],
+    pos: [-217, 149],
     rewardCoins: 95,
     rewardFood: 2,
     rewardAntidotes: 1,
@@ -480,7 +526,7 @@ export const WORLD_FOREST_CHESTS: ForestChestSpec[] = [
     id: 'chest_careiro_cipo',
     municipality: 'careiro',
     label: 'Baú das Raízes do Solimões',
-    pos: [-106, 87],
+    pos: [-220, 168],
     rewardCoins: 115,
     rewardFood: 2,
     rewardAntidotes: 2,
@@ -490,7 +536,7 @@ export const WORLD_FOREST_CHESTS: ForestChestSpec[] = [
     id: 'chest_novo_neblina',
     municipality: 'novo_airao',
     label: 'Baú da Trilha da Neblina',
-    pos: [-94, -88],
+    pos: [-187, -199],
     rewardCoins: 130,
     rewardFood: 2,
     rewardAntidotes: 2,
@@ -499,7 +545,7 @@ export const WORLD_FOREST_CHESTS: ForestChestSpec[] = [
     id: 'chest_novo_samauma',
     municipality: 'novo_airao',
     label: 'Baú da Grande Samaúma',
-    pos: [-88, -110],
+    pos: [-181, -221],
     rewardCoins: 155,
     rewardFood: 3,
     rewardAntidotes: 2,
@@ -509,7 +555,7 @@ export const WORLD_FOREST_CHESTS: ForestChestSpec[] = [
     id: 'chest_parintins_selva',
     municipality: 'parintins',
     label: 'Baú da Clareira Rubro-Azul',
-    pos: [108, 14],
+    pos: [228, 44],
     rewardCoins: 175,
     rewardFood: 2,
     rewardAntidotes: 2,
@@ -518,7 +564,7 @@ export const WORLD_FOREST_CHESTS: ForestChestSpec[] = [
     id: 'chest_parintins_tesouro',
     municipality: 'parintins',
     label: 'Tesouro Ancestral de Tupinambarana',
-    pos: [121, 38],
+    pos: [241, 68],
     rewardCoins: 240,
     rewardFood: 3,
     rewardAntidotes: 3,
@@ -547,14 +593,14 @@ export const WORLD_FISHING_SPOTS: FishingSpotSpec[] = [
     municipality: 'careiro',
     label: 'Margem de Pesca do Solimões',
     waterType: 'rio',
-    pos: [-64.5, 45.5],
+    pos: [-178.5, 126.5],
   },
   {
     id: 'fish_careiro_varzea',
     municipality: 'careiro',
     label: 'Lagoa dos Tambaquis',
     waterType: 'igarape',
-    pos: [-94, 71],
+    pos: [-208, 152],
   },
   // Novo Airão (Anavilhanas + Igarapé da Neblina)
   {
@@ -562,29 +608,29 @@ export const WORLD_FISHING_SPOTS: FishingSpotSpec[] = [
     municipality: 'novo_airao',
     label: 'Canal de Pesca de Anavilhanas',
     waterType: 'rio',
-    pos: [-49.5, -66.5],
+    pos: [-142.5, -177.5],
   },
   {
     id: 'fish_novo_igarape',
     municipality: 'novo_airao',
     label: 'Igarapé dos Tucunarés',
     waterType: 'igarape',
-    pos: [-82, -91],
+    pos: [-175, -202],
   },
   // Parintins (Rio Amazonas + Igarapé Tupinambarana)
   {
     id: 'fish_parintins_porto',
     municipality: 'parintins',
-    label: 'Enseada dos Pirarucus',
+    label: 'Enseada de Observação dos Pirarucus',
     waterType: 'rio',
-    pos: [67.5, 29.5],
+    pos: [187.5, 59.5],
   },
   {
     id: 'fish_parintins_igarape',
     municipality: 'parintins',
     label: 'Poço Profundo de Tupinambarana',
     waterType: 'igarape',
-    pos: [102, 24],
+    pos: [222, 54],
   },
 ];
 
@@ -601,21 +647,21 @@ export const WORLD_MARKET_STALLS: MarketStallSpec[] = [
     municipality: 'careiro',
     vendorName: 'Dona Marinalva da Várzea',
     stallTitle: 'Feira Flutuante de Careiro',
-    pos: [-70.5, 47.5],
+    pos: [-184.5, 128.5],
   },
   {
     id: 'market_novo_airao',
     municipality: 'novo_airao',
     vendorName: 'Mestre Bento de Anavilhanas',
     stallTitle: 'Mercado Ribeirinho de Novo Airão',
-    pos: [-55.5, -67.5],
+    pos: [-148.5, -178.5],
   },
   {
     id: 'market_parintins',
     municipality: 'parintins',
     vendorName: 'Tia Cleonice da Ilha',
     stallTitle: 'Feira Grande de Parintins',
-    pos: [71.5, 13.5],
+    pos: [191.5, 43.5],
   },
 ];
 
@@ -639,42 +685,42 @@ export const WORLD_FORAGE_SPOTS: ForageSpotSpec[] = [
     municipality: 'careiro',
     itemId: 'fruit_acai',
     label: 'Açaizeiro da Várzea',
-    pos: [-88, 63],
+    pos: [-202, 144],
   },
   {
     id: 'forage_careiro_castanha',
     municipality: 'careiro',
     itemId: 'fruit_castanha',
     label: 'Castanheira do Solimões',
-    pos: [-110, 77],
+    pos: [-224, 158],
   },
   {
     id: 'forage_novo_resina',
     municipality: 'novo_airao',
     itemId: 'forest_resina',
     label: 'Tronco de Breu-Branco',
-    pos: [-78, -83],
+    pos: [-171, -194],
   },
   {
     id: 'forage_novo_castanha',
     municipality: 'novo_airao',
     itemId: 'fruit_castanha',
     label: 'Ouriço de Castanha',
-    pos: [-99, -98],
+    pos: [-192, -209],
   },
   {
     id: 'forage_parintins_cupuacu',
     municipality: 'parintins',
     itemId: 'fruit_cupuacu',
     label: 'Cupuaçuzeiro da Ilha',
-    pos: [95, 17],
+    pos: [215, 47],
   },
   {
     id: 'forage_parintins_ceramica',
     municipality: 'parintins',
     itemId: 'forest_ceramica',
-    label: 'Vestígio de Cerâmica Ribeirinha',
-    pos: [117, 21],
+    label: 'Sítio de Cerâmica Antiga (fotografar, não retirar)',
+    pos: [237, 51],
   },
 ];
 
@@ -691,7 +737,7 @@ export const WORLD_BLOCKED_TRAILS: BlockedTrailSpec[] = [
     id: 'trail_careiro_cipo',
     municipality: 'careiro',
     label: 'Matagal Fechado da Várzea',
-    pos: [-108, 82],
+    pos: [-222, 163],
     rewardItemId: 'forest_orquidea',
     rewardCoins: 55,
   },
@@ -699,7 +745,7 @@ export const WORLD_BLOCKED_TRAILS: BlockedTrailSpec[] = [
     id: 'trail_novo_cipo',
     municipality: 'novo_airao',
     label: 'Barreira de Cipós de Anavilhanas',
-    pos: [-94, -104],
+    pos: [-187, -215],
     rewardItemId: 'forest_ceramica',
     rewardCoins: 75,
   },
@@ -707,7 +753,7 @@ export const WORLD_BLOCKED_TRAILS: BlockedTrailSpec[] = [
     id: 'trail_parintins_cipo',
     municipality: 'parintins',
     label: 'Trilha Secreta de Tupinambarana',
-    pos: [115, 34],
+    pos: [235, 64],
     rewardItemId: 'forest_ceramica',
     rewardCoins: 95,
   },

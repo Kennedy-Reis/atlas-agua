@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MUNICIPALITIES, WORLD_FOREST_CHESTS } from '../data/worldData';
+import { MUNICIPALITIES, WORLD_FOREST_CENTERS, WORLD_FOREST_CHESTS } from '../data/worldData';
 import type { ForestChestSpec, MunicipalityId, WildlifeKind } from '../types/game';
 import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
 import { MUNICIPALITY_BIOMES, type WildlifeBehaviorState } from './survivalLogic';
@@ -109,11 +109,19 @@ export function buildForestPeninsulasAndWildlife(
 
   let seedIdx = 900;
 
+  // Instancing collectors: repeated forest props become a handful of
+  // InstancedMesh draw calls instead of hundreds of individual meshes.
+  const patchSpots: Array<{ x: number; y: number; z: number; mud: boolean }> = [];
+  const postSpots: Array<{ x: number; y: number; z: number }> = [];
+  const flowerSpots: Array<{ x: number; y: number; z: number }> = [];
+  const giantSpots: Array<{ x: number; y: number; z: number; height: number }> = [];
+  const fernSpots: Array<{ x: number; y: number; z: number }> = [];
+
   // ── 1. Build Expanded Forest Hinterland Lobes for all 4 Municipalities ──
   for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
     const m = MUNICIPALITIES[id];
     const biome = MUNICIPALITY_BIOMES[id];
-    const [fx, fz] = biome.forestCenter;
+    const [fx, fz] = WORLD_FOREST_CENTERS[id];
     const fRadius = biome.forestRadius;
 
     // Multi-ring sculpted radial terrain mesh so the forest hills & clearing rise smoothly above water
@@ -228,13 +236,7 @@ export function buildForestPeninsulasAndWildlife(
         const px = ax + (bx - ax) * t;
         const pz = az + (bz - az) * t;
         const py = getIslandHeightAt(px, pz).height;
-        const patch = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.45, 1.65, 0.14, 10),
-          id === 'careiro' ? mudMat : dirtMat,
-        );
-        patch.position.set(px, py + 0.03, pz);
-        patch.receiveShadow = true;
-        scene.add(patch);
+        patchSpots.push({ x: px, y: py + 0.03, z: pz, mud: id === 'careiro' });
       }
     };
 
@@ -251,16 +253,7 @@ export function buildForestPeninsulasAndWildlife(
       const sx = node[0] + perpX * (p % 2 === 0 ? 2.4 : -2.4);
       const sz = node[1] + perpZ * (p % 2 === 0 ? 2.4 : -2.4);
       const sy = getIslandHeightAt(sx, sz).height;
-      const postGroup = new THREE.Group();
-      postGroup.position.set(sx, sy, sz);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 2.3, 6), woodMat);
-      pole.position.y = 1.15;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, 0.1), woodMat);
-      arm.position.set(0.32, 2.15, 0);
-      const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), lanternGlowMat);
-      bulb.position.set(0.65, 1.92, 0);
-      postGroup.add(pole, arm, bulb);
-      scene.add(postGroup);
+      postSpots.push({ x: sx, y: sy, z: sz });
     }
 
     // ── Sunlit Forest Clearing (Clareira) at Forest Center ──
@@ -280,9 +273,7 @@ export function buildForestPeninsulasAndWildlife(
       const flx = fx + Math.cos(a) * r;
       const flz = fz + Math.sin(a) * r;
       const fly = getIslandHeightAt(flx, flz).height;
-      const flower = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), flowerMat);
-      flower.position.set(flx, fly + 0.25, flz);
-      scene.add(flower);
+      flowerSpots.push({ x: flx, y: fly + 0.25, z: flz });
     }
 
     // ── Igarapé (Forest Creek) + Wooden Log Footbridge (Pinguela) ──
@@ -343,42 +334,16 @@ export function buildForestPeninsulasAndWildlife(
       if (Math.hypot(gx - m.islandCenter[0], gz - m.islandCenter[1]) < m.islandRadius * 0.72) continue;
 
       const gy = getIslandHeightAt(gx, gz).height;
-      const tree = new THREE.Group();
-      tree.position.set(gx, gy - 0.2, gz);
-
       const height = 9.5 + seeded(seedIdx++) * 3.5;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.45, height, 8), giantTrunkMat);
-      trunk.position.y = height * 0.5;
-      trunk.castShadow = true;
-      tree.add(trunk);
+      giantSpots.push({ x: gx, y: gy - 0.2, z: gz, height });
 
-      // Buttress roots radiating from trunk base
-      for (let r = 0; r < 4; r++) {
-        const ra = (r / 4) * Math.PI * 2 + seeded(seedIdx++) * 0.4;
-        const root = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.4, 2.3), giantTrunkMat);
-        root.position.set(Math.cos(ra) * 1.15, 0.9, Math.sin(ra) * 1.15);
-        root.rotation.y = -ra;
-        root.rotation.x = 0.32;
-        tree.add(root);
-      }
-
-      // Soaring multi-tier rainforest canopy
-      const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(4.4, 1), giantCrownMat);
-      crown1.scale.set(1.3, 0.65, 1.3);
-      crown1.position.y = height + 0.4;
-      crown1.castShadow = true;
-      const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 1), giantCrownTopMat);
-      crown2.scale.set(1.2, 0.72, 1.2);
-      crown2.position.set(1.2, height + 2.3, -0.8);
-      tree.add(crown1, crown2);
-
-      // Hanging Cipós (vines descending from canopy branches)
+      // Hanging Cipós (vines descending from canopy branches, sway-animated)
       for (let v = 0; v < 3; v++) {
         const va = (v / 3) * Math.PI * 2 + seeded(seedIdx++) * 0.8;
         const vr = 2.4 + seeded(seedIdx++) * 1.7;
         const vineLen = 4.2 + seeded(seedIdx++) * 3.2;
         const vinePivot = new THREE.Group();
-        vinePivot.position.set(Math.cos(va) * vr, height - 0.3, Math.sin(va) * vr);
+        vinePivot.position.set(gx + Math.cos(va) * vr, gy - 0.2 + height - 0.3, gz + Math.sin(va) * vr);
         const vineMesh = new THREE.Mesh(
           new THREE.CylinderGeometry(0.05, 0.04, vineLen, 5),
           vineMat,
@@ -386,31 +351,99 @@ export function buildForestPeninsulasAndWildlife(
         vineMesh.position.y = -vineLen * 0.5;
         vinePivot.add(vineMesh);
         vinePivot.userData = { phase: seeded(seedIdx++) * Math.PI * 2 };
-        tree.add(vinePivot);
+        scene.add(vinePivot);
         vines.push(vinePivot);
       }
-
-      scene.add(tree);
     }
 
-    // Forest understory fern bushes
+    // Forest understory fern bushes (instanced below)
     for (let f = 0; f < 14; f++) {
       const a = (f / 14) * Math.PI * 2 + seeded(seedIdx++) * 0.3;
       const r = 6.5 + seeded(seedIdx++) * (fRadius - 8.5);
       const bx = fx + Math.cos(a) * r;
       const bz = fz + Math.sin(a) * r;
       const by = getIslandHeightAt(bx, bz).height;
-      const fern = new THREE.Group();
-      fern.position.set(bx, by, bz);
-      for (let leaf = 0; leaf < 4; leaf++) {
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.5, 4), fernMat);
-        blade.rotation.z = 0.72;
-        blade.rotation.y = (leaf / 4) * Math.PI * 2;
-        blade.position.y = 0.38;
-        fern.add(blade);
-      }
-      scene.add(fern);
+      fernSpots.push({ x: bx, y: by, z: bz });
     }
+  }
+
+  // ── Instanced forest props (one draw call per prop type, world-wide) ──
+  {
+    const dummy = new THREE.Object3D();
+    const addInstanced = <T extends { x: number; y: number; z: number }>(
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      spots: T[],
+      place: (spot: T, i: number) => void,
+      castShadow = false,
+    ) => {
+      if (spots.length === 0) return;
+      const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      spots.forEach((spot, i) => {
+        dummy.position.set(spot.x, spot.y, spot.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        place(spot, i);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+      disposables.push(geo);
+    };
+
+    const patchGeo = new THREE.CylinderGeometry(1.45, 1.65, 0.14, 10);
+    addInstanced(patchGeo, dirtMat, patchSpots.filter((s2) => !s2.mud), () => {});
+    addInstanced(patchGeo.clone(), mudMat, patchSpots.filter((s2) => s2.mud), () => {});
+
+    const poleGeo = new THREE.CylinderGeometry(0.1, 0.13, 2.3, 6);
+    poleGeo.translate(0, 1.15, 0);
+    addInstanced(poleGeo, woodMat, postSpots, () => {});
+    const armGeo = new THREE.BoxGeometry(0.85, 0.1, 0.1);
+    armGeo.translate(0.32, 2.15, 0);
+    addInstanced(armGeo, woodMat, postSpots, () => {});
+    const bulbGeo = new THREE.OctahedronGeometry(0.2, 0);
+    bulbGeo.translate(0.65, 1.92, 0);
+    addInstanced(bulbGeo, lanternGlowMat, postSpots, () => {});
+
+    addInstanced(new THREE.OctahedronGeometry(0.22, 0), flowerMat, flowerSpots, () => {});
+
+    // Giant samaúmas: trunk (unit height, scaled), buttress roots, two crowns
+    const giantTrunkGeo = new THREE.CylinderGeometry(0.68, 1.45, 1, 8);
+    giantTrunkGeo.translate(0, 0.5, 0);
+    addInstanced(giantTrunkGeo, giantTrunkMat, giantSpots, (spot) => {
+      dummy.scale.set(1, spot.height, 1);
+    }, true);
+    const rootSpots = giantSpots.flatMap((g) =>
+      [0, 1, 2, 3].map((r) => {
+        const ra = (r / 4) * Math.PI * 2 + (g.x + g.z) * 0.01;
+        return { x: g.x + Math.cos(ra) * 1.15, y: g.y + 0.9, z: g.z + Math.sin(ra) * 1.15, ra };
+      }),
+    );
+    addInstanced(new THREE.BoxGeometry(0.45, 2.4, 2.3), giantTrunkMat, rootSpots, (spot) => {
+      dummy.rotation.set(0.32, -spot.ra, 0);
+    });
+    const crown1Geo = new THREE.DodecahedronGeometry(4.4, 1);
+    addInstanced(crown1Geo, giantCrownMat, giantSpots, (spot) => {
+      dummy.position.y = spot.y + spot.height + 0.4;
+      dummy.scale.set(1.3, 0.65, 1.3);
+    }, true);
+    const crown2Geo = new THREE.DodecahedronGeometry(3.2, 1);
+    addInstanced(crown2Geo, giantCrownTopMat, giantSpots, (spot) => {
+      dummy.position.set(spot.x + 1.2, spot.y + spot.height + 2.3, spot.z - 0.8);
+      dummy.scale.set(1.2, 0.72, 1.2);
+    });
+
+    // Fern blades: 4 per bush
+    const bladeSpots = fernSpots.flatMap((f) =>
+      [0, 1, 2, 3].map((leaf) => ({ x: f.x, y: f.y + 0.38, z: f.z, leaf })),
+    );
+    addInstanced(new THREE.ConeGeometry(0.55, 1.5, 4), fernMat, bladeSpots, (spot) => {
+      dummy.rotation.set(0, (spot.leaf / 4) * Math.PI * 2, 0.72);
+    });
   }
 
   // ── 2. Build Hidden Forest Treasure Chests (Baús Escondidos) ──
@@ -481,23 +514,23 @@ export function buildForestPeninsulasAndWildlife(
     { id: 'wild_manaus_jacare_1', kind: 'jacare', municipality: 'manaus', pos: [9, -24] },
 
     // Careiro da Várzea (Médio · Várzea Alagada): Jacarés lurking along flooded margins
-    { id: 'wild_careiro_jacare_1', kind: 'jacare', municipality: 'careiro', pos: [-91, 67] },
-    { id: 'wild_careiro_jacare_2', kind: 'jacare', municipality: 'careiro', pos: [-106, 75] },
-    { id: 'wild_careiro_jacare_3', kind: 'jacare', municipality: 'careiro', pos: [-96, 84] },
+    { id: 'wild_careiro_jacare_1', kind: 'jacare', municipality: 'careiro', pos: [-205, 148] },
+    { id: 'wild_careiro_jacare_2', kind: 'jacare', municipality: 'careiro', pos: [-220, 156] },
+    { id: 'wild_careiro_jacare_3', kind: 'jacare', municipality: 'careiro', pos: [-210, 165] },
 
     // Novo Airão (Difícil · Mata Fechada & Neblina): Sucuris + Jararacas
-    { id: 'wild_novo_sucuri_1', kind: 'sucuri', municipality: 'novo_airao', pos: [-84, -88] },
-    { id: 'wild_novo_sucuri_2', kind: 'sucuri', municipality: 'novo_airao', pos: [-92, -104] },
-    { id: 'wild_novo_jararaca_1', kind: 'jararaca', municipality: 'novo_airao', pos: [-78, -83] },
-    { id: 'wild_novo_jararaca_2', kind: 'jararaca', municipality: 'novo_airao', pos: [-95, -94] },
+    { id: 'wild_novo_sucuri_1', kind: 'sucuri', municipality: 'novo_airao', pos: [-177, -199] },
+    { id: 'wild_novo_sucuri_2', kind: 'sucuri', municipality: 'novo_airao', pos: [-185, -215] },
+    { id: 'wild_novo_jararaca_1', kind: 'jararaca', municipality: 'novo_airao', pos: [-171, -194] },
+    { id: 'wild_novo_jararaca_2', kind: 'jararaca', municipality: 'novo_airao', pos: [-188, -205] },
 
     // Parintins (Muito Difícil · Todos os perigos juntos e mais rápidos)
-    { id: 'wild_parintins_jacare_1', kind: 'jacare', municipality: 'parintins', pos: [101, 22] },
-    { id: 'wild_parintins_jacare_2', kind: 'jacare', municipality: 'parintins', pos: [115, 38] },
-    { id: 'wild_parintins_sucuri_1', kind: 'sucuri', municipality: 'parintins', pos: [108, 30] },
-    { id: 'wild_parintins_sucuri_2', kind: 'sucuri', municipality: 'parintins', pos: [118, 22] },
-    { id: 'wild_parintins_jararaca_1', kind: 'jararaca', municipality: 'parintins', pos: [97, 29] },
-    { id: 'wild_parintins_jararaca_2', kind: 'jararaca', municipality: 'parintins', pos: [111, 16] },
+    { id: 'wild_parintins_jacare_1', kind: 'jacare', municipality: 'parintins', pos: [221, 52] },
+    { id: 'wild_parintins_jacare_2', kind: 'jacare', municipality: 'parintins', pos: [235, 68] },
+    { id: 'wild_parintins_sucuri_1', kind: 'sucuri', municipality: 'parintins', pos: [228, 60] },
+    { id: 'wild_parintins_sucuri_2', kind: 'sucuri', municipality: 'parintins', pos: [238, 52] },
+    { id: 'wild_parintins_jararaca_1', kind: 'jararaca', municipality: 'parintins', pos: [217, 59] },
+    { id: 'wild_parintins_jararaca_2', kind: 'jararaca', municipality: 'parintins', pos: [231, 46] },
   ];
 
   const wildlife: WildlifeActorHandle[] = wildlifeSpecs.map((w, idx) => {

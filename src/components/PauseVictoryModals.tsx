@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AGE_PROFILES, ATLAS_PAGES } from '../data/worldData';
 import { getRankTitle } from '../game/missionLogic';
 import type { AdaptiveState, AgeProfile } from '../types/game';
@@ -23,6 +24,7 @@ export function PauseModal({
   onReturnToTitle,
   onResetExpedition,
 }: PauseModalProps) {
+  const [confirmingReset, setConfirmingReset] = useState(false);
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/72">
       <div className="w-full max-w-xl bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl p-6 space-y-5">
@@ -72,7 +74,7 @@ export function PauseModal({
         <div className="p-3.5 rounded-lg bg-[#ede3cf] border border-[#241d15]/10 text-xs font-mono text-[#3a2f24] space-y-1">
           <div>WASD / Setas — Caminhar ou pilotar o barco · SHIFT — Correr / Turbo</div>
           <div>E — Interagir, Feira, Pescar [E/G] ou atracar · F / Clique — Pulso Sônico</div>
-          <div>I — Inventário · L — Lanterna · 1/2 — Frutas e Antídoto · U — Estaleiro</div>
+          <div>I — Inventário · L — Lanterna · 1/2 — Frutas e Kit de Socorro · U — Estaleiro</div>
           <div>M — Atlas &amp; Missões · T — Horário (muda preços da Feira) · Arrastar — Câmera</div>
         </div>
 
@@ -86,13 +88,33 @@ export function PauseModal({
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onResetExpedition}
-              className="px-3.5 py-2 rounded-lg text-xs font-semibold text-[#9a2e23] hover:bg-[#f9e1dc] cursor-pointer"
-            >
-              Reiniciar
-            </button>
+            {confirmingReset ? (
+              <>
+                <span className="text-xs font-semibold text-[#9a2e23]">Apagar tudo?</span>
+                <button
+                  type="button"
+                  onClick={onResetExpedition}
+                  className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#c9382b] text-white text-xs font-bold cursor-pointer"
+                >
+                  Sim, apagar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingReset(false)}
+                  className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#e6dac3] text-xs font-semibold cursor-pointer"
+                >
+                  Voltar
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmingReset(true)}
+                className="min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold text-[#9a2e23] hover:bg-[#f9e1dc] cursor-pointer"
+              >
+                Reiniciar
+              </button>
+            )}
             <button
               type="button"
               onClick={onReturnToTitle}
@@ -146,8 +168,8 @@ export function GameOverModal({
           </h2>
           <p className="text-sm text-[#4a3e31] leading-relaxed">
             {reason === 'hull'
-              ? 'As ondas de choque danificaram o casco. Use o Pulso Sônico [F] para atordoar inimigos ou reforce o casco no Estaleiro!'
-              : 'O cronômetro zerou antes do último portal. Use o Turbo [SHIFT] nas retas e melhore o motor no Estaleiro!'}
+              ? 'As ondas de choque danificaram o casco. Use o Pulso Sônico para atordoar inimigos ou reforce o casco no Estaleiro!'
+              : 'O cronômetro zerou antes do último portal. Use o Turbo nas retas e melhore o motor no Estaleiro!'}
           </p>
         </div>
 

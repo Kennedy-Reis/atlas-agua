@@ -7,7 +7,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test src/game/missionLogic.test.ts",
+    "test": "tsx --test src/game/missionLogic.test.ts src/game/economyLogic.test.ts src/game/fishingFightLogic.test.ts src/game/survivalLogic.test.ts src/game/mathEngine.test.ts",
     "lint": "tsc --noEmit",
     "clean": "rm -rf dist"
   },

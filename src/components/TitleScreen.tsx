@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AGE_PROFILES } from '../data/worldData';
 import type { AgeProfile } from '../types/game';
 
@@ -19,6 +19,7 @@ export function TitleScreen({
   onStartNew,
   onContinue,
 }: TitleScreenProps) {
+  const [confirmingNew, setConfirmingNew] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space') {
@@ -71,8 +72,9 @@ export function TitleScreen({
             Denis e o Coração da Amazônia
           </p>
           <p className="text-sm sm:text-base text-[#e8dec9]/90 leading-relaxed max-w-lg">
-            Pilote em mundo aberto pelos rios do Amazonas: enfrente corridas cronometradas, intercepte
-            dragas piratas com Pulso Sônico, evolua seu barco no Estaleiro e desperte os Guardiões da floresta.
+            Navegue por um mundo vasto de rios entre Manaus, Careiro da Várzea, Novo Airão e
+            Parintins: pesque com respeito ao defeso, negocie na feira de cada porto, resolva a
+            matemática da viagem e desperte os Guardiões da floresta.
           </p>
         </div>
 
@@ -124,13 +126,35 @@ export function TitleScreen({
               >
                 Continuar Campanha ({savedChapterLabel})
               </button>
-              <button
-                type="button"
-                onClick={onStartNew}
-                className="px-5 py-3 rounded-lg bg-[#142c24] border border-[#f6efe2]/20 text-[#f6efe2] font-medium text-sm hover:border-[#e5a93c]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Nova Campanha
-              </button>
+              {confirmingNew ? (
+                <span className="flex flex-wrap items-center gap-2 rounded-lg bg-[#2c1712]/95 border border-[#e04a3a]/70 px-3 py-2">
+                  <span className="text-sm text-[#ffe8e5]">
+                    Apagar o progresso salvo e começar do zero?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onStartNew}
+                    className="min-h-[44px] px-4 py-2 rounded-lg bg-[#c9382b] text-white font-semibold text-sm cursor-pointer"
+                  >
+                    Sim, apagar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingNew(false)}
+                    className="min-h-[44px] px-4 py-2 rounded-lg bg-[#17382d] border border-[#f6efe2]/25 text-[#f6efe2] font-semibold text-sm cursor-pointer"
+                  >
+                    Voltar
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingNew(true)}
+                  className="min-h-[48px] px-5 py-3 rounded-lg bg-[#142c24] border border-[#f6efe2]/20 text-[#f6efe2] font-medium text-sm hover:border-[#e5a93c]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Nova Campanha
+                </button>
+              )}
             </>
           ) : (
             <button
@@ -147,7 +171,8 @@ export function TitleScreen({
 
       {/* Single flat control-hint line */}
       <div className="text-xs font-mono text-[#d7ccb5]/85">
-        WASD Mover · SHIFT Turbo · F Pulso Sônico · E Interagir · U Estaleiro · M Atlas · T Horário · Esc Pausa
+        <span className="sm:hidden">Joystick para navegar · TURBO para acelerar · toque no botão para interagir</span>
+        <span className="hidden sm:inline">WASD Mover · SHIFT Turbo · E Interagir · U Estaleiro · M Atlas · T Horário · Esc Pausa</span>
       </div>
     </div>
   );

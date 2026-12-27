@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MUNICIPALITIES } from '../data/worldData';
+import { MUNICIPALITIES, WORLD_FOREST_CENTERS, WORLD_RIVER_POIS } from '../data/worldData';
 import type { MunicipalityId } from '../types/game';
 import { MUNICIPALITY_BIOMES } from './survivalLogic';
 
@@ -199,8 +199,9 @@ export function getIslandHeightAt(x: number, z: number): {
     }
 
     // Attached walkable rainforest hinterland lobe
-    const fdx = x - biome.forestCenter[0];
-    const fdz = z - biome.forestCenter[1];
+    const forestCenter = WORLD_FOREST_CENTERS[id];
+    const fdx = x - forestCenter[0];
+    const fdz = z - forestCenter[1];
     const fdist = Math.hypot(fdx, fdz);
     if (fdist < biome.forestRadius + 1.5) {
       const t = Math.max(0, 1 - fdist / (biome.forestRadius + 1.2));
@@ -214,6 +215,19 @@ export function getIslandHeightAt(x: number, z: number): {
     }
   }
 
+  // Decorative river POI islets (comunidades/furos/pesqueiros entre os portos)
+  for (const poi of WORLD_RIVER_POIS) {
+    const dx = x - poi.pos[0];
+    const dz = z - poi.pos[1];
+    const dist = Math.hypot(dx, dz);
+    if (dist < poi.radius + 1.5) {
+      const t = Math.max(0, 1 - dist / (poi.radius + 1.2));
+      const smooth = t * t * (3 - 2 * t);
+      const h = Math.max(0.2, 0.22 + smooth * 1.35);
+      if (h > bestHeight) bestHeight = h;
+    }
+  }
+
   return { height: bestHeight, municipality: bestMunicipality };
 }
 
@@ -221,7 +235,7 @@ export function createDualRiverWater(isSoftwareGl: boolean): {
   mesh: THREE.Mesh;
   uniforms: { uTime: { value: number }; uSunDir: { value: THREE.Vector3 }; uSunColor: { value: THREE.Color } };
 } {
-  const geo = new THREE.PlaneGeometry(680, 680, isSoftwareGl ? 38 : 96, isSoftwareGl ? 38 : 96);
+  const geo = new THREE.PlaneGeometry(1150, 1150, isSoftwareGl ? 38 : 96, isSoftwareGl ? 38 : 96);
   geo.rotateX(-Math.PI / 2);
 
   const uniforms = {
@@ -274,8 +288,8 @@ export function createDualRiverWater(isSoftwareGl: boolean): {
         // Geographic river color blend across Amazonas basin:
         // Rio Negro (deep dark amber-emerald), Rio Solimões (warm golden-ochre), Rio Amazonas (tropical teal)
         float boundaryWave = sin(vWorldPos.x * 0.068 + uTime * 0.55) * 6.5 + cos(vWorldPos.z * 0.058 - uTime * 0.35) * 4.0;
-        float solimoesMask = smoothstep(12.0, 34.0, vWorldPos.z - vWorldPos.x * 0.35 + boundaryWave);
-        float amazonasMask = smoothstep(18.0, 68.0, vWorldPos.x);
+        float solimoesMask = smoothstep(20.0, 58.0, vWorldPos.z - vWorldPos.x * 0.35 + boundaryWave);
+        float amazonasMask = smoothstep(30.0, 115.0, vWorldPos.x);
 
         vec3 rioNegro = vec3(0.03, 0.16, 0.22);
         vec3 rioSolimoes = vec3(0.58, 0.36, 0.13);
@@ -1232,9 +1246,9 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
       // Keep pier approaches, NPC stalls, trail gateway, and Manaus spawn plaza completely open
       const dPier = Math.hypot(x - m.pierPosition[0], z - m.pierPosition[1]);
       if (dPier < 9.5) continue;
-      const biome = MUNICIPALITY_BIOMES[id];
-      const gateX = (m.islandCenter[0] + biome.forestCenter[0]) * 0.5;
-      const gateZ = (m.islandCenter[1] + biome.forestCenter[1]) * 0.5;
+      const forestCenter = WORLD_FOREST_CENTERS[id];
+      const gateX = (m.islandCenter[0] + forestCenter[0]) * 0.5;
+      const gateZ = (m.islandCenter[1] + forestCenter[1]) * 0.5;
       if (Math.hypot(x - gateX, z - gateZ) < 7.5) continue;
       if (id === 'manaus') {
         if (Math.hypot(x - 0, z - 11.5) < 11.0) continue; // Spawn & camera sightline corridor
@@ -1263,7 +1277,7 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
 
   for (let b = 0; b < bankCount; b++) {
     const ang = (b / bankCount) * Math.PI * 2 + seeded(idx++) * 0.16;
-    const dist = 180 + seeded(idx++) * 20;
+    const dist = 345 + seeded(idx++) * 45;
     const bx = Math.cos(ang) * dist;
     const bz = Math.sin(ang) * dist;
     const scaleX = 1.0 + seeded(idx++) * 0.8;

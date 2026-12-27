@@ -6,6 +6,7 @@ import {
   generateIaraCrystals,
 } from '../data/mathEngine';
 import { MUNICIPALITIES } from '../data/worldData';
+import { formatDecimalBR } from '../data/format';
 import type { AgeProfile, GuardianSealId, MunicipalityId } from '../types/game';
 import { amazonAudio } from '../audio/amazonAudio';
 
@@ -173,7 +174,7 @@ export function GuardianPuzzleModal({
       onRecordAttempt(true, hintTier > 0);
       setFeedback({
         kind: 'success',
-        text: 'Os três rios ressoam em acorde perfeito! Agora una os Quatro Pilares de Samuel Benchimol.',
+        text: 'Os três rios ressoam em acorde perfeito! Agora una os Quatro Pilares, em homenagem às ideias de Samuel Benchimol.',
       });
       setTimeout(() => {
         setIaraStage(1);
@@ -220,7 +221,7 @@ export function GuardianPuzzleModal({
             >
               {municipality === 'careiro' && 'Santuário da Cobra Grande (Boiúna)'}
               {municipality === 'novo_airao' && 'Trilha de Anavilhanas e o Curupira'}
-              {municipality === 'parintins' && 'Cachoeira da Iara e o Coração da Amazônia'}
+              {municipality === 'parintins' && 'Iara no Rio Amazonas e o Coração da Amazônia'}
             </h2>
           </div>
           <button
@@ -314,9 +315,9 @@ export function GuardianPuzzleModal({
                 >
                   <div className="font-semibold text-sm text-[#1d1710]">{r.name}</div>
                   <div className="text-xs font-mono tabular-nums text-[#174635] space-y-0.5">
-                    <div>Distância: {r.distanceKm} km</div>
-                    <div>Velocidade: {r.speedKmH} km/h</div>
-                    <div>Consumo: {r.fuelPerKm} L/km</div>
+                    <div>Distância: {formatDecimalBR(r.distanceKm)} km</div>
+                    <div>Velocidade: {formatDecimalBR(r.speedKmH)} km/h</div>
+                    <div>Consumo: {formatDecimalBR(r.fuelPerKm)} L/km</div>
                   </div>
                   <p className="text-xs text-[#5d4f3f] leading-snug">{r.note}</p>
                 </button>
@@ -442,7 +443,7 @@ export function GuardianPuzzleModal({
           <div className="space-y-4">
             <div className="flex items-center justify-between text-xs text-[#6a5944]">
               <span className="font-semibold text-[#186e66]">
-                Etapa 1 · Cristais Harmônicos da Cachoeira da Iara
+                Etapa 1 · Cristais Harmônicos da Iara (Ilha Tupinambarana)
               </span>
               <span className="font-mono tabular-nums">1 / 2</span>
             </div>
@@ -456,7 +457,9 @@ export function GuardianPuzzleModal({
 
             <p className="text-sm text-[#3c3125] leading-relaxed">
               Ajuste o nível d&apos;água de cada cristal conforme a proporção anotada pelo Professor
-              Samuel. Ouça a harmonia das águas da Iara enquanto regula cada coluna!
+              Samuel. Estamos em Parintins, na Ilha Tupinambarana, terra do boi Garantido
+              (vermelho) e do boi Caprichoso (azul), às margens do Rio Amazonas. Ouça a harmonia
+              das águas da Iara enquanto regula cada coluna!
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -537,7 +540,8 @@ export function GuardianPuzzleModal({
               <span className="font-mono tabular-nums">2 / 2</span>
             </div>
             <p className="text-sm text-[#3c3125] leading-relaxed">
-              Os cristais cantam em uníssono! Ative agora os <strong>Quatro Pilares do Professor Samuel Benchimol</strong>{' '}
+              Os cristais cantam em uníssono! Ative agora os{' '}
+              <strong>Quatro Pilares (homenagem às ideias de Samuel Benchimol)</strong>{' '}
               no altar da Ilha Tupinambarana para fazer florescer a grande Samaúma do Coração da Amazônia:
             </p>
 

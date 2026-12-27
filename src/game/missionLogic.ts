@@ -26,7 +26,7 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     chapterNumber: 1,
     chapterName: 'Fase 1 · Manaus',
     title: 'Operação Porto Livre',
-    shortObjective: 'Fale com Dona Raimunda no porto [E] e equipe o barco',
+    shortObjective: 'Fale com Dona Raimunda no porto e equipe o barco',
     actionHint: 'Aproxime-se do sinal dourado em Manaus e pressione E',
     municipality: 'manaus',
     rewardCoins: 80,
@@ -40,7 +40,7 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     chapterNumber: 1,
     chapterName: 'Fase 1 · Rio Negro',
     title: 'Prova de Velocidade em Manaus',
-    shortObjective: 'Embarque [E] e cruze os 5 portais luminosos antes do tempo acabar',
+    shortObjective: 'Embarque e cruze os 5 portais luminosos antes do tempo acabar',
     actionHint: 'Segure SHIFT para Turbo e siga os arcos dourados no radar',
     municipality: 'manaus',
     rewardCoins: 160,
@@ -54,7 +54,7 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     chapterNumber: 2,
     chapterName: 'Fase 2 · Encontro das Águas',
     title: 'Interceptação de Dragas Piratas',
-    shortObjective: 'Desative 3 barcos piratas no Encontro das Águas com Pulso Sônico [F]',
+    shortObjective: 'Desative 3 barcos piratas no Encontro das Águas com Pulso Sônico',
     actionHint: 'Chegue perto dos pontos vermelhos no radar e aperte F (ou clique)',
     municipality: 'careiro',
     rewardCoins: 240,
@@ -68,7 +68,7 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     chapterNumber: 2,
     chapterName: 'Fase 2 · Careiro da Várzea',
     title: 'Despertar da Cobra Grande',
-    shortObjective: 'Atraque em Careiro da Várzea [E] e resolva o Santuário da Boiúna',
+    shortObjective: 'Atraque em Careiro da Várzea e resolva o Santuário da Boiúna',
     actionHint: 'Aproxime-se do trapiche de Careiro, atraque com E e suba ao santuário',
     municipality: 'careiro',
     rewardCoins: 200,
@@ -96,7 +96,7 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     chapterNumber: 3,
     chapterName: 'Fase 3 · Novo Airão',
     title: 'A Trilha do Curupira',
-    shortObjective: 'Atraque em Novo Airão [E] e vença o enigma do Altar do Curupira',
+    shortObjective: 'Atraque em Novo Airão e vença o enigma do Altar do Curupira',
     actionHint: 'Atraque no pier verde de Novo Airão e siga pela passarela até o altar',
     municipality: 'novo_airao',
     rewardCoins: 220,
@@ -111,7 +111,7 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     chapterName: 'Fase 4 · Rio Amazonas',
     title: 'Comboio Relâmpago da Bioeconomia',
     shortObjective: 'Atravesse 6 portais até Parintins em 90s sob perseguição total',
-    actionHint: 'Use Turbo [SHIFT] e Pulso [F] para afastar lanchas interceptadoras',
+    actionHint: 'Use Turbo e Pulso para afastar lanchas interceptadoras',
     municipality: 'parintins',
     rewardCoins: 420,
     rewardRespect: 320,
@@ -125,7 +125,7 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     chapterName: 'Fase 5 · Parintins',
     title: 'Ataque à Mega-Draga Sombria',
     shortObjective: 'Desative os 3 núcleos da Mega-Draga desviando das ondas de choque',
-    actionHint: 'Aguarde o anel vermelho dissipar, avance e dispare Pulso Sônico [F]',
+    actionHint: 'Aguarde o anel vermelho dissipar, avance e dispare Pulso Sônico',
     municipality: 'parintins',
     rewardCoins: 500,
     rewardRespect: 400,
@@ -138,7 +138,7 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     chapterNumber: 5,
     chapterName: 'Fase 5 · Ilha Tupinambarana',
     title: 'O Coração da Amazônia',
-    shortObjective: 'Atraque em Parintins [E], afine os Cristais da Iara e desperte a Samaúma',
+    shortObjective: 'Atraque em Parintins, afine os Cristais da Iara e desperte a Samaúma',
     actionHint: 'Atraque no porto festivo de Parintins e ative o Santuário da Iara',
     municipality: 'parintins',
     rewardCoins: 800,
@@ -188,7 +188,7 @@ export const UPGRADE_SPECS: UpgradeSpec[] = [
   {
     key: 'engineLevel',
     name: 'Motor Turbo Amazonas',
-    role: 'Velocidade máxima + recarga rápida de Turbo [SHIFT]',
+    role: 'Velocidade máxima + recarga rápida de Turbo',
     costs: [0, 140, 280],
     descriptions: ['24 nós · Turbo padrão', '30 nós · Turbo +35%', '36 nós · Turbo Relâmpago'],
   },
@@ -202,7 +202,7 @@ export const UPGRADE_SPECS: UpgradeSpec[] = [
   {
     key: 'sonarLevel',
     name: 'Canhão de Pulso Sônico',
-    role: 'Raio e recarga do Pulso [F] contra dragas e boias',
+    role: 'Raio e recarga do Pulso contra dragas e boias',
     costs: [0, 150, 300],
     descriptions: ['Raio 14 m · Recarga 2.4s', 'Raio 19 m · Recarga 1.7s', 'Raio 25 m · Recarga 1.1s'],
   },
@@ -325,13 +325,14 @@ export function getMissionWaypoints(phase: MissionPhaseId): Array<[number, numbe
         [-26, 16],
       ];
     case 'fase4_comboio':
+      // Novo Airão [-135,-166] -> Parintins [172,45], passando ao norte de Manaus
       return [
-        [-22, -46],
-        [8, -36],
-        [34, -22],
-        [46, -4],
-        [48, 12],
-        [52, 15],
+        [-88, -118],
+        [-40, -76],
+        [30, -44],
+        [82, -8],
+        [128, 22],
+        [172, 45],
       ];
     default:
       return [];
@@ -348,22 +349,22 @@ export function getMissionTargets(phase: MissionPhaseId): Array<{
   switch (phase) {
     case 'fase2_interceptar':
       return [
-        { id: 'pirate_1', x: -34, z: 32, kind: 'pirate_boat', hp: 1 },
-        { id: 'pirate_2', x: -46, z: 16, kind: 'pirate_boat', hp: 1 },
-        { id: 'pirate_3', x: -24, z: 54, kind: 'pirate_boat', hp: 1 },
+        { id: 'pirate_1', x: -72, z: 52, kind: 'pirate_boat', hp: 1 },
+        { id: 'pirate_2', x: -102, z: 78, kind: 'pirate_boat', hp: 1 },
+        { id: 'pirate_3', x: -52, z: 96, kind: 'pirate_boat', hp: 1 },
       ];
     case 'fase3_bloqueio':
       return [
-        { id: 'buoy_1', x: -38, z: -38, kind: 'blockade_buoy', hp: 1 },
-        { id: 'buoy_2', x: -56, z: -42, kind: 'blockade_buoy', hp: 1 },
-        { id: 'buoy_3', x: -28, z: -64, kind: 'blockade_buoy', hp: 1 },
-        { id: 'buoy_4', x: -42, z: -86, kind: 'blockade_buoy', hp: 1 },
+        { id: 'buoy_1', x: -131, z: -149, kind: 'blockade_buoy', hp: 1 },
+        { id: 'buoy_2', x: -149, z: -153, kind: 'blockade_buoy', hp: 1 },
+        { id: 'buoy_3', x: -121, z: -175, kind: 'blockade_buoy', hp: 1 },
+        { id: 'buoy_4', x: -128, z: -200, kind: 'blockade_buoy', hp: 1 },
       ];
     case 'fase5_megadraga':
       return [
-        { id: 'core_1', x: 40, z: 4, kind: 'megadraga_core', hp: 1 },
-        { id: 'core_2', x: 34, z: 22, kind: 'megadraga_core', hp: 1 },
-        { id: 'core_3', x: 46, z: 32, kind: 'megadraga_core', hp: 1 },
+        { id: 'core_1', x: 148, z: 26, kind: 'megadraga_core', hp: 1 },
+        { id: 'core_2', x: 142, z: 48, kind: 'megadraga_core', hp: 1 },
+        { id: 'core_3', x: 156, z: 68, kind: 'megadraga_core', hp: 1 },
       ];
     default:
       return [];

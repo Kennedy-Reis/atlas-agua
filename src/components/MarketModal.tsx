@@ -2,11 +2,15 @@ import { useMemo, useState } from 'react';
 import { Calculator, CheckCircle2, Coins, HelpCircle, ShoppingBag, Store, TrendingDown, TrendingUp } from 'lucide-react';
 import { amazonAudio } from '../audio/amazonAudio';
 import { MUNICIPALITIES, WORLD_MARKET_STALLS } from '../data/worldData';
+import { formatBRL, formatKg } from '../data/format';
 import {
+  applyTradeToBalance,
   computeTradeSettlement,
   generateShopMathChallenge,
+  getConservationReward,
   getMarketPrice,
   getShopItemCost,
+  isSellableItem,
   SHOP_CATALOG,
   TRADE_ITEM_ORDER,
   TRADE_ITEMS,
@@ -55,7 +59,7 @@ interface PendingDeal {
 const TIME_MARKET_NOTE: Record<TimeOfDayPreset, string> = {
   manha: 'Manhã · Feira do Peixe (+20% peixes, +15% frutas)',
   entardecer: 'Pôr do Sol · Movimento padrão no porto',
-  crepusculo: 'Crepúsculo · Feira Noturna (+25% achados da floresta)',
+  crepusculo: 'Crepúsculo · Feira Noturna (+25% produtos manejados da mata)',
 };
 
 const MUNICIPALITY_MATH_TOPIC: Record<MunicipalityId, string> = {
@@ -89,6 +93,11 @@ export function MarketModal({
   const [wrongCount, setWrongCount] = useState<number>(0);
   const [showHint, setShowHint] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  // Conta resolvida (acerto, ou 2 erros): a explicação fica na tela até a
+  // criança tocar em concluir — nada some sozinho antes de ela ler.
+  const [resolved, setResolved] = useState<{
+    outcome: 'correct_first' | 'correct_retry' | 'penalty_accept';
+  } | null>(null);
 
   const ownedTradeItems = useMemo(
     () => TRADE_ITEM_ORDER.filter((id) => (inventory[id] ?? 0) > 0),
@@ -98,17 +107,20 @@ export function MarketModal({
   const startBuyDeal = (spec: ShopItemSpec) => {
     const pricing = getShopItemCost(spec, gear);
     if (pricing.alreadyOwned) return;
-    const minNeeded = Math.max(1, Math.round(pricing.totalPrice * 0.85));
-    if (coins < minNeeded) {
+    // Sem desconto por acertar: precisa ter o valor real da conta.
+    if (coins < pricing.totalPrice) {
       amazonAudio.playWrong();
-      setFeedback({ ok: false, text: `Você precisa de pelo menos R$ ${minNeeded} para negociar ${spec.name}.` });
+      setFeedback({
+        ok: false,
+        text: `Você precisa de ${formatBRL(pricing.totalPrice)} para comprar ${spec.name} (seu saldo é ${formatBRL(coins)}).`,
+      });
       return;
     }
     if (spec.id !== 'backpack_upgrade' && currentCargoKg + spec.weightKg > maxCargoKg + 0.05) {
       amazonAudio.playWrong();
       setFeedback({
         ok: false,
-        text: `Carga cheia (${currentCargoKg}/${maxCargoKg} kg)! Venda itens ou compre a Mochila Maior.`,
+        text: `Carga cheia (${formatKg(currentCargoKg)} de ${formatKg(maxCargoKg)})! Venda itens ou compre a Mochila Maior.`,
       });
       return;
     }
@@ -127,6 +139,7 @@ export function MarketModal({
     setWrongCount(0);
     setShowHint(false);
     setFeedback(null);
+    setResolved(null);
     setPendingDeal({
       mode: 'buy',
       title: spec.name,
@@ -157,6 +170,7 @@ export function MarketModal({
     setWrongCount(0);
     setShowHint(false);
     setFeedback(null);
+    setResolved(null);
     setPendingDeal({
       mode: 'sell',
       title: `${qty}× ${meta.name}`,
@@ -171,13 +185,14 @@ export function MarketModal({
   const finalizeDeal = (outcome: 'correct_first' | 'correct_retry' | 'penalty_accept') => {
     if (!pendingDeal) return;
     const settlement = computeTradeSettlement(pendingDeal.mode, pendingDeal.baseTotal, outcome);
+    const newBalance = applyTradeToBalance(coins, pendingDeal.mode, settlement.finalAmount);
 
     if (pendingDeal.mode === 'buy' && pendingDeal.buyItemId) {
       if (coins < settlement.finalAmount) {
         amazonAudio.playWrong();
         setFeedback({
           ok: false,
-          text: `Faltam moedas para R$ ${settlement.finalAmount}! Tente acertar de primeira para ganhar -15% de desconto.`,
+          text: `Faltam moedas: a conta é ${formatBRL(settlement.finalAmount)} e seu saldo é ${formatBRL(coins)}.`,
         });
         return;
       }
@@ -185,9 +200,10 @@ export function MarketModal({
       onCompleteBuy(pendingDeal.buyItemId, settlement.finalAmount, outcome === 'correct_first');
       setFeedback({
         ok: true,
-        text: `Compra concluída: ${pendingDeal.title} por R$ ${settlement.finalAmount} (${settlement.modifierLabel})`,
+        text: `Compra concluída: ${pendingDeal.title} por ${formatBRL(settlement.finalAmount)}. Saldo agora: ${formatBRL(newBalance)}.`,
       });
       setPendingDeal(null);
+      setResolved(null);
     } else if (pendingDeal.mode === 'sell' && pendingDeal.sellItemId) {
       amazonAudio.playCoins();
       onCompleteSell(
@@ -198,24 +214,46 @@ export function MarketModal({
       );
       setFeedback({
         ok: true,
-        text: `Venda concluída: ${pendingDeal.title} rendeu +R$ ${settlement.finalAmount} (${settlement.modifierLabel})`,
+        text: `Venda concluída: ${pendingDeal.title} rendeu +${formatBRL(settlement.finalAmount)}. Saldo agora: ${formatBRL(newBalance)}.`,
       });
       setPendingDeal(null);
+      setResolved(null);
     }
   };
 
+  // Item de conservação/defeso: não se vende. Soltar/registrar rende
+  // recompensa e selo — o item sai da mochila pelo mesmo canal da venda,
+  // mas o valor é prêmio de conservação, não preço de mercado.
+  const handleConservationRelease = (itemId: TradeItemId, qty: number) => {
+    const reward = getConservationReward(itemId);
+    const totalReward = reward.coins * qty;
+    amazonAudio.playCorrect();
+    onCompleteSell(itemId, qty, totalReward, false);
+    setFeedback({
+      ok: true,
+      text: `${reward.message} +${formatBRL(totalReward)} e ${reward.sealLabel}! Saldo agora: ${formatBRL(coins + totalReward)}.`,
+    });
+  };
+
   const handleSelectAnswer = (optionId: string) => {
-    if (!pendingDeal) return;
+    if (!pendingDeal || resolved) return;
     const correct = optionId === pendingDeal.challenge.correctOptionId;
     onRecordMathAttempt(correct, showHint);
 
     if (correct) {
       amazonAudio.playCorrect();
-      finalizeDeal(wrongCount === 0 ? 'correct_first' : 'correct_retry');
+      // Não finaliza na hora: mostra a explicação e espera o toque.
+      setResolved({ outcome: wrongCount === 0 ? 'correct_first' : 'correct_retry' });
     } else {
       amazonAudio.playWrong();
-      setWrongCount((w) => w + 1);
+      const nextWrong = wrongCount + 1;
+      setWrongCount(nextWrong);
       setShowHint(true);
+      if (nextWrong >= 2) {
+        // Depois de 2 erros, a explicação aparece e o negócio fecha pelo
+        // MESMO valor da conta — errar não encarece nem barateia nada.
+        setResolved({ outcome: 'penalty_accept' });
+      }
     }
   };
 
@@ -245,10 +283,10 @@ export function MarketModal({
           <div className="flex items-center gap-4">
             <div className="text-right">
               <div className="text-lg font-mono tabular-nums font-bold text-[#156b46] leading-tight">
-                R$ {coins}
+                {formatBRL(coins)}
               </div>
               <div className="text-[11px] font-mono tabular-nums text-[#6a5944]">
-                Carga {currentCargoKg}/{maxCargoKg} kg
+                Carga {formatKg(currentCargoKg)} de {formatKg(maxCargoKg)}
               </div>
             </div>
             <button
@@ -298,7 +336,7 @@ export function MarketModal({
             </div>
             <div className="text-[11px] text-[#6b5a45] flex items-center gap-1.5">
               <Calculator className="w-3.5 h-3.5 text-[#186e66]" />
-              <span>Acertou a conta do feirante = Desconto / Bônus de 15%!</span>
+              <span>A conta do feirante é o valor real da compra ou da venda!</span>
             </div>
           </div>
         )}
@@ -327,8 +365,7 @@ export function MarketModal({
                   {pendingDeal.challenge.topicBadge}
                 </span>
                 <span className="font-mono font-semibold text-[#6b5a45]">
-                  {pendingDeal.mode === 'buy' ? 'Compra' : 'Venda'}: {pendingDeal.title} · Base R${' '}
-                  {pendingDeal.baseTotal}
+                  {pendingDeal.mode === 'buy' ? 'Compra' : 'Venda'}: {pendingDeal.title}
                 </span>
               </div>
 
@@ -345,24 +382,11 @@ export function MarketModal({
                 </div>
               </div>
 
-              {/* Reward Preview */}
               <div className="text-xs px-3 py-2 rounded-lg bg-[#ede3cf] text-[#3d3123] flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  {pendingDeal.mode === 'buy' ? (
-                    <>
-                      Acertando de 1ª:{' '}
-                      <strong className="text-[#156b46]">
-                        R$ {computeTradeSettlement('buy', pendingDeal.baseTotal, 'correct_first').finalAmount} (-15%)
-                      </strong>
-                    </>
-                  ) : (
-                    <>
-                      Acertando de 1ª:{' '}
-                      <strong className="text-[#156b46]">
-                        +R$ {computeTradeSettlement('sell', pendingDeal.baseTotal, 'correct_first').finalAmount} (+15%)
-                      </strong>
-                    </>
-                  )}
+                  A resposta é o valor real que você vai{' '}
+                  {pendingDeal.mode === 'buy' ? 'pagar' : 'receber'}. Acertar rende respeito e
+                  selo — o preço não muda.
                 </span>
                 <button
                   type="button"
@@ -380,50 +404,87 @@ export function MarketModal({
                 </div>
               )}
 
-              {wrongCount > 0 && (
+              {wrongCount > 0 && !resolved && (
                 <div className="text-xs px-3.5 py-2.5 rounded-lg bg-[#fae5d8] border border-[#d97b38] text-[#7a3712] space-y-1">
                   <div className="font-bold">Quase lá! Essa conta ainda não bateu.</div>
-                  <div>
-                    Você pode tentar responder novamente com a dica acima (preço normal) ou fechar negócio pagando a taxa extra do feirante.
-                  </div>
+                  <div>Use a dica e tente de novo — o valor do negócio continua o mesmo.</div>
                 </div>
               )}
 
               {/* Answer Choices */}
               <div className="grid grid-cols-2 gap-3 pt-1">
-                {pendingDeal.challenge.options.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => handleSelectAnswer(opt.id)}
-                    className="py-3 px-4 rounded-lg bg-[#143329] hover:bg-[#1f4d3e] text-[#f6efe2] font-mono font-bold text-base transition-colors cursor-pointer border border-[#e5a93c]/40"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                {pendingDeal.challenge.options.map((opt) => {
+                  const isCorrect = opt.id === pendingDeal.challenge.correctOptionId;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={resolved !== null}
+                      onClick={() => handleSelectAnswer(opt.id)}
+                      className={`py-3 px-4 rounded-lg font-mono font-bold text-base transition-colors border ${
+                        resolved && isCorrect
+                          ? 'bg-[#156b46] text-white border-[#156b46]'
+                          : 'bg-[#143329] hover:bg-[#1f4d3e] text-[#f6efe2] border-[#e5a93c]/40 cursor-pointer'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Escape / Penalty Actions */}
+              {/* Explicação: fica na tela até a criança tocar em concluir */}
+              {resolved && (
+                <div className="text-sm px-4 py-3.5 rounded-lg bg-[#dff5e8] border border-[#66c28e] text-[#145938] space-y-2.5">
+                  <div className="font-bold">
+                    {resolved.outcome === 'penalty_accept'
+                      ? 'Vamos ver a conta juntos:'
+                      : 'Conta certa! Olha como ela fecha:'}
+                  </div>
+                  <div>{pendingDeal.challenge.explanation}</div>
+                  <div className="text-xs">
+                    {computeTradeSettlement(pendingDeal.mode, pendingDeal.baseTotal, resolved.outcome)
+                      .modifierLabel}{' '}
+                    Saldo depois:{' '}
+                    <strong>
+                      {formatBRL(applyTradeToBalance(coins, pendingDeal.mode, pendingDeal.baseTotal))}
+                    </strong>{' '}
+                    (saldo de agora {formatBRL(coins)}{' '}
+                    {pendingDeal.mode === 'buy' ? '−' : '+'} {formatBRL(pendingDeal.baseTotal)}).
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => finalizeDeal(resolved.outcome)}
+                      className="px-4 py-2.5 rounded-lg bg-[#156b46] hover:bg-[#1a7d53] text-white text-sm font-bold cursor-pointer"
+                    >
+                      Entendi — concluir {pendingDeal.mode === 'buy' ? 'a compra' : 'a venda'} por{' '}
+                      {formatBRL(pendingDeal.baseTotal)}
+                    </button>
+                    {resolved.outcome === 'penalty_accept' && (
+                      <button
+                        type="button"
+                        onClick={() => setResolved(null)}
+                        className="px-4 py-2.5 rounded-lg bg-[#fbf7ee] border border-[#156b46] text-[#145938] text-sm font-semibold cursor-pointer"
+                      >
+                        Tentar responder de novo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#241d15]/12">
                 <button
                   type="button"
-                  onClick={() => setPendingDeal(null)}
+                  onClick={() => {
+                    setPendingDeal(null);
+                    setResolved(null);
+                  }}
                   className="px-3 py-1.5 rounded-md text-xs font-semibold text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
                 >
                   Voltar à Feira
                 </button>
-
-                {wrongCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => finalizeDeal('penalty_accept')}
-                    className="px-3.5 py-2 rounded-lg bg-[#d97b38] hover:bg-[#c56c2c] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    {pendingDeal.mode === 'buy'
-                      ? `Pagar mais caro (R$ ${computeTradeSettlement('buy', pendingDeal.baseTotal, 'penalty_accept').finalAmount})`
-                      : `Vender com desconto (R$ ${computeTradeSettlement('sell', pendingDeal.baseTotal, 'penalty_accept').finalAmount})`}
-                  </button>
-                )}
               </div>
             </div>
           ) : tab === 'sell' ? (
@@ -451,12 +512,17 @@ export function MarketModal({
                                 <span className="font-mono text-xs text-[#186e66]">×{qty}</span>
                               </div>
                               <div className="text-[11px] text-[#6b5a45]">
-                                {meta.weightKg} kg/un · {quote.reason}
+                                {formatKg(meta.weightKg)}/un · {quote.reason}
                               </div>
+                              <p className="text-[11px] text-[#5c4d3c] leading-snug mt-1">
+                                {meta.description}
+                              </p>
                             </div>
                             <div className="text-right shrink-0">
                               <div className="font-mono font-bold text-sm text-[#156b46]">
-                                R$ {quote.unitPrice}/un
+                                {quote.sellable
+                                  ? `${formatBRL(quote.unitPrice)}/un`
+                                  : 'Não se vende'}
                               </div>
                               <div
                                 className={`inline-flex items-center gap-0.5 text-[10px] font-mono font-semibold ${
@@ -480,24 +546,38 @@ export function MarketModal({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => startSellDeal(id, 1)}
-                              className="flex-1 py-2 px-3 rounded-lg bg-[#143329] hover:bg-[#1f4d3e] text-[#f6efe2] text-xs font-semibold cursor-pointer"
-                            >
-                              Vender 1 (R$ {quote.unitPrice})
-                            </button>
-                            {qty > 1 && (
+                          {isSellableItem(id) ? (
+                            <div className="flex items-center gap-2 pt-1">
                               <button
                                 type="button"
-                                onClick={() => startSellDeal(id, qty)}
-                                className="flex-1 py-2 px-3 rounded-lg bg-[#e5a93c] hover:bg-[#f0ba52] text-[#142019] text-xs font-bold cursor-pointer"
+                                onClick={() => startSellDeal(id, 1)}
+                                className="flex-1 py-2 px-3 rounded-lg bg-[#143329] hover:bg-[#1f4d3e] text-[#f6efe2] text-xs font-semibold cursor-pointer"
                               >
-                                Vender Tudo (R$ {quote.unitPrice * qty})
+                                Vender 1 ({formatBRL(quote.unitPrice)})
                               </button>
-                            )}
-                          </div>
+                              {qty > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => startSellDeal(id, qty)}
+                                  className="flex-1 py-2 px-3 rounded-lg bg-[#e5a93c] hover:bg-[#f0ba52] text-[#142019] text-xs font-bold cursor-pointer"
+                                >
+                                  Vender Tudo ({formatBRL(quote.unitPrice * qty)})
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleConservationRelease(id, qty)}
+                              className="w-full py-2 px-3 rounded-lg bg-[#156b46] hover:bg-[#1a7d53] text-white text-xs font-bold cursor-pointer"
+                            >
+                              {meta.category === 'peixe'
+                                ? 'Soltar e registrar'
+                                : 'Registrar foto e devolver'}{' '}
+                              (+{formatBRL(getConservationReward(id).coins * qty)} ·{' '}
+                              {getConservationReward(id).sealLabel})
+                            </button>
+                          )}
                         </div>
                       );
                     })}
@@ -509,7 +589,7 @@ export function MarketModal({
                     Você ainda não tem peixes, frutas ou achados para vender!
                   </div>
                   <p className="text-xs text-[#5c4d3c] max-w-md mx-auto">
-                    Pesque nos decks dos rios e igarapés [E], colha açaí/cupuaçu/castanha nas matas ou corte cipós fechados com o Facão para conseguir itens valiosos!
+                    Pesque nos decks dos rios e igarapés (respeitando defeso e tamanho mínimo) e colha açaí/cupuaçu/castanha nas matas. Orquídea rara e cerâmica antiga se fotografam e ficam na natureza!
                   </p>
                 </div>
               )}
@@ -538,8 +618,9 @@ export function MarketModal({
                                 : 'text-[#4e4030]'
                           }`}
                         >
-                          R$ {quote.unitPrice}
-                          {quote.trend === 'alta' ? ' ↑' : quote.trend === 'baixa' ? ' ↓' : ''}
+                          {quote.sellable
+                            ? `${formatBRL(quote.unitPrice)}${quote.trend === 'alta' ? ' ↑' : quote.trend === 'baixa' ? ' ↓' : ''}`
+                            : 'não se vende'}
                         </span>
                       </div>
                     );
@@ -565,10 +646,9 @@ export function MarketModal({
                             ? `Em mochila: ${foodCount}`
                             : pricing.alreadyOwned
                               ? 'Equipado ✓'
-                              : `${spec.weightKg} kg`;
+                              : formatKg(spec.weightKg);
 
-                const discountedPreview = computeTradeSettlement('buy', pricing.totalPrice, 'correct_first').finalAmount;
-                const canAffordWithDiscount = coins >= discountedPreview;
+                const canAfford = coins >= pricing.totalPrice;
 
                 return (
                   <div
@@ -591,19 +671,21 @@ export function MarketModal({
 
                     <button
                       type="button"
-                      disabled={pricing.alreadyOwned || !canAffordWithDiscount}
+                      disabled={pricing.alreadyOwned || !canAfford}
                       onClick={() => startBuyDeal(spec)}
                       className={`w-full py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         pricing.alreadyOwned
                           ? 'bg-[#e6dac3] text-[#6b5a45] cursor-default'
-                          : canAffordWithDiscount
+                          : canAfford
                             ? 'bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]'
                             : 'bg-[#ede3cf] text-[#8a7a66] cursor-not-allowed'
                       }`}
                     >
                       {pricing.alreadyOwned
                         ? 'Já Adquirido'
-                        : `Negociar · R$ ${pricing.totalPrice} (c/ desc. R$ ${discountedPreview})`}
+                        : canAfford
+                          ? `Comprar · ${formatBRL(pricing.totalPrice)}`
+                          : `Faltam moedas · ${formatBRL(pricing.totalPrice)}`}
                     </button>
                   </div>
                 );

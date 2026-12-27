@@ -1,5 +1,19 @@
 import type { TradeItemId } from '../types/game';
-import type { TradeItemMeta } from './economyLogic';
+import {
+  evaluateCatchLegality,
+  rollFishSizeCm,
+  type CatchLegality,
+  type TradeItemMeta,
+} from './economyLogic';
+
+export {
+  evaluateCatchLegality,
+  getConservationReward,
+  isInDefeso,
+  rollFishSizeCm,
+  FISH_CONSERVATION_RULES,
+  type CatchLegality,
+} from './economyLogic';
 
 export type FishingScenePhase =
   | 'ready'
@@ -133,6 +147,8 @@ export interface FishingFightState {
   cleanCaptureBonus: boolean; // True when landed without heavy red-zone strain (triggers Rede 2x)
   totalRedZoneAccumSec: number;
   elapsedFightSec: number;
+  /** Tamanho sorteado do peixe (cm), para checar tamanho mínimo/defeso. */
+  sizeCm: number;
 }
 
 export function getRodMaxRedZoneSec(rodLevel: 1 | 2 | 3): number {
@@ -157,6 +173,7 @@ export function getRodReelSpeedBonus(rodLevel: 1 | 2 | 3): number {
 export function createInitialFightState(
   fish: TradeItemMeta,
   rodLevel: 1 | 2 | 3,
+  rng: () => number = Math.random,
 ): FishingFightState {
   const spec = getFishVisualSpec(fish.id);
   return {
@@ -182,13 +199,29 @@ export function createInitialFightState(
     cleanCaptureBonus: false,
     totalRedZoneAccumSec: 0,
     elapsedFightSec: 0,
+    sizeCm: rollFishSizeCm(fish.id, rng),
   };
+}
+
+/**
+ * Destino do peixe ao fim da briga: ficar/vender ou soltar (defeso,
+ * tamanho mínimo, pirarucu só de manejo) ganhando recompensa de
+ * conservação. A tela de pesca deve mostrar `educationalMessage` e, se
+ * `mustRelease`, creditar `releaseReward` em vez de pôr o peixe na mochila.
+ */
+export function evaluateFightCatchOutcome(
+  state: FishingFightState,
+  month?: number,
+): CatchLegality {
+  return evaluateCatchLegality(state.fish.id, { month, sizeCm: state.sizeCm });
 }
 
 export interface FightStepResult {
   state: FishingFightState;
   justJumped: boolean;
   justStartedSurge: boolean;
+  /** Preenchido no passo em que o peixe é fisgado: ficar ou soltar. */
+  catchOutcome: CatchLegality | null;
 }
 
 /**
@@ -204,7 +237,7 @@ export function stepFishingFight(
   rng01: () => number = Math.random,
 ): FightStepResult {
   if (prev.phase !== 'fighting') {
-    return { state: prev, justJumped: false, justStartedSurge: false };
+    return { state: prev, justJumped: false, justStartedSurge: false, catchOutcome: null };
   }
 
   const clampedDt = Math.min(Math.max(dt, 0), 0.1);
@@ -315,7 +348,9 @@ export function stepFishingFight(
     escapeReason = 'slack';
   } else if (distanceM <= 1.35) {
     phase = 'caught';
-    cleanCaptureBonus = hasNet && totalRedZoneAccumSec < 0.75;
+    // Rede não duplica peixe que deve ser solto (defeso/pequeno/pirarucu).
+    cleanCaptureBonus =
+      hasNet && totalRedZoneAccumSec < 0.75 && evaluateFightCatchOutcome(prev).canKeep;
   }
 
   return {
@@ -341,5 +376,6 @@ export function stepFishingFight(
     },
     justJumped,
     justStartedSurge,
+    catchOutcome: phase === 'caught' ? evaluateFightCatchOutcome(prev) : null,
   };
 }

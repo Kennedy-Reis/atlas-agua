@@ -1,30 +1,44 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  applyTradeToBalance,
   computeTotalCargoKg,
   computeTradeSettlement,
   DEFAULT_GEAR,
+  evaluateCatchLegality,
   evaluateFishingTiming,
   generateShopMathChallenge,
+  getConservationReward,
   getEffectiveMaxCargoKg,
   getFishingGaugeConfig,
   getMarketPrice,
   getShopItemCost,
+  isInDefeso,
+  isSellableItem,
   rollFishCatch,
+  rollFishSizeCm,
   SHOP_CATALOG,
   TRADE_ITEMS,
 } from './economyLogic';
 
+function seededRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 test('fishing catch pool varies by municipality and rod/bait boosts rarity', () => {
-  // Low roll in Manaus yields Jaraqui (common local fish)
   const manausLow = rollFishCatch('manaus', 1, false, 0.05);
   assert.equal(manausLow.id, 'fish_jaraqui');
 
-  // High roll in Parintins with upgraded rod + bait yields Pirarucu
   const parintinsHigh = rollFishCatch('parintins', 3, true, 0.95);
   assert.equal(parintinsHigh.id, 'fish_pirarucu');
 
-  // Gauge widens with better rod & bait, and fishing net enables double catch on gold center
   const baseGauge = getFishingGaugeConfig(TRADE_ITEMS.fish_tambaqui, 1, false);
   const proGauge = getFishingGaugeConfig(TRADE_ITEMS.fish_tambaqui, 3, true);
   assert.ok(proGauge.greenEnd - proGauge.greenStart > baseGauge.greenEnd - baseGauge.greenStart);
@@ -39,94 +53,132 @@ test('fishing catch pool varies by municipality and rod/bait boosts rarity', () 
   assert.equal(missed.bonusNetFish, false);
 });
 
-test('market prices vary by municipality and time of day', () => {
-  const pirarucuManausMorning = getMarketPrice('fish_pirarucu', 'manaus', 'manha');
-  const pirarucuParintinsDusk = getMarketPrice('fish_pirarucu', 'parintins', 'crepusculo');
-  assert.ok(
-    pirarucuManausMorning.unitPrice > pirarucuParintinsDusk.unitPrice,
-    'Pirarucu should sell higher in Manaus morning market than Parintins dusk market',
-  );
-  assert.equal(pirarucuManausMorning.trend, 'alta');
+test('market prices vary by municipality and time of day for sellable items', () => {
+  // Junho: fora do defeso do tambaqui/matrinxã.
+  const tambaquiManausMorning = getMarketPrice('fish_tambaqui', 'manaus', 'manha', 6);
+  const tambaquiCareiroDusk = getMarketPrice('fish_tambaqui', 'careiro', 'crepusculo', 6);
+  assert.ok(tambaquiManausMorning.unitPrice > tambaquiCareiroDusk.unitPrice);
+  assert.equal(tambaquiManausMorning.sellable, true);
+  assert.equal(tambaquiManausMorning.trend, 'alta');
 
-  const orchidMorning = getMarketPrice('forest_orquidea', 'parintins', 'manha');
-  const orchidDusk = getMarketPrice('forest_orquidea', 'parintins', 'crepusculo');
-  assert.ok(
-    orchidDusk.unitPrice > orchidMorning.unitPrice,
-    'Rare forest items should pay more at dusk night market',
-  );
+  const resinMorning = getMarketPrice('forest_resina', 'parintins', 'manha', 6);
+  const resinDusk = getMarketPrice('forest_resina', 'parintins', 'crepusculo', 6);
+  assert.ok(resinDusk.unitPrice > resinMorning.unitPrice);
 });
 
-test('Montanha do Tesouro math challenges adapt to each municipality and always include a valid correct option', () => {
+test('defeso e conservação: feira não compra pirarucu, foto de cerâmica/orquídea nem peixe em defeso', () => {
+  // Pirarucu, cerâmica antiga e orquídea rara nunca são mercadoria.
+  for (const month of [1, 6, 12]) {
+    assert.equal(isSellableItem('fish_pirarucu', month), false);
+    assert.equal(isSellableItem('forest_ceramica', month), false);
+    assert.equal(isSellableItem('forest_orquidea', month), false);
+    assert.equal(getMarketPrice('fish_pirarucu', 'manaus', 'manha', month).unitPrice, 0);
+    assert.equal(getMarketPrice('forest_ceramica', 'parintins', 'crepusculo', month).sellable, false);
+  }
+  // Tambaqui: defeso outubro–março. Matrinxã: novembro–março.
+  assert.equal(isInDefeso('fish_tambaqui', 12), true);
+  assert.equal(isInDefeso('fish_tambaqui', 6), false);
+  assert.equal(isSellableItem('fish_tambaqui', 1), false);
+  assert.equal(isSellableItem('fish_tambaqui', 6), true);
+  assert.equal(isInDefeso('fish_matrinxa', 12), true);
+  assert.equal(isSellableItem('fish_matrinxa', 7), true);
+  const defesoQuote = getMarketPrice('fish_tambaqui', 'manaus', 'manha', 12);
+  assert.equal(defesoQuote.unitPrice, 0);
+  assert.match(defesoQuote.reason, /defeso/i);
+
+  // Soltar/registrar rende recompensa e selo (soltura não vale "nada").
+  assert.ok(getConservationReward('fish_pirarucu').coins > 0);
+  assert.ok(getConservationReward('forest_ceramica').coins > 0);
+  assert.match(getConservationReward('fish_tambaqui').message, /solto/i);
+});
+
+test('tamanho mínimo e manejo: abaixo do mínimo ou pirarucu sempre solta, com mensagem educativa', () => {
+  const smallTambaqui = evaluateCatchLegality('fish_tambaqui', { month: 6, sizeCm: 40 });
+  assert.equal(smallTambaqui.mustRelease, true);
+  assert.equal(smallTambaqui.reason, 'undersized');
+  assert.match(smallTambaqui.educationalMessage, /55 cm/);
+  assert.ok(smallTambaqui.releaseReward.coins > 0);
+
+  const bigTambaqui = evaluateCatchLegality('fish_tambaqui', { month: 6, sizeCm: 60 });
+  assert.equal(bigTambaqui.canKeep, true);
+  assert.equal(bigTambaqui.canSell, true);
+
+  const defesoTambaqui = evaluateCatchLegality('fish_tambaqui', { month: 12, sizeCm: 70 });
+  assert.equal(defesoTambaqui.reason, 'defeso');
+  assert.equal(defesoTambaqui.mustRelease, true);
+
+  const pirarucu = evaluateCatchLegality('fish_pirarucu', { month: 6, sizeCm: 180 });
+  assert.equal(pirarucu.mustRelease, true);
+  assert.equal(pirarucu.canSell, false);
+  assert.match(pirarucu.educationalMessage, /manejo/);
+
+  // Tamanho sorteado fica na faixa da espécie e às vezes vem abaixo do mínimo.
+  const rng = seededRng(3);
+  let undersized = 0;
+  for (let i = 0; i < 500; i++) {
+    const size = rollFishSizeCm('fish_tambaqui', rng);
+    assert.ok(size >= 35 && size <= 80);
+    if (size < 55) undersized++;
+  }
+  assert.ok(undersized > 50, 'peixe pequeno aparece e ensina a soltar');
+});
+
+test('conta da feira É o valor real: resposta = total pago/recebido em 100% de amostra grande', () => {
   const municipalities = ['manaus', 'careiro', 'novo_airao', 'parintins'] as const;
   const profiles = ['mirim_5_8', 'cartografo_9_11', 'naturalista_12_14'] as const;
+  const rng = seededRng(2026);
+  let checked = 0;
+  const correctPositions = new Set<number>();
+  let correctWasExtreme = 0;
 
-  for (const m of municipalities) {
-    for (const p of profiles) {
-      const buyQ = generateShopMathChallenge({
-        mode: 'buy',
-        municipality: m,
-        ageProfile: p,
-        itemName: 'Iscas Amazônicas',
-        quantity: 3,
-        unitPrice: 4,
-        totalPrice: 12,
-      });
-      assert.equal(buyQ.options.length, 4);
-      assert.ok(buyQ.options.some((o) => o.id === buyQ.correctOptionId));
-
-      const sellQ = generateShopMathChallenge({
-        mode: 'sell',
-        municipality: m,
-        ageProfile: p,
-        itemName: 'Tambaqui',
-        quantity: 2,
-        unitPrice: 52,
-        totalPrice: 104,
-      });
-      assert.equal(sellQ.options.length, 4);
-      assert.ok(sellQ.options.some((o) => o.id === sellQ.correctOptionId));
+  for (let i = 0; i < 4000; i++) {
+    const municipality = municipalities[i % municipalities.length];
+    const ageProfile = profiles[i % profiles.length];
+    const mode = i % 2 === 0 ? 'buy' : 'sell';
+    const quantity = 1 + Math.floor(rng() * 5);
+    const unitPrice = 3 + Math.floor(rng() * 60);
+    const totalPrice = quantity * unitPrice;
+    const challenge = generateShopMathChallenge({
+      mode,
+      municipality,
+      ageProfile,
+      itemName: 'Item de teste',
+      quantity,
+      unitPrice,
+      totalPrice,
+      rng,
+    });
+    const correct = challenge.options.find((o) => o.id === challenge.correctOptionId);
+    assert.ok(correct, 'opção correta existe');
+    assert.equal(correct.value, totalPrice, `${municipality}/${mode}: resposta deve ser o total real`);
+    assert.equal(challenge.options.length, 4);
+    assert.equal(new Set(challenge.options.map((o) => o.value)).size, 4, 'opções distintas');
+    assert.ok(challenge.explanation.includes('valor real'), 'explicação amarra no valor real');
+    const idx = challenge.options.findIndex((o) => o.id === challenge.correctOptionId);
+    correctPositions.add(idx);
+    const values = challenge.options.map((o) => o.value);
+    if (correct.value === Math.min(...values) || correct.value === Math.max(...values)) {
+      correctWasExtreme++;
     }
+    checked++;
   }
-
-  // Verify specific topic progression
-  const careiroQ = generateShopMathChallenge({
-    mode: 'buy',
-    municipality: 'careiro',
-    ageProfile: 'cartografo_9_11',
-    itemName: 'Iscas Amazônicas',
-    quantity: 3,
-    unitPrice: 4,
-    totalPrice: 12,
-  });
-  assert.match(careiroQ.topicBadge, /Multiplicação/);
-  const correctOpt = careiroQ.options.find((o) => o.id === careiroQ.correctOptionId);
-  assert.equal(correctOpt?.value, 12);
-
-  const parintinsQ = generateShopMathChallenge({
-    mode: 'buy',
-    municipality: 'parintins',
-    ageProfile: 'cartografo_9_11',
-    itemName: 'Botas de Várzea',
-    quantity: 1,
-    unitPrice: 60,
-    totalPrice: 60,
-  });
-  assert.match(parintinsQ.topicBadge, /Porcentagem/);
-  const parCorrect = parintinsQ.options.find((o) => o.id === parintinsQ.correctOptionId);
-  // 20% discount off 60 = 48
-  assert.equal(parCorrect?.value, 48);
+  assert.equal(checked, 4000);
+  assert.deepEqual([...correctPositions].sort(), [0, 1, 2, 3], 'correta em todas as posições');
+  assert.ok(correctWasExtreme > 200, `correta também é extrema às vezes: ${correctWasExtreme}`);
 });
 
-test('trade settlement rewards first-try math accuracy and penalizes skipped math', () => {
-  const buyCorrect = computeTradeSettlement('buy', 60, 'correct_first');
-  const buyPenalty = computeTradeSettlement('buy', 60, 'penalty_accept');
-  assert.ok(buyCorrect.finalAmount < 60);
-  assert.ok(buyPenalty.finalAmount > 60);
-
-  const sellCorrect = computeTradeSettlement('sell', 100, 'correct_first');
-  const sellPenalty = computeTradeSettlement('sell', 100, 'penalty_accept');
-  assert.ok(sellCorrect.finalAmount > 100);
-  assert.ok(sellPenalty.finalAmount < 100);
+test('liquidação sem farm: acertar ou errar nunca muda o preço; saldo fecha', () => {
+  for (const mode of ['buy', 'sell'] as const) {
+    for (const outcome of ['correct_first', 'correct_retry', 'penalty_accept'] as const) {
+      assert.equal(computeTradeSettlement(mode, 60, outcome).finalAmount, 60);
+    }
+  }
+  // saldo = anterior − gasto + ganho, numa sequência de transações.
+  let balance = 90;
+  balance = applyTradeToBalance(balance, 'buy', 48);
+  balance = applyTradeToBalance(balance, 'sell', 104);
+  balance = applyTradeToBalance(balance, 'buy', 12);
+  assert.equal(balance, 90 - 48 + 104 - 12);
 });
 
 test('backpack upgrade increases max cargo kg and total cargo tracks fish, gear, and consumables', () => {
@@ -136,17 +188,21 @@ test('backpack upgrade increases max cargo kg and total cargo tracks fish, gear,
 
   const kg = computeTotalCargoKg({
     expeditionItemsWeightKg: 6,
-    inventory: { fish_tambaqui: 2, fruit_acai: 1 }, // 2*5 + 1*1 = 11 kg
-    gear: { ...DEFAULT_GEAR, hasMachete: true, hasBoots: true }, // 1.5 + 1.5 = 3 kg
-    foodCount: 2, // 1.0 kg
-    antidoteCount: 2, // 0.8 kg
-    baitCount: 3, // 0.6 kg
+    inventory: { fish_tambaqui: 2, fruit_acai: 1 },
+    gear: { ...DEFAULT_GEAR, hasMachete: true, hasBoots: true },
+    foodCount: 2,
+    antidoteCount: 2,
+    baitCount: 3,
   });
   assert.equal(kg, 22.4);
 
-  // All 9 requested shop items exist and report owned state accurately
   assert.equal(SHOP_CATALOG.length, 9);
   const macheteSpec = SHOP_CATALOG.find((s) => s.id === 'machete')!;
   assert.equal(getShopItemCost(macheteSpec, DEFAULT_GEAR).alreadyOwned, false);
   assert.equal(getShopItemCost(macheteSpec, { ...DEFAULT_GEAR, hasMachete: true }).alreadyOwned, true);
+
+  // O item de primeiros socorros não promete curar picada.
+  const kit = SHOP_CATALOG.find((s) => s.id === 'antidote_pack')!;
+  assert.match(kit.name, /Primeiros Socorros/);
+  assert.match(kit.description, /soro é só no hospital/i);
 });

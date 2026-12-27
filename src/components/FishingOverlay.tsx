@@ -142,7 +142,7 @@ export function FishingOverlay({
               FISGOU!
             </div>
             <div className="text-xs font-mono font-semibold text-[#5ff5e6] mt-1">
-              SEGURE [ESPAÇO] PARA RECOLHER A LINHA!
+              SEGURE O BOTÃO PARA RECOLHER A LINHA!
             </div>
           </div>
         )}
@@ -300,7 +300,7 @@ export function FishingOverlay({
               <div className="space-y-1 bg-[#3d1110] border border-[#ff5947] rounded-md px-2 py-1">
                 <div className="flex items-center gap-1 text-[10px] font-mono font-bold text-[#ffb4ab]">
                   <AlertTriangle className="w-3 h-3 text-[#ff5947] shrink-0" />
-                  <span>SOLTE [ESPAÇO]! LINHA NO LIMITE!</span>
+                  <span>SOLTE O BOTÃO! LINHA NO LIMITE!</span>
                 </div>
                 <div className="h-1.5 rounded bg-[#1f0808] overflow-hidden">
                   <div
@@ -314,7 +314,7 @@ export function FishingOverlay({
             {fishing.redZoneRatio <= 0.08 && fishing.slackRatio > 0.22 && (
               <div className="space-y-1 bg-[#142d3b] border border-[#5cd6f5] rounded-md px-2 py-1">
                 <div className="text-[10px] font-mono font-bold text-[#9be8ff]">
-                  LINHA FROUXA! SEGURE [ESPAÇO]!
+                  LINHA FROUXA! SEGURE O BOTÃO!
                 </div>
                 <div className="h-1.5 rounded bg-[#0c1d26] overflow-hidden">
                   <div
@@ -358,7 +358,7 @@ export function FishingOverlay({
             >
               {fishing.isReeling
                 ? 'RECOLHENDO... (SOLTE P/ ALIVIAR)'
-                : 'SEGURAR [ESPAÇO] · RECOLHER'}
+                : 'SEGURAR · RECOLHER'}
             </button>
           </div>
         )}

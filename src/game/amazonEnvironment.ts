@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MUNICIPALITIES } from '../data/worldData';
+import { MUNICIPALITIES, WORLD_RIVER_POIS, type RiverPoiSpec } from '../data/worldData';
 import type { MunicipalityId, TimeOfDayPreset } from '../types/game';
 import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
 
@@ -26,7 +26,7 @@ export const TIME_PRESETS: Record<TimeOfDayPreset, SkyLightingPreset> = {
     sunColor: new THREE.Color(0xfff1cc),
     sunDir: new THREE.Vector3(0.55, 0.52, 0.45).normalize(),
     fogColor: new THREE.Color(0x8bcad8),
-    fogDensity: 0.0019,
+    fogDensity: 0.001,
     sunIntensity: 1.75,
     hemiSky: 0xbce6ff,
     hemiGround: 0x1d4728,
@@ -42,7 +42,7 @@ export const TIME_PRESETS: Record<TimeOfDayPreset, SkyLightingPreset> = {
     sunColor: new THREE.Color(0xffbe68),
     sunDir: new THREE.Vector3(-0.68, 0.26, -0.52).normalize(),
     fogColor: new THREE.Color(0xc27e54),
-    fogDensity: 0.0021,
+    fogDensity: 0.0011,
     sunIntensity: 1.9,
     hemiSky: 0xffc690,
     hemiGround: 0x1b3d27,
@@ -57,7 +57,7 @@ export const TIME_PRESETS: Record<TimeOfDayPreset, SkyLightingPreset> = {
     sunColor: new THREE.Color(0xff8452),
     sunDir: new THREE.Vector3(-0.75, 0.14, -0.45).normalize(),
     fogColor: new THREE.Color(0x232440),
-    fogDensity: 0.0026,
+    fogDensity: 0.0014,
     sunIntensity: 1.25,
     hemiSky: 0x6c7eb8,
     hemiGround: 0x102920,
@@ -159,7 +159,7 @@ export function createAmazonSkyDome(initial: TimeOfDayPreset): SkyDomeHandle {
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(400, 28, 18), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(850, 28, 18), mat);
   mesh.frustumCulled = false;
 
   return {
@@ -279,6 +279,7 @@ export function buildEnhancedAmazonProps(
   disposables.push(trunkSegGeo);
 
   let pIdx = 500;
+  const palmTransforms: Array<{ x: number; y: number; z: number; rotY: number; tilt: number; scale: number }> = [];
   for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
     const m = MUNICIPALITIES[id];
     for (let i = 0; i < 6; i++) {
@@ -289,30 +290,46 @@ export function buildEnhancedAmazonProps(
       if (Math.hypot(x - m.pierPosition[0], z - m.pierPosition[1]) < 9.5) continue;
       if (id === 'manaus' && Math.hypot(x - 0, z - 11.5) < 11.0) continue;
       const h = getIslandHeightAt(x, z).height;
-
-      const palm = new THREE.Group();
-      palm.position.set(x, h - 0.1, z);
-      palm.rotation.y = seeded(pIdx++) * Math.PI * 2;
-      const tilt = 0.14 + seeded(pIdx++) * 0.14;
-
-      const trunk = new THREE.Mesh(trunkSegGeo, palmTrunkMat);
-      trunk.rotation.z = tilt;
-      trunk.castShadow = true;
-      palm.add(trunk);
-
-      const crownPivot = new THREE.Group();
-      crownPivot.position.set(-Math.sin(tilt) * 5.2, Math.cos(tilt) * 5.2, 0);
-      for (let f = 0; f < 6; f++) {
-        const frond = new THREE.Mesh(frondGeo, palmFrondMat);
-        frond.rotation.y = (f / 6) * Math.PI * 2;
-        frond.rotation.x = 0.18;
-        crownPivot.add(frond);
-      }
-      palm.add(crownPivot);
-      const sc = 0.85 + seeded(pIdx++) * 0.4;
-      palm.scale.setScalar(sc);
-      scene.add(palm);
+      palmTransforms.push({
+        x,
+        y: h - 0.1,
+        z,
+        rotY: seeded(pIdx++) * Math.PI * 2,
+        tilt: 0.14 + seeded(pIdx++) * 0.14,
+        scale: 0.85 + seeded(pIdx++) * 0.4,
+      });
     }
+  }
+  // 2 draw calls for every palm in the world (trunks + fronds), was ~7 meshes/palm
+  const palmTrunks = new THREE.InstancedMesh(trunkSegGeo, palmTrunkMat, palmTransforms.length);
+  const palmFronds = new THREE.InstancedMesh(frondGeo, palmFrondMat, palmTransforms.length * 6);
+  palmTrunks.castShadow = true;
+  {
+    const dummyP = new THREE.Object3D();
+    const crownP = new THREE.Object3D();
+    palmTransforms.forEach((palm, i) => {
+      dummyP.position.set(palm.x, palm.y, palm.z);
+      dummyP.rotation.set(0, palm.rotY, palm.tilt);
+      dummyP.scale.setScalar(palm.scale);
+      dummyP.updateMatrix();
+      palmTrunks.setMatrixAt(i, dummyP.matrix);
+      crownP.position.set(
+        palm.x - Math.sin(palm.tilt) * 5.2 * palm.scale * Math.cos(palm.rotY),
+        palm.y + Math.cos(palm.tilt) * 5.2 * palm.scale,
+        palm.z + Math.sin(palm.tilt) * 5.2 * palm.scale * Math.sin(palm.rotY),
+      );
+      for (let f = 0; f < 6; f++) {
+        crownP.rotation.set(0.18, palm.rotY + (f / 6) * Math.PI * 2, 0);
+        crownP.scale.setScalar(palm.scale);
+        crownP.updateMatrix();
+        palmFronds.setMatrixAt(i * 6 + f, crownP.matrix);
+      }
+    });
+    palmTrunks.instanceMatrix.needsUpdate = true;
+    palmFronds.instanceMatrix.needsUpdate = true;
+    palmTrunks.computeBoundingSphere();
+    palmFronds.computeBoundingSphere();
+    scene.add(palmTrunks, palmFronds);
   }
 
   // ── 3. Port Landmarks: Manaus Port Crane + Watchtower + Extra Palafitas ───
@@ -440,10 +457,12 @@ export function buildEnhancedAmazonProps(
 
   // ── 6. River Whirlpools (Live Navigation Hazards!) ────────────────────────
   const whirlpoolPositions: Array<[number, number]> = [
-    [-26, 22],
-    [-46, -18],
-    [22, -16],
-    [32, 26],
+    [-57, 48],
+    [-101, -40],
+    [48, -35],
+    [70, 57],
+    [-150, 30],
+    [118, 52],
   ];
   const whirlpools: Array<{ group: THREE.Group; pos: THREE.Vector3; radius: number }> = [];
   const swirlMat = new THREE.MeshBasicMaterial({
@@ -481,9 +500,9 @@ export function buildEnhancedAmazonProps(
   // ── 7. Ambient Friendly Ribeirinho River Boats (Living Open-World Traffic) ─
   const friendlyBoats: EnhancedWorldHandles['friendlyBoats'] = [];
   const trafficRoutes: Array<{ center: [number, number]; rx: number; rz: number; speed: number; color: number }> = [
-    { center: [0, 0], rx: 38, rz: 36, speed: 0.14, color: 0x2b8c7c },
-    { center: [-15, 10], rx: 58, rz: 46, speed: -0.1, color: 0xd97d34 },
-    { center: [10, -20], rx: 52, rz: 44, speed: 0.11, color: 0x386cb0 },
+    { center: [0, 0], rx: 72, rz: 64, speed: 0.07, color: 0x2b8c7c },
+    { center: [-70, 45], rx: 100, rz: 72, speed: -0.05, color: 0xd97d34 },
+    { center: [55, -35], rx: 105, rz: 72, speed: 0.055, color: 0x386cb0 },
   ];
   trafficRoutes.forEach((tr, idx) => {
     const boat = buildFriendlyBoatModel(tr.color);
@@ -760,4 +779,191 @@ export function buildTreasureCrateModel(): THREE.Group {
   glowRing.position.y = 0.35;
   g.add(box, band, glowRing);
   return g;
+}
+
+export interface RiverPoiHandles {
+  pois: RiverPoiSpec[];
+  dispose: () => void;
+}
+
+/**
+ * Ilhazinhas decorativas entre os portos (comunidades ribeirinhas, furos e
+ * pesqueiros de WORLD_RIVER_POIS). Tudo instanciado: ~7 draw calls no total
+ * para os 10 POIs (discos, casas, telhados, troncos, copas, trapiches, boias).
+ */
+export function buildRiverJourneyPois(
+  scene: THREE.Scene,
+  textures: ProceduralTexturePack,
+): RiverPoiHandles {
+  const disposables: Array<{ dispose: () => void }> = [];
+  const seeded = (n: number) => {
+    const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  let idx = 3100;
+
+  // Sandy-green islet discs
+  const discGeo = new THREE.CylinderGeometry(1, 1.18, 1.5, 18);
+  const discMat = new THREE.MeshStandardMaterial({
+    map: textures.islandGrass,
+    color: 0x9db877,
+    roughness: 0.92,
+  });
+  const discs = new THREE.InstancedMesh(discGeo, discMat, WORLD_RIVER_POIS.length);
+  discs.receiveShadow = true;
+  WORLD_RIVER_POIS.forEach((poi, i) => {
+    dummy.position.set(poi.pos[0], 0.15, poi.pos[1]);
+    dummy.rotation.set(0, seeded(idx++) * Math.PI, 0);
+    dummy.scale.set(poi.radius, 1, poi.radius * (0.82 + seeded(idx++) * 0.3));
+    dummy.updateMatrix();
+    discs.setMatrixAt(i, dummy.matrix);
+  });
+  discs.instanceMatrix.needsUpdate = true;
+  discs.computeBoundingSphere();
+  scene.add(discs);
+  disposables.push(discGeo, discMat);
+
+  // Palafita houses (comunidades) + thatch roofs, instance-colored walls
+  const houseSpots: Array<{ x: number; y: number; z: number; rot: number; tint: number }> = [];
+  const treeSpots: Array<{ x: number; y: number; z: number; scale: number; tint: number }> = [];
+  const dockSpots: Array<{ x: number; z: number; rot: number }> = [];
+  for (const poi of WORLD_RIVER_POIS) {
+    const [cx, cz] = poi.pos;
+    const houses = poi.kind === 'comunidade' ? 5 : poi.kind === 'pesca' ? 1 : 0;
+    for (let i = 0; i < houses; i++) {
+      const ang = seeded(idx++) * Math.PI * 2;
+      const r = poi.radius * (0.25 + seeded(idx++) * 0.45);
+      const x = cx + Math.cos(ang) * r;
+      const z = cz + Math.sin(ang) * r;
+      houseSpots.push({
+        x,
+        y: getIslandHeightAt(x, z).height,
+        z,
+        rot: seeded(idx++) * Math.PI * 2,
+        tint: seeded(idx++),
+      });
+    }
+    const trees = poi.kind === 'ilha' ? 9 : 6;
+    for (let i = 0; i < trees; i++) {
+      const ang = seeded(idx++) * Math.PI * 2;
+      const r = poi.radius * (0.35 + seeded(idx++) * 0.55);
+      const x = cx + Math.cos(ang) * r;
+      const z = cz + Math.sin(ang) * r;
+      treeSpots.push({
+        x,
+        y: getIslandHeightAt(x, z).height - 0.1,
+        z,
+        scale: 0.75 + seeded(idx++) * 0.55,
+        tint: seeded(idx++),
+      });
+    }
+    // Small wooden dock pointing toward the nearest port route (toward Manaus)
+    const toManaus = Math.atan2(-cx, -cz);
+    dockSpots.push({
+      x: cx + Math.sin(toManaus) * (poi.radius + 1.6),
+      z: cz + Math.cos(toManaus) * (poi.radius + 1.6),
+      rot: toManaus,
+    });
+  }
+
+  const houseGeo = new THREE.BoxGeometry(2.6, 1.9, 2.2);
+  houseGeo.translate(0, 1.35, 0);
+  const houseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+  const houses = new THREE.InstancedMesh(houseGeo, houseMat, houseSpots.length);
+  houses.castShadow = true;
+  const roofGeo = new THREE.ConeGeometry(2.35, 1.35, 4);
+  roofGeo.rotateY(Math.PI / 4);
+  roofGeo.translate(0, 2.95, 0);
+  const roofMat = new THREE.MeshStandardMaterial({ map: textures.thatchRoof, roughness: 0.88 });
+  const roofs = new THREE.InstancedMesh(roofGeo, roofMat, houseSpots.length);
+  const wallPalette = [0x2b8c82, 0xd97d34, 0x386cb0, 0xc83e3b, 0xe5a93c, 0xf0e1c6];
+  houseSpots.forEach((h, i) => {
+    dummy.position.set(h.x, h.y, h.z);
+    dummy.rotation.set(0, h.rot, 0);
+    dummy.scale.setScalar(0.9 + h.tint * 0.35);
+    dummy.updateMatrix();
+    houses.setMatrixAt(i, dummy.matrix);
+    roofs.setMatrixAt(i, dummy.matrix);
+    color.setHex(wallPalette[Math.floor(h.tint * wallPalette.length) % wallPalette.length]);
+    houses.setColorAt(i, color);
+  });
+  houses.instanceMatrix.needsUpdate = true;
+  roofs.instanceMatrix.needsUpdate = true;
+  if (houses.instanceColor) houses.instanceColor.needsUpdate = true;
+  houses.computeBoundingSphere();
+  roofs.computeBoundingSphere();
+  scene.add(houses, roofs);
+  disposables.push(houseGeo, houseMat, roofGeo, roofMat);
+
+  // Canopy trees (trunk + crown instanced)
+  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.48, 3.8, 7);
+  trunkGeo.translate(0, 1.9, 0);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x573a22, roughness: 0.9 });
+  const crownGeo = new THREE.DodecahedronGeometry(2.0, 1);
+  crownGeo.scale(1.2, 0.75, 1.15);
+  crownGeo.translate(0, 4.3, 0);
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
+  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeSpots.length);
+  crowns.castShadow = true;
+  treeSpots.forEach((t, i) => {
+    dummy.position.set(t.x, t.y, t.z);
+    dummy.rotation.set(0, t.tint * Math.PI * 2, 0);
+    dummy.scale.setScalar(t.scale);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(i, dummy.matrix);
+    crowns.setMatrixAt(i, dummy.matrix);
+    color.setHSL(0.34 + (t.tint - 0.5) * 0.07, 0.55, 0.2 + t.tint * 0.1);
+    crowns.setColorAt(i, color);
+  });
+  trunks.instanceMatrix.needsUpdate = true;
+  crowns.instanceMatrix.needsUpdate = true;
+  if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+  trunks.computeBoundingSphere();
+  crowns.computeBoundingSphere();
+  scene.add(trunks, crowns);
+  disposables.push(trunkGeo, trunkMat, crownGeo, crownMat);
+
+  // Wooden docks + golden discovery buoys
+  const dockGeo = new THREE.BoxGeometry(2.0, 0.28, 5.2);
+  const dockMat = new THREE.MeshStandardMaterial({ map: textures.woodPlanks, roughness: 0.85 });
+  const docks = new THREE.InstancedMesh(dockGeo, dockMat, dockSpots.length);
+  dockSpots.forEach((d, i) => {
+    dummy.position.set(d.x, 0.55, d.z);
+    dummy.rotation.set(0, d.rot, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    docks.setMatrixAt(i, dummy.matrix);
+  });
+  docks.instanceMatrix.needsUpdate = true;
+  docks.computeBoundingSphere();
+  scene.add(docks);
+  disposables.push(dockGeo, dockMat);
+
+  const buoyGeo = new THREE.OctahedronGeometry(0.55, 0);
+  const buoyMat = new THREE.MeshStandardMaterial({
+    color: 0xffd561,
+    emissive: 0xe5a93c,
+    emissiveIntensity: 1.1,
+    roughness: 0.3,
+  });
+  const buoys = new THREE.InstancedMesh(buoyGeo, buoyMat, WORLD_RIVER_POIS.length);
+  WORLD_RIVER_POIS.forEach((poi, i) => {
+    dummy.position.set(poi.pos[0], 2.6, poi.pos[1]);
+    dummy.rotation.set(0, i * 0.7, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    buoys.setMatrixAt(i, dummy.matrix);
+  });
+  buoys.instanceMatrix.needsUpdate = true;
+  buoys.computeBoundingSphere();
+  scene.add(buoys);
+  disposables.push(buoyGeo, buoyMat);
+
+  return {
+    pois: WORLD_RIVER_POIS,
+    dispose: () => disposables.forEach((d) => d.dispose()),
+  };
 }

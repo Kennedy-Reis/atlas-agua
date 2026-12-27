@@ -15,7 +15,7 @@ import {
   VolumeX,
   Wrench,
 } from 'lucide-react';
-import { MUNICIPALITIES, MUNICIPALITY_ORDER } from '../data/worldData';
+import { MUNICIPALITIES, MUNICIPALITY_ORDER, WORLD_FOREST_CENTERS } from '../data/worldData';
 import { getRankTitle, MISSION_PHASES } from '../game/missionLogic';
 import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type {
@@ -75,7 +75,7 @@ function formatTimer(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-const RADAR_WORLD_EXTENT = 152;
+const RADAR_WORLD_EXTENT = 320;
 
 function worldToRadar(x: number, z: number): { rx: number; ry: number } {
   const clampedX = Math.max(-RADAR_WORLD_EXTENT, Math.min(RADAR_WORLD_EXTENT, x));
@@ -156,7 +156,7 @@ export function GameHUD({
   }
 
   return (
-    <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3.5 md:p-5">
+    <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2.5 sm:p-3.5 md:p-5 overflow-hidden">
       {/* Subtle Peripheral Danger / Poison Vignette */}
       {(lowHullDanger || lowLifeDanger) && (
         <div
@@ -176,9 +176,9 @@ export function GameHUD({
       )}
 
       {/* ── TOP PERIMETER ROW ── */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3 max-w-full">
         {/* Top-Left: Active Mission / Phase Tracker + Biome Difficulty */}
-        <div className="bg-[#0b1c17]/92 border border-[#e5a93c]/35 rounded-lg px-3.5 py-2.5 max-w-md shadow-lg">
+        <div className="bg-[#0b1c17]/92 border border-[#e5a93c]/35 rounded-lg px-3 py-2 sm:px-3.5 sm:py-2.5 w-full sm:w-auto sm:max-w-md shadow-lg min-w-0">
           <div className="flex items-center justify-between gap-3 text-[11px] font-mono tabular-nums">
             <span className="text-[#e5a93c] font-semibold truncate">{phaseMeta.chapterName}</span>
             <div className="flex items-center gap-2 shrink-0">
@@ -238,8 +238,8 @@ export function GameHUD({
         </div>
 
         {/* Top-Right: GTA Economy, Wanted/Alert Stars & Utility Controls */}
-        <div className="pointer-events-auto flex flex-col items-end gap-1.5">
-          <div className="flex items-center gap-2.5 bg-[#0b1c17]/92 border border-[#f6efe2]/15 rounded-lg px-3.5 py-2 shadow-lg">
+        <div className="pointer-events-auto flex flex-col items-end gap-1.5 max-w-full">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2.5 bg-[#0b1c17]/92 border border-[#f6efe2]/15 rounded-lg px-2.5 py-2 sm:px-3.5 shadow-lg max-w-full">
             {/* Money + Respect */}
             <div className="text-right pr-2.5 border-r border-[#f6efe2]/15">
               <div className="text-base sm:text-lg font-mono tabular-nums font-bold text-[#5ce08b] leading-none">
@@ -258,11 +258,11 @@ export function GameHUD({
                 e.currentTarget.blur();
                 onOpenWorkshop();
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#e5a93c] hover:bg-[#f0ba52] text-xs font-semibold text-[#142019] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] min-w-[44px] justify-center flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#e5a93c] hover:bg-[#f0ba52] text-xs font-semibold text-[#142019] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Estaleiro, Melhorias e Suprimentos (U)"
             >
               <Wrench className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Estaleiro [U]</span>
+              <span className="hidden sm:inline">Estaleiro</span>
             </button>
 
             <button
@@ -272,11 +272,11 @@ export function GameHUD({
                 e.currentTarget.blur();
                 onOpenInventory();
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#17382d] hover:bg-[#1f493b] text-xs font-medium text-[#f6efe2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] min-w-[44px] justify-center flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#17382d] hover:bg-[#1f493b] text-xs font-medium text-[#f6efe2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Abrir Inventário e Carga (I)"
             >
               <Backpack className="w-3.5 h-3.5 text-[#5ce08b]" />
-              <span className="hidden sm:inline">Mochila [I]</span>
+              <span className="hidden sm:inline">Mochila</span>
             </button>
 
             <button
@@ -286,7 +286,7 @@ export function GameHUD({
                 e.currentTarget.blur();
                 onOpenAtlas();
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#17382d] hover:bg-[#1f493b] text-xs font-medium text-[#f6efe2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] min-w-[44px] justify-center flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#17382d] hover:bg-[#1f493b] text-xs font-medium text-[#f6efe2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Abrir Atlas, Missões e Mapa (M)"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#e5a93c]" />
@@ -302,7 +302,7 @@ export function GameHUD({
                 e.currentTarget.blur();
                 onCycleTimeOfDay();
               }}
-              className="flex items-center gap-1 px-2 py-1.5 rounded-md bg-[#142c24] hover:bg-[#1c3d32] text-[#e8dec9] text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="hidden sm:flex min-h-[44px] min-w-[44px] justify-center items-center gap-1 px-2 py-1.5 rounded-md bg-[#142c24] hover:bg-[#1c3d32] text-[#e8dec9] text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title={`Alterar horário do dia [T] (${TIME_LABELS[timeOfDay]})`}
               aria-label="Alterar horário do dia"
             >
@@ -317,7 +317,7 @@ export function GameHUD({
                 e.currentTarget.blur();
                 onToggleMute();
               }}
-              className="p-1.5 rounded-md bg-[#142c24] hover:bg-[#1c3d32] text-[#e8dec9] transition-colors cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 rounded-md bg-[#142c24] hover:bg-[#1c3d32] text-[#e8dec9] transition-colors cursor-pointer"
               title={muted ? 'Ativar áudio' : 'Silenciar áudio'}
               aria-label={muted ? 'Ativar áudio' : 'Silenciar áudio'}
             >
@@ -331,7 +331,7 @@ export function GameHUD({
                 e.currentTarget.blur();
                 onOpenPause();
               }}
-              className="p-1.5 rounded-md bg-[#142c24] hover:bg-[#1c3d32] text-[#e8dec9] transition-colors cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 rounded-md bg-[#142c24] hover:bg-[#1c3d32] text-[#e8dec9] transition-colors cursor-pointer"
               title="Pausa (Esc)"
               aria-label="Pausa"
             >
@@ -386,7 +386,7 @@ export function GameHUD({
               Solte-se das voltas!
             </div>
             <p className="text-xs text-[#f6efe2]">
-              Aperte <strong className="text-[#ffdf7a]">[ESPAÇO]</strong> repetidamente ou clique no botão abaixo para escapar!
+              Aperte <strong className="text-[#ffdf7a]"></strong> repetidamente ou clique no botão abaixo para escapar!
             </p>
             <div className="w-full h-3.5 rounded bg-[#4a1818] overflow-hidden border border-[#ff796b]/50">
               <div
@@ -399,7 +399,7 @@ export function GameHUD({
               onClick={onTapGrappleEscape}
               className="w-full py-2.5 px-4 rounded-lg bg-[#e5a93c] hover:bg-[#f2ba54] text-[#142019] font-bold text-sm tracking-wide cursor-pointer"
             >
-              ESCAPAR [ESPAÇO] · {telemetry.grappleProgress}%
+              ESCAPAR · {telemetry.grappleProgress}%
             </button>
           </div>
         )}
@@ -473,10 +473,10 @@ export function GameHUD({
       </div>
 
       {/* ── BOTTOM ROW: GTA Radar + Vitals (Left) + Actions & Collapsible Dock (Center) ── */}
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex items-end justify-between gap-2 sm:gap-4 max-w-full">
         {/* Bottom-Left: Live Radar Minimap + Character Vitals (Vida, Fome, Energia) + Boat Strip */}
-        <div className="hidden sm:flex flex-col gap-1.5 bg-[#0b1c17]/94 border border-[#f6efe2]/18 rounded-lg p-2 shadow-xl w-[186px] shrink-0">
-          <div className="relative w-[168px] h-[132px] rounded-md overflow-hidden border border-[#26c6b8]/30 bg-[#0d2729]">
+        <div className="flex flex-col gap-1.5 bg-[#0b1c17]/94 border border-[#f6efe2]/18 rounded-lg p-1.5 sm:p-2 shadow-xl w-[118px] sm:w-[186px] shrink-0">
+          <div className="relative w-full h-[86px] sm:h-[132px] rounded-md overflow-hidden border border-[#26c6b8]/30 bg-[#0d2729]">
             <svg width="168" height="132" viewBox="0 0 160 160" className="w-full h-full">
               {/* Dual river background */}
               <rect x="0" y="0" width="160" height="160" fill="#0d2a2d" />
@@ -496,7 +496,8 @@ export function GameHUD({
                 const m = MUNICIPALITIES[id];
                 const b = MUNICIPALITY_BIOMES[id];
                 const portPt = worldToRadar(m.islandCenter[0], m.islandCenter[1]);
-                const forestPt = worldToRadar(b.forestCenter[0], b.forestCenter[1]);
+                const fc = WORLD_FOREST_CENTERS[id];
+                const forestPt = worldToRadar(fc[0], fc[1]);
                 const portR = (m.islandRadius / RADAR_WORLD_EXTENT) * 70;
                 const forestR = (b.forestRadius / RADAR_WORLD_EXTENT) * 70;
                 return (
@@ -745,7 +746,7 @@ export function GameHUD({
 
         {/* Bottom-Center: Contextual Interact + Survival/Boat Quick Actions + Collapsible Dock */}
         <div className="flex-1 flex flex-col items-center gap-2 min-w-0">
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 max-w-full">
             {telemetry.interactable && !telemetry.grappleActive && (
               <button
                 type="button"
@@ -770,7 +771,7 @@ export function GameHUD({
 
             {/* Quick Survival Action Buttons (Foot Mode or Urgent Poison/Hunger) */}
             {(telemetry.playerMode === 'foot' || telemetry.isPoisoned || playerHungerPct < 35) && (
-              <div className="pointer-events-auto flex items-center gap-1.5">
+              <div className="pointer-events-auto flex flex-wrap justify-center items-center gap-1.5 max-w-full">
                 {telemetry.playerMode === 'foot' && (
                   <button
                     type="button"
@@ -779,15 +780,15 @@ export function GameHUD({
                       e.currentTarget.blur();
                       onToggleFlashlight();
                     }}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       telemetry.flashlightOn
                         ? 'bg-[#e5a93c] border-[#fff0b3] text-[#142019]'
                         : 'bg-[#0f261f]/95 border-[#f6efe2]/20 text-[#e8dec9] hover:bg-[#193b30]'
                     }`}
-                    title="Ligar/Desligar Lanterna [L] — espanta jacarés na mata"
+                    title="Ligar/Desligar Lanterna — espanta jacarés na mata"
                   >
                     <Flashlight className="w-3.5 h-3.5" />
-                    <span>Lanterna [L]</span>
+                    <span>Lanterna</span>
                   </button>
                 )}
 
@@ -799,7 +800,7 @@ export function GameHUD({
                     e.currentTarget.blur();
                     onUseFood();
                   }}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
+                  className={`min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
                     playerHungerPct < 45 && foodCount > 0
                       ? 'bg-[#5c3610]/95 border-[#f0a83e] text-[#ffdf9e]'
                       : 'bg-[#0f261f]/95 border-[#f6efe2]/20 text-[#e8dec9] hover:bg-[#193b30]'
@@ -807,7 +808,7 @@ export function GameHUD({
                   title="Comer Açaí e Frutas [1] — recupera Fome e Vida"
                 >
                   <Apple className="w-3.5 h-3.5 text-[#f0a83e]" />
-                  <span>Frutas [1] ({foodCount})</span>
+                  <span>Frutas ({foodCount})</span>
                 </button>
 
                 <button
@@ -818,15 +819,15 @@ export function GameHUD({
                     e.currentTarget.blur();
                     onUseAntidote();
                   }}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
+                  className={`min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
                     telemetry.isPoisoned && antidoteCount > 0
                       ? 'bg-[#195427] border-[#7dff92] text-[#d6ffdd]'
                       : 'bg-[#0f261f]/95 border-[#f6efe2]/20 text-[#e8dec9] hover:bg-[#193b30]'
                   }`}
-                  title="Usar Antídoto [2] — cura veneno de jararaca"
+                  title="Kit de socorro — estabiliza e procure ajuda; soro é no hospital"
                 >
                   <FlaskConical className="w-3.5 h-3.5 text-[#6be88b]" />
-                  <span>Antídoto [2] ({antidoteCount})</span>
+                  <span>Kit de socorro ({antidoteCount})</span>
                 </button>
               </div>
             )}
@@ -843,7 +844,7 @@ export function GameHUD({
                 className="pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#143329]/95 border border-[#26c6b8]/70 text-[#f6efe2] text-xs font-semibold hover:bg-[#1c4a3c] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Radio className="w-4 h-4 text-[#45f2e4]" />
-                <span>Pulso Sônico [F]</span>
+                <span>Pulso Sônico</span>
               </button>
             )}
           </div>
@@ -862,12 +863,12 @@ export function GameHUD({
               {dockCollapsed ? (
                 <>
                   <ChevronUp className="w-3.5 h-3.5" />
-                  <span>Mostrar Rotas [H]</span>
+                  <span>Mostrar Rotas</span>
                 </>
               ) : (
                 <>
                   <ChevronDown className="w-3.5 h-3.5" />
-                  <span>Ocultar Rotas [H]</span>
+                  <span>Ocultar Rotas</span>
                 </>
               )}
             </button>
@@ -878,7 +879,7 @@ export function GameHUD({
                   <span>
                     <span className="text-[#9cb8ae] mr-1">Carga</span>
                     <span className="font-mono tabular-nums font-semibold text-[#f6efe2]">
-                      {cargoKg}/{maxCargoKg}kg
+                      {cargoKg.toLocaleString('pt-BR')}/{maxCargoKg.toLocaleString('pt-BR')} kg
                     </span>
                   </span>
                   <span className="text-[#f6efe2]/20" aria-hidden="true">
@@ -900,11 +901,11 @@ export function GameHUD({
                   <span className="hidden lg:inline text-[11px] font-mono text-[#9cb8ae]">
                     {telemetry.playerMode === 'boat'
                       ? 'SHIFT Turbo · F Pulso · I Mochila · Arrastar Câmera'
-                      : 'SHIFT Correr · L Lanterna · I Mochila · 1 Frutas · 2 Antídoto'}
+                      : 'SHIFT Correr · L Lanterna · I Mochila · 1 Frutas · 2 Kit de socorro'}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 max-w-full overflow-x-auto">
                   <Compass className="w-3.5 h-3.5 text-[#e5a93c] shrink-0 mr-1" />
                   {MUNICIPALITY_ORDER.map((id) => {
                     const m = MUNICIPALITIES[id];
@@ -919,7 +920,7 @@ export function GameHUD({
                           e.currentTarget.blur();
                           onSelectTracked(id);
                         }}
-                        className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`min-h-[44px] px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           active
                             ? 'bg-[#e5a93c] text-[#142019] font-semibold'
                             : 'bg-[#153128] text-[#d7ccb5] hover:bg-[#1e4337]'

@@ -355,4 +355,7 @@ export interface PersistedExpeditionState {
   visitedMunicipalities: MunicipalityId[];
   trackedMunicipality: MunicipalityId;
   heartAwakened: boolean;
+  /** Posição/modo do jogador para continuar onde parou (opcional p/ saves antigos). */
+  playerPosition?: { x: number; z: number; mode: 'boat' | 'foot'; yaw: number } | null;
+  tutorialSeen?: boolean;
 }

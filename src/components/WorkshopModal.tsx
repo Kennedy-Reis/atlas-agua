@@ -99,7 +99,7 @@ export function WorkshopModal({
             </div>
           </div>
           <div className="p-3 rounded-lg bg-[#ede3cf]">
-            <div className="text-[11px] text-[#6b5a45]">Raio Pulso [F]</div>
+            <div className="text-[11px] text-[#6b5a45]">Raio do Pulso</div>
             <div className="text-base font-mono tabular-nums font-bold text-[#186e66]">
               {Math.floor(stats.sonarRadius)} m
             </div>
