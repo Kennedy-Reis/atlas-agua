@@ -128,8 +128,19 @@ export interface ForageSpotSpec {
   pos: [number, number];
 }
 
+export interface StoryState {
+  introSeen: boolean;
+  atlasReceived: boolean;
+  acelinoChoice: 'atalho' | 'caminho_do_rio' | null;
+  farolManausAceso: boolean;
+  farolEncontroAceso: boolean;
+}
+
 export type ActiveModal =
   | null
+  | { type: 'story_intro' }
+  | { type: 'acelino' }
+  | { type: 'farol_encontro' }
   | { type: 'dialogue'; targetId: string }
   | { type: 'boat_prep' }
   | { type: 'workshop' }
@@ -358,4 +369,6 @@ export interface PersistedExpeditionState {
   /** Posição/modo do jogador para continuar onde parou (opcional p/ saves antigos). */
   playerPosition?: { x: number; z: number; mode: 'boat' | 'foot'; yaw: number } | null;
   tutorialSeen?: boolean;
+  /** História dos faróis (Fase A); opcional p/ saves antigos. */
+  story?: StoryState;
 }

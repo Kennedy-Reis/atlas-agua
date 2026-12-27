@@ -7,8 +7,8 @@ interface TutorialOverlayProps {
 const STEPS = [
   {
     emoji: '🛶',
-    title: 'Você é o capitão do rio',
-    text: 'Navegue de barco entre os portos da Amazônia: Manaus, Careiro da Várzea, Novo Airão e Parintins. Cada porto novo abre um trecho novo do rio.',
+    title: 'Acenda os faróis do rio',
+    text: 'Você é o Denis. Com o Atlas do avô Samuel, navegue porto a porto e reacenda os faróis antes da grande cheia, em 7 dias.',
   },
   {
     emoji: '👆',
@@ -22,8 +22,8 @@ const STEPS = [
   },
   {
     emoji: '🦎',
-    title: 'Guardiões e matemática',
-    text: 'Cobra Grande, Curupira e Iara guardam selos. Para passar, você resolve contas dentro da aventura: carga do barco, rota, combustível e orçamento.',
+    title: 'A conta nasce da viagem',
+    text: 'Carregar pede soma. Medir o rio pede comparação. Vender pede troco. Nenhuma conta solta: o número aparece porque o barco precisa.',
   },
 ];
 

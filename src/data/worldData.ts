@@ -1,4 +1,5 @@
 import { DEFAULT_GEAR } from '../game/economyLogic';
+import { DEFAULT_STORY_STATE } from '../game/storyLogic';
 import type {
   AgeProfileInfo,
   AtlasPage,
@@ -226,18 +227,18 @@ export const DIALOGUES: Record<string, DialogueSpeaker> = {
   dona_raimunda: {
     id: 'dona_raimunda',
     name: 'Dona Raimunda',
-    role: 'Feirante Ribeirinha · Porto de Manaus',
+    role: 'Feirante do porto · Manaus',
     municipality: 'manaus',
     greeting: [
-      'Denis, meu neto querido! Que alegria ver o atlas do Professor Samuel em suas mãos. Desde cedo ouvi o canto do uirapuru sobre o trapiche — sinal de boa travessia!',
-      'Seu avô, inspirado nas ideias de Samuel Benchimol, dizia sempre que para cuidar da Amazônia precisamos, antes, compreendê-la. E tudo começa no porto, sabendo equilibrar o barco e os recursos com sabedoria.',
-      'Antes de zarpar rumo a Careiro da Várzea, Novo Airão e Parintins, venha à prancheta de embarque escolher os instrumentos essenciais sem estourar o orçamento nem afundar a linha d\'água!',
+      'Denis! Seu avô Samuel me pediu para te entregar isto: o Atlas das Águas, o caderno onde ele anotava cada porto, cada medida do rio e cada combinado de pesca.',
+      'Os faróis do rio estão apagando, meu neto. A grande cheia vem em sete dias, e sem farol aceso as comunidades entram na cheia sem régua, sem estoque e sem rota segura.',
+      'O Coração da Amazônia não é tesouro escondido: é o acordo entre rio e gente. Acende os faróis, porto a porto, e volta contando o que cada um te ensinou. Começa carregando o barco, sem passar do limite!',
     ],
     afterSealLines: [
-      'O barco "Esperança do Negro" está tinindo, equilibrado e abastecido! O Selo de Manaus já brilha no seu Atlas.',
-      'Suba no barco no trapiche com. Atravessando o rio rumo ao sudeste fica Careiro da Várzea e o Encontro das Águas — onde a Cobra Grande guarda os segredos dos dois rios!',
+      'O Farol de Manaus está aceso e o barco, leve e equilibrado. Que orgulho!',
+      'Agora navega até o Encontro das Águas, onde o Negro e o Solimões correm lado a lado. A Cobra Grande só deixa passar quem mede o rio antes de atravessar.',
     ],
-    actionLabel: 'Preparar o Barco no Porto',
+    actionLabel: 'Carregar o barco na prancheta',
     actionType: 'boat_prep',
     grantsPageId: 'page_samuel_pilares',
   },
@@ -247,15 +248,15 @@ export const DIALOGUES: Record<string, DialogueSpeaker> = {
     role: 'Prático do Encontro das Águas · Careiro da Várzea',
     municipality: 'careiro',
     greeting: [
-      'Salve, jovem explorador! Atravessou bem a fronteira entre o Rio Negro escuro e o Solimões barrento? Eles correm juntos por quilômetros sem se misturar!',
-      'Os antigos contam que é a Cobra Grande — a Boiúna — quem molda esses canais com suas escamas luminosas. O Professor Samuel mediu as boias aqui e percebeu padrões matemáticos exatos na temperatura e na velocidade das águas.',
-      'Suba até o Santuário da Boiúna no alto da várzea. Se decifrar os padrões dos dois rios, os anéis da serpente vão se iluminar!',
+      'Chegou, Denis! Viu os dois rios correndo juntos sem se misturar? O Negro é escuro e devagar. O Solimões é barrento e apressado.',
+      'O farol daqui apagou porque ninguém mais mede o rio. A Cobra Grande guarda a régua: quem mede, compara e anota, acende o farol.',
+      'Sobe até o santuário e mede com calma. Errar não tem vergonha: a gente olha de novo e aprende.',
     ],
     afterSealLines: [
-      'Olhe só o brilho da Boiúna sobre as águas! Você compreendeu o equilíbrio ecológico do encontro dos rios.',
-      'Se quiser reabastecer o barco, pode contar comigo. Depois, suba o Baixo Rio Negro rumo ao noroeste até Novo Airão e as ilhas alagadas de Anavilhanas!',
+      'Olha o Farol do Encontro aceso! Você leu o rio como seu avô lia.',
+      'O próximo farol é o da feira de Careiro da Várzea, onde preço justo é o combinado. Descansa, pesca um pouco e segue quando quiser.',
     ],
-    actionLabel: 'Ativar Santuário da Cobra Grande',
+    actionLabel: 'Medir o rio com a Cobra Grande',
     actionType: 'guardian_puzzle',
     grantsPageId: 'page_encontro_aguas',
   },
@@ -808,5 +809,6 @@ export function createInitialExpeditionState(
     visitedMunicipalities: ['manaus'],
     trackedMunicipality: 'manaus',
     heartAwakened: false,
+    story: { ...DEFAULT_STORY_STATE },
   };
 }

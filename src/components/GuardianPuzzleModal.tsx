@@ -44,6 +44,7 @@ export function GuardianPuzzleModal({
     [ageProfile, adaptiveLevel],
   );
   const [cobraStage, setCobraStage] = useState(0);
+  const [cobraSolved, setCobraSolved] = useState(false);
 
   // Curupira state (Stage 0 = Route planning, Stage 1 = Reversed Footprints)
   const routeChallenge = useMemo(
@@ -80,19 +81,13 @@ export function GuardianPuzzleModal({
   // ── COBRA GRANDE HANDLER ─────────────────────────────────────────────
   const handleCobraAnswer = (optId: string) => {
     const q = cobraQuestions[cobraStage];
+    if (cobraSolved) return;
     if (optId === q.correctOptionId) {
       amazonAudio.playCorrect();
       onRecordAttempt(true, hintTier > 0);
-      if (cobraStage < cobraQuestions.length - 1) {
-        setFeedback({ kind: 'success', text: q.successNote });
-        setTimeout(() => {
-          setCobraStage((s) => s + 1);
-          resetStageFeedback();
-        }, 700);
-      } else {
-        amazonAudio.playGuardianAwaken();
-        onCompleteSeal('careiro');
-      }
+      // A explicação fica na tela até a criança tocar para continuar.
+      setCobraSolved(true);
+      setFeedback({ kind: 'success', text: q.successNote });
     } else {
       amazonAudio.playWrong();
       onRecordAttempt(false, hintTier > 0);
@@ -219,7 +214,7 @@ export function GuardianPuzzleModal({
               className="text-2xl font-bold text-[#1d1710] mt-0.5"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              {municipality === 'careiro' && 'Santuário da Cobra Grande (Boiúna)'}
+              {municipality === 'careiro' && 'Medir o rio com a Cobra Grande'}
               {municipality === 'novo_airao' && 'Trilha de Anavilhanas e o Curupira'}
               {municipality === 'parintins' && 'Iara no Rio Amazonas e o Coração da Amazônia'}
             </h2>
@@ -270,12 +265,33 @@ export function GuardianPuzzleModal({
                     key={opt.id}
                     type="button"
                     onClick={() => handleCobraAnswer(opt.id)}
-                    className="p-4 rounded-lg bg-[#fbf7ee] border border-[#241d15]/16 hover:border-[#1f8a80] hover:bg-[#edf7f5] text-center font-mono tabular-nums font-semibold text-base text-[#1d1710] transition-colors cursor-pointer"
+                    className="min-h-[52px] p-4 rounded-lg bg-[#fbf7ee] border border-[#241d15]/16 hover:border-[#1f8a80] hover:bg-[#edf7f5] text-center font-mono tabular-nums font-semibold text-base text-[#1d1710] transition-colors cursor-pointer"
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
+
+              {cobraSolved && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (cobraStage < cobraQuestions.length - 1) {
+                      setCobraStage((st) => st + 1);
+                      setCobraSolved(false);
+                      resetStageFeedback();
+                    } else {
+                      amazonAudio.playGuardianAwaken();
+                      onCompleteSeal('careiro');
+                    }
+                  }}
+                  className="min-h-[52px] w-full px-5 rounded-xl bg-[#e5a93c] text-[#142019] font-bold text-base hover:bg-[#f0ba52] cursor-pointer"
+                >
+                  {cobraStage < cobraQuestions.length - 1
+                    ? 'Entendi! Medir a próxima'
+                    : 'Acender o Farol do Encontro!'}
+                </button>
+              )}
 
               {hintTier >= 1 && (
                 <div className="p-3.5 rounded-lg bg-[#e6f3ee] border border-[#2a7b58]/30 text-sm text-[#173f2e] space-y-1">

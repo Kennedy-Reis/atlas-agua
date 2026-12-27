@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { MUNICIPALITIES, MUNICIPALITY_ORDER, WORLD_FOREST_CENTERS } from '../data/worldData';
 import { getRankTitle, MISSION_PHASES } from '../game/missionLogic';
+import { diasParaCheia, faroisAcesosFaseA, getStoryObjective } from '../game/storyLogic';
 import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type {
   GuardianSealId,
@@ -24,6 +25,7 @@ import type {
   MissionBannerEvent,
   MissionPhaseId,
   MunicipalityId,
+  StoryState,
   TimeOfDayPreset,
 } from '../types/game';
 
@@ -43,6 +45,7 @@ interface GameHUDProps {
   antidoteCount: number;
   timeOfDay: TimeOfDayPreset;
   trackedMunicipality: MunicipalityId;
+  story?: StoryState;
   dockCollapsed: boolean;
   muted: boolean;
   toastMessage: string | null;
@@ -102,6 +105,7 @@ export function GameHUD({
   antidoteCount,
   timeOfDay,
   trackedMunicipality,
+  story,
   dockCollapsed,
   muted,
   toastMessage,
@@ -208,8 +212,16 @@ export function GameHUD({
             {phaseMeta.title}
           </div>
           <div className="text-xs text-[#d7e5df] leading-snug mt-0.5">
-            {phaseMeta.shortObjective}
+            {story && !story.farolEncontroAceso
+              ? getStoryObjective(story).texto
+              : phaseMeta.shortObjective}
           </div>
+          {story && (
+            <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#17382d] border border-[#e5a93c]/40 px-2.5 py-1 text-[11px] font-semibold text-[#ffdf7a]">
+              <span aria-hidden="true">🗼</span>
+              Faróis {faroisAcesosFaseA(story)}/6 · Cheia em {diasParaCheia(story)} dias
+            </div>
+          )}
 
           {/* Location + Difficulty Tier Strip */}
           <div className="mt-1.5 pt-1.5 border-t border-[#f6efe2]/10 flex flex-wrap items-center gap-2 text-[10px] font-mono tabular-nums">

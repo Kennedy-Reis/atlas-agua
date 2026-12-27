@@ -13,6 +13,8 @@ import { TitleScreen } from './components/TitleScreen';
 import { TouchControls, type VirtualInput } from './components/TouchControls';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { WorkshopModal } from './components/WorkshopModal';
+import { AcelinoModal, FarolEncontroModal, StoryIntroModal } from './components/StoryModals';
+import { DEFAULT_STORY_STATE, type AcelinoOutcome } from './game/storyLogic';
 import { updateAdaptiveState } from './data/mathEngine';
 import {
   ATLAS_PAGES,
@@ -80,6 +82,13 @@ function loadSavedState(): PersistedExpeditionState | null {
       baitCount: typeof parsed.baitCount === 'number' ? parsed.baitCount : base.baitCount,
       inventory: { ...base.inventory, ...(parsed.inventory ?? {}) },
       gear: { ...DEFAULT_GEAR, ...(parsed.gear ?? {}) },
+      story: {
+        ...DEFAULT_STORY_STATE,
+        atlasReceived: Boolean(parsed.boatPrepared),
+        farolManausAceso: Boolean(parsed.seals?.manaus),
+        farolEncontroAceso: Boolean(parsed.seals?.careiro),
+        ...(parsed.story ?? {}),
+      },
     };
   } catch {
     return null;
@@ -102,7 +111,8 @@ export default function App() {
         (initialSaved.boatPrepared ||
           initialSaved.collectedPageIds.length > 0 ||
           initialSaved.completedPhases.length > 0 ||
-          Object.values(initialSaved.seals).some(Boolean)),
+          Object.values(initialSaved.seals).some(Boolean) ||
+          initialSaved.story?.farolEncontroAceso),
     ),
   );
 
@@ -310,6 +320,12 @@ export default function App() {
       if (hint.kind === 'npc' && hint.speakerId) {
         amazonAudio.playClick();
         const speaker = DIALOGUES[hint.speakerId];
+        if (hint.speakerId === 'dona_raimunda') {
+          setExpedition((prev) => ({
+            ...prev,
+            story: { ...DEFAULT_STORY_STATE, ...prev.story, atlasReceived: true },
+          }));
+        }
         if (speaker?.grantsPageId) {
           setExpedition((prev) => {
             if (prev.collectedPageIds.includes(speaker.grantsPageId!)) return prev;
@@ -728,20 +744,19 @@ export default function App() {
     engineRef.current?.resetToManaus();
     setModal(null);
     setScreen('playing');
-    if (!expedition.tutorialSeen) setShowTutorial(true);
-    showMissionBanner({
-      kind: 'started',
-      title: MISSION_PHASES.fase1_porto.title,
-      subtitle: 'Fale com Dona Raimunda no feixe dourado e prepare o barco!',
-    });
+    setModal({ type: 'story_intro' });
   };
 
   const handleContinue = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     amazonAudio.startAmbience();
     amazonAudio.playUirapuruMotif();
-    setModal(null);
     setScreen('playing');
+    if (!expedition.story?.introSeen && !expedition.boatPrepared) {
+      setModal({ type: 'story_intro' });
+      return;
+    }
+    setModal(null);
     const meta = MISSION_PHASES[expedition.missionPhase];
     showMissionBanner({
       kind: 'started',
@@ -786,9 +801,9 @@ export default function App() {
     const phaseMeta = MISSION_PHASES.fase1_porto;
     amazonAudio.playMissionPassed();
 
+    const storyPath = expedition.missionPhase === 'fase1_porto';
     setExpedition((prev) => {
-      const nextPhase: MissionPhaseId =
-        prev.missionPhase === 'fase1_porto' ? 'fase1_corrida' : prev.missionPhase;
+      const nextPhase: MissionPhaseId = storyPath ? 'fase2_santuario' : prev.missionPhase;
       return {
         ...prev,
         selectedItemIds: selectedIds,
@@ -803,7 +818,13 @@ export default function App() {
           ? prev.completedPhases
           : [...prev.completedPhases, 'fase1_porto'],
         seals: { ...prev.seals, manaus: true },
-        trackedMunicipality: nextPhase === 'fase1_corrida' ? 'manaus' : prev.trackedMunicipality,
+        trackedMunicipality: storyPath ? 'careiro' : prev.trackedMunicipality,
+        story: {
+          ...DEFAULT_STORY_STATE,
+          ...prev.story,
+          atlasReceived: true,
+          farolManausAceso: true,
+        },
         adaptive: updateAdaptiveState(prev.adaptive, true, usedHint),
         collectedPageIds: prev.collectedPageIds.includes('page_samuel_pilares')
           ? prev.collectedPageIds
@@ -811,16 +832,53 @@ export default function App() {
       };
     });
     setHasSavedProgress(true);
+    if (storyPath && !expedition.story?.acelinoChoice) {
+      setModal({ type: 'acelino' });
+      return;
+    }
     setModal(null);
     window.setTimeout(() => {
       engineRef.current?.enterBoat();
     }, 60);
     showMissionBanner({
       kind: 'passed',
-      title: 'Barco Pronto · Selo I!',
-      subtitle: 'Acelere [W] + Turbo e cruze os 5 portais dourados!',
+      title: 'Farol de Manaus aceso!',
+      subtitle: 'Navegue até o Encontro das Águas e meça o rio com a Cobra Grande.',
       rewardCoins: phaseMeta.rewardCoins,
       rewardRespect: phaseMeta.rewardRespect,
+    });
+  };
+
+  const handleStoryIntroDone = () => {
+    setExpedition((prev) => ({
+      ...prev,
+      story: { ...DEFAULT_STORY_STATE, ...prev.story, introSeen: true },
+    }));
+    setModal(null);
+    if (!expedition.tutorialSeen) setShowTutorial(true);
+    showMissionBanner({
+      kind: 'started',
+      title: 'Acenda os faróis do rio',
+      subtitle: 'Fale com a Dona Raimunda no porto e carregue o barco.',
+    });
+  };
+
+  const handleAcelinoResolve = (outcome: AcelinoOutcome) => {
+    setExpedition((prev) => ({
+      ...prev,
+      coins: outcome.coinsAfter,
+      respect: prev.respect + outcome.respectDelta,
+      fuel: Math.max(10, prev.fuel + outcome.fuelDelta),
+      story: { ...DEFAULT_STORY_STATE, ...prev.story, acelinoChoice: outcome.choice },
+    }));
+    setModal(null);
+    window.setTimeout(() => {
+      engineRef.current?.enterBoat();
+    }, 60);
+    showMissionBanner({
+      kind: 'started',
+      title: 'Rumo ao Encontro das Águas',
+      subtitle: 'Siga o feixe de luz e meça o rio com a Cobra Grande.',
     });
   };
 
@@ -1015,12 +1073,20 @@ export default function App() {
     const completedPhaseId = phaseRewardMap[municipality];
     const rewardMeta = MISSION_PHASES[completedPhaseId];
 
+    const storyFarol =
+      municipality === 'careiro' &&
+      ['fase1_porto', 'fase1_corrida', 'fase2_interceptar', 'fase2_santuario'].includes(
+        expedition.missionPhase,
+      ) &&
+      !expedition.story?.farolEncontroAceso;
     setExpedition((prev) => {
       const nextSeals = { ...prev.seals, [municipality]: true };
-      const nextPhase = getPhaseAfterGuardianSeal(prev.missionPhase, municipality);
-      const pages = prev.collectedPageIds.includes(pageToGrant)
-        ? prev.collectedPageIds
-        : [...prev.collectedPageIds, pageToGrant];
+      const nextPhase = storyFarol
+        ? 'livre'
+        : getPhaseAfterGuardianSeal(prev.missionPhase, municipality);
+      const extraPages =
+        municipality === 'careiro' ? [pageToGrant, 'page_encontro_aguas'] : [pageToGrant];
+      const pages = [...prev.collectedPageIds, ...extraPages.filter((id) => !prev.collectedPageIds.includes(id))];
 
       return {
         ...prev,
@@ -1031,7 +1097,11 @@ export default function App() {
         completedPhases: prev.completedPhases.includes(completedPhaseId)
           ? prev.completedPhases
           : [...prev.completedPhases, completedPhaseId],
-        trackedMunicipality: MISSION_PHASES[nextPhase].municipality,
+        trackedMunicipality: storyFarol ? 'careiro' : MISSION_PHASES[nextPhase].municipality,
+        story:
+          municipality === 'careiro'
+            ? { ...DEFAULT_STORY_STATE, ...prev.story, farolEncontroAceso: true }
+            : prev.story,
         heartAwakened: prev.heartAwakened || municipality === 'parintins',
         collectedPageIds: pages,
       };
@@ -1039,6 +1109,9 @@ export default function App() {
 
     if (municipality === 'parintins') {
       setModal({ type: 'victory' });
+    } else if (storyFarol) {
+      amazonAudio.playMissionPassed();
+      setModal({ type: 'farol_encontro' });
     } else {
       amazonAudio.playMissionPassed();
       setModal(null);
@@ -1183,6 +1256,7 @@ export default function App() {
           antidoteCount={expedition.antidoteCount}
           timeOfDay={expedition.timeOfDay}
           trackedMunicipality={expedition.trackedMunicipality}
+          story={expedition.story}
           dockCollapsed={dockCollapsed}
           muted={muted}
           toastMessage={toast}
@@ -1236,6 +1310,18 @@ export default function App() {
       )}
 
       {/* Active Modals */}
+      {modal?.type === 'story_intro' && <StoryIntroModal onDone={handleStoryIntroDone} />}
+      {modal?.type === 'acelino' && (
+        <AcelinoModal coins={expedition.coins} onResolve={handleAcelinoResolve} />
+      )}
+      {modal?.type === 'farol_encontro' && (
+        <FarolEncontroModal
+          onContinue={() => setModal(null)}
+          onOpenPage={() =>
+            setModal({ type: 'atlas', tab: 'pages', pageId: 'page_encontro_aguas' })
+          }
+        />
+      )}
       {modal?.type === 'dialogue' && (
         <DialogueModal
           speakerId={modal.targetId}

@@ -40,7 +40,7 @@ export function TitleScreen({
       {/* Top quiet dedication line */}
       <div className="flex items-center justify-between text-xs tracking-wide text-[#e8dec9]/85">
         <span>Manaus · Careiro da Várzea · Novo Airão · Parintins</span>
-        <span className="hidden sm:inline">5 Fases de Ação Fluvial · Mundo Aberto · Folclore & Matemática</span>
+        <span className="hidden sm:inline">História dos faróis · Mundo vasto · Folclore & Matemática</span>
       </div>
 
       {/* Main Left-Aligned Hero Lockup over negative space leaving the golden-hour 3D Amazonas basin visible on the right */}
@@ -72,9 +72,9 @@ export function TitleScreen({
             Denis e o Coração da Amazônia
           </p>
           <p className="text-sm sm:text-base text-[#e8dec9]/90 leading-relaxed max-w-lg">
-            Navegue por um mundo vasto de rios entre Manaus, Careiro da Várzea, Novo Airão e
-            Parintins: pesque com respeito ao defeso, negocie na feira de cada porto, resolva a
-            matemática da viagem e desperte os Guardiões da floresta.
+            Denis recebe o Atlas do avô Samuel e precisa reacender os faróis do rio antes da
+            grande cheia. Navegue por um mundo vasto entre Manaus, Careiro, Novo Airão e
+            Parintins, sem cair no atalho da Veloz do Rio.
           </p>
         </div>
 
@@ -124,7 +124,7 @@ export function TitleScreen({
                 onClick={onContinue}
                 className="px-6 py-3 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold text-sm hover:bg-[#f0ba52] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Continuar Campanha ({savedChapterLabel})
+                Continuar a história ({savedChapterLabel})
               </button>
               {confirmingNew ? (
                 <span className="flex flex-wrap items-center gap-2 rounded-lg bg-[#2c1712]/95 border border-[#e04a3a]/70 px-3 py-2">
@@ -163,7 +163,7 @@ export function TitleScreen({
               onClick={onStartNew}
               className="px-7 py-3.5 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold text-sm hover:bg-[#f0ba52] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              Iniciar Expedição
+              Começar a história
             </button>
           )}
         </div>

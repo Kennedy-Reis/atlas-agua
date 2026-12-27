@@ -100,20 +100,20 @@ export function BoatPrepModal({
         <div className="flex items-start justify-between gap-4 border-b border-[#241d15]/12 pb-4">
           <div>
             <div className="text-xs font-medium text-[#7b5d33]">
-              Manaus · Preparo do Barco “Esperança do Negro” · Pilar I: Economicamente Viável
+              Manaus · Farol de Manaus · Carregar sem passar do limite
             </div>
             <h2
               className="text-2xl font-bold text-[#1d1710] mt-0.5"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              Prancheta de Carga e Orçamento
+              Some as caixas e acenda o farol
             </h2>
             <p className="text-sm text-[#4f4234] mt-1">{rules.guidance}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded-md text-xs font-medium text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
+            className="min-h-[44px] px-3 py-1.5 rounded-md text-xs font-medium text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
           >
             Fechar
           </button>
@@ -164,6 +164,22 @@ export function BoatPrepModal({
           </div>
         </div>
 
+        {/* A soma que a criança está fazendo, objeto a objeto */}
+        <div className="p-3.5 rounded-lg bg-[#143329] text-[#f6efe2] text-sm sm:text-base">
+          {selectedItems.length === 0 ? (
+            <span>Toque nas caixas para colocar no barco e veja a soma crescer.</span>
+          ) : (
+            <span className="font-mono tabular-nums">
+              {selectedItems.map((i) => i.weightKg).join(' + ')} ={' '}
+              <strong className="text-[#e5a93c]">{totalWeight} kg</strong>
+              {' · '}
+              {overWeight
+                ? `passou ${totalWeight - rules.maxCargoKg} kg do limite de ${rules.maxCargoKg} kg`
+                : `faltam ${rules.maxCargoKg - totalWeight} kg para o limite de ${rules.maxCargoKg} kg`}
+            </span>
+          )}
+        </div>
+
         {/* Expedition Supplies Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {EXPEDITION_ITEMS.map((item) => {
@@ -173,7 +189,7 @@ export function BoatPrepModal({
                 key={item.id}
                 type="button"
                 onClick={() => toggleItem(item.id)}
-                className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
+                className={`min-h-[44px] text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[#143329] text-[#f6efe2] border-[#e5a93c]'
                     : 'bg-[#fbf7ee] text-[#241d15] border-[#241d15]/14 hover:border-[#241d15]/35'
@@ -225,11 +241,11 @@ export function BoatPrepModal({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#241d15]/10">
+        <div className="sticky bottom-0 bg-[#f6efe2] flex flex-wrap items-center justify-between gap-3 pt-3 pb-1 border-t border-[#241d15]/10">
           <button
             type="button"
             onClick={() => setShowHint(true)}
-            className="text-xs font-semibold text-[#1f6a52] hover:underline cursor-pointer"
+            className="min-h-[44px] text-sm font-semibold text-[#1f6a52] hover:underline cursor-pointer"
           >
             Pedir dica do Professor Samuel
           </button>
@@ -238,16 +254,16 @@ export function BoatPrepModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-lg bg-[#e6dac3] text-[#241d15] text-sm font-medium hover:bg-[#dacab0] cursor-pointer"
+              className="min-h-[48px] px-4 py-2.5 rounded-lg bg-[#e6dac3] text-[#241d15] text-sm font-medium hover:bg-[#dacab0] cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={handleConfirm}
-              className="px-5 py-2.5 rounded-lg bg-[#143329] text-[#f6efe2] text-sm font-semibold hover:bg-[#1e4b3d] transition-colors cursor-pointer"
+              className="min-h-[48px] px-5 py-2.5 rounded-lg bg-[#143329] text-[#f6efe2] text-sm font-semibold hover:bg-[#1e4b3d] transition-colors cursor-pointer"
             >
-              Confirmar Carga e Liberar Barco
+              Confirmar carga e acender o farol
             </button>
           </div>
         </div>
