@@ -3,25 +3,39 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import {
   MUNICIPALITIES,
+  PIER_WIDTH,
   WORLD_BLOCKED_TRAILS,
+  WORLD_BOUNDS,
   WORLD_COLLECTIBLE_PAGES,
   WORLD_FISHING_SPOTS,
   WORLD_FORAGE_SPOTS,
+  WORLD_FOREST_CENTERS,
   WORLD_FOREST_CHESTS,
   WORLD_MARKET_STALLS,
   WORLD_PIERS,
+  WORLD_RIVER_POIS,
   WORLD_TREASURE_CRATES,
 } from '../data/worldData';
 import type { MunicipalityId } from '../types/game';
-import { buildEnhancedAmazonProps } from './amazonEnvironment';
+import { buildEnhancedAmazonProps, buildRiverJourneyPois } from './amazonEnvironment';
+import {
+  HULL_REACH,
+  isBoatFree,
+  moveBoat,
+  settleBoat,
+  turnBoat,
+  type BoatPlacement,
+} from './boatHullLogic';
 import { isPointFree, moveWithCollisions, type CollisionWorld, type Point2 } from './collisionLogic';
 import { buildForestPeninsulasAndWildlife } from './forestExplorerAssets';
-import { getMissionWaypoints } from './missionLogic';
+import { getMissionTargets, getMissionWaypoints } from './missionLogic';
 import {
+  buildIslandMesh,
   buildMunicipalityLandmarks,
   buildRainforestInstances,
   type ProceduralTexturePack,
 } from './proceduralAssets';
+import { MUNICIPALITY_BIOMES } from './survivalLogic';
 import { buildTradeAndFishingWorld } from './tradeWorldAssets';
 import {
   createBoatWorld,
@@ -43,13 +57,63 @@ const textures: ProceduralTexturePack = {
   dispose: () => {},
 };
 const scene = new THREE.Scene();
+const rainforest = buildRainforestInstances(scene);
+const enhanced = buildEnhancedAmazonProps(scene, textures);
 const props = [
   ...buildMunicipalityLandmarks(scene, textures).colliders,
-  ...buildRainforestInstances(scene).colliders,
-  ...buildEnhancedAmazonProps(scene, textures).colliders,
+  ...rainforest.colliders,
+  ...enhanced.colliders,
   ...buildForestPeninsulasAndWildlife(scene, textures).colliders,
   ...buildTradeAndFishingWorld(scene, textures).colliders,
 ];
+buildRiverJourneyPois(scene, textures);
+
+// Every visible piece of ground, to check the boat against what the player sees.
+const ground: THREE.Object3D[] = scene.children.filter((o) =>
+  /^(forest_(ground|rim|neck)_|river_poi_land$|riverbanks$)/.test(o.name),
+);
+for (const id of IDS) {
+  const island = buildIslandMesh(id, textures);
+  scene.add(island);
+  ground.push(island);
+}
+scene.updateMatrixWorld(true);
+const raycaster = new THREE.Raycaster();
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+/** Height of the ground seen from above, or -Infinity over open water. */
+function groundAt({ x, z }: Point2): number {
+  raycaster.set(new THREE.Vector3(x, 60, z), DOWN);
+  return raycaster.intersectObjects(ground, true)[0]?.point.y ?? -Infinity;
+}
+
+const boatWorld = createBoatWorld(rainforest.riverbanks);
+
+/** Points along the visible hull (side, forward), from buildAmazonBoatModel. */
+const HULL_OUTLINE: ReadonlyArray<[number, number]> = [
+  [0, 3.2],
+  [1.05, 1.4],
+  [-1.05, 1.4],
+  [1.45, -0.5],
+  [-1.45, -0.5],
+  [1.45, -2.6],
+  [-1.45, -2.6],
+  [0, -2.85],
+];
+
+function hullOutline(boat: BoatPlacement): Point2[] {
+  const sin = Math.sin(boat.yaw);
+  const cos = Math.cos(boat.yaw);
+  return HULL_OUTLINE.map(([side, forward]) => ({
+    x: boat.x + side * cos + forward * sin,
+    z: boat.z - side * sin + forward * cos,
+  }));
+}
+
+function dockPlacement(id: MunicipalityId): BoatPlacement {
+  const { boatDockPosition: dock, boatDockHeading: yaw } = MUNICIPALITIES[id];
+  return { x: dock[0], z: dock[1], yaw };
+}
 
 /** Same world the engine builds, with every vine wall still uncut. */
 function footWorld(id: MunicipalityId): CollisionWorld {
@@ -216,18 +280,186 @@ test('the pier can be walked to its tip but not off its sides', () => {
   }
 });
 
-test('docks, race gates and river crates stay open to the boat', () => {
-  const world = createBoatWorld();
-  for (const id of IDS) {
-    assert.ok(isPointFree(point(MUNICIPALITIES[id].boatDockPosition), 0, world), `${id} dock`);
+test('the boat colliders cover every visible piece of ground', () => {
+  // Islands, forests, river points and the hills at the edge of the map.
+  assert.equal(ground.length, IDS.length * 4 + 2);
+  const samples: Point2[] = [];
+  for (let x: number = WORLD_BOUNDS.minX; x <= WORLD_BOUNDS.maxX; x += 3) {
+    for (let z: number = WORLD_BOUNDS.minZ; z <= WORLD_BOUNDS.maxZ; z += 3) samples.push({ x, z });
   }
-  for (const phase of ['fase1_corrida', 'fase4_comboio'] as const) {
-    for (const gate of getMissionWaypoints(phase)) {
-      assert.ok(isPointFree(point(gate), 0, world), `${phase} gate ${gate}`);
+  for (const { x, z, r } of landmasses()) {
+    for (let a = 0; a < Math.PI * 2; a += 0.05) {
+      for (let k = 1; k < 1.35; k += 0.02) {
+        samples.push({ x: x + Math.cos(a) * r * k, z: z + Math.sin(a) * r * k });
+      }
     }
   }
-  for (const id of ['crate_rio_negro', 'crate_encontro']) {
-    const crate = WORLD_TREASURE_CRATES.find((c) => c.id === id)!;
-    assert.ok(isPointFree(point(crate.pos), 0, world), id);
+  for (const p of samples) {
+    if (!isPointFree(p, 0, boatWorld)) continue;
+    assert.ok(groundAt(p) < 0, `uncovered ground at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
   }
+});
+
+/** Nominal circles of every island, forest and river point. */
+function landmasses(): Array<Point2 & { name: string; r: number }> {
+  return [
+    ...IDS.flatMap((id) => [
+      { name: id, ...point(MUNICIPALITIES[id].islandCenter), r: MUNICIPALITIES[id].islandRadius },
+      {
+        name: `${id} forest`,
+        ...point(WORLD_FOREST_CENTERS[id]),
+        r: MUNICIPALITY_BIOMES[id].forestRadius,
+      },
+    ]),
+    ...WORLD_RIVER_POIS.map((poi) => ({ name: poi.id, ...point(poi.pos), r: poi.radius })),
+  ];
+}
+
+test('no part of the hull gets over land, whatever the approach', () => {
+  for (const land of landmasses()) {
+    let closest = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      const start = land.r + 20;
+      let boat: BoatPlacement = {
+        x: land.x + Math.sin(angle) * start,
+        z: land.z + Math.cos(angle) * start,
+        yaw: angle + Math.PI, // straight at the land
+      };
+      if (!isBoatFree(boat, boatWorld)) continue; // other land on this side
+      for (let step = 0; step < 100; step++) {
+        boat = turnBoat(boat, Math.sin(step * 0.3) * 0.08, boatWorld);
+        boat = moveBoat(boat, Math.sin(boat.yaw) * 0.5, Math.cos(boat.yaw) * 0.5, boatWorld);
+        closest = Math.min(closest, Math.hypot(boat.x - land.x, boat.z - land.z));
+        if (step % 10 !== 9) continue;
+        for (const p of hullOutline(boat)) {
+          assert.ok(groundAt(p) < 0, `${land.name}: hull over land from direction ${i}`);
+        }
+      }
+    }
+    assert.ok(closest < land.r * 1.27 + 5, `${land.name}: stopped too far out (${closest})`);
+  }
+});
+
+test('the boat slides around a shore instead of sticking to it', () => {
+  const { pos } = WORLD_RIVER_POIS.find((poi) => poi.id === 'poi_itacoatiara')!;
+  let boat: BoatPlacement = { x: pos[0] + 28, z: pos[1] + 10, yaw: -Math.PI / 2 };
+  assert.ok(isBoatFree(boat, boatWorld));
+  for (let i = 0; i < 200; i++) boat = moveBoat(boat, -0.5, 0, boatWorld);
+  assert.ok(boat.x < pos[0] - 20, `stuck at ${boat.x}`);
+});
+
+test('the docked boat is clear of the pier, can turn around and can leave', () => {
+  for (const id of IDS) {
+    const { center, yaw, length } = WORLD_PIERS[id];
+    /** Inside the deck, minus the rounding of the hull and deck corners. */
+    const overDeck = (p: Point2) => {
+      const dx = p.x - center[0];
+      const dz = p.z - center[1];
+      const across = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+      const along = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+      return Math.abs(across) < PIER_WIDTH / 2 - 0.7 && Math.abs(along) < length / 2 - 0.7;
+    };
+    const dock = dockPlacement(id);
+    const ahead = { x: Math.sin(dock.yaw), z: Math.cos(dock.yaw) };
+    assert.ok(isBoatFree(dock, boatWorld), `${id} dock`);
+    assert.ok(hullOutline(dock).every((p) => groundAt(p) < 0), `${id} dock over land`);
+
+    let leaving: BoatPlacement = dock;
+    for (let i = 0; i < 36; i++) {
+      const moved = moveBoat(leaving, ahead.x * 0.5, ahead.z * 0.5, boatWorld);
+      assert.ok(moved.blocked < 1e-6, `${id}: the way out is blocked`);
+      leaving = moved;
+    }
+
+    let astern: BoatPlacement = dock;
+    for (let i = 0; i < 40; i++) {
+      astern = moveBoat(astern, -ahead.x * 0.5, -ahead.z * 0.5, boatWorld);
+      assert.ok(!hullOutline(astern).some(overDeck), `${id}: the boat crosses the pier`);
+    }
+
+    let turning: BoatPlacement = dock;
+    for (let i = 0; i < 126; i++) {
+      turning = turnBoat(turning, 0.05, boatWorld);
+      assert.ok(isBoatFree(turning, boatWorld), `${id}: turning leaves the hull on the shore`);
+    }
+    assert.ok(Math.abs(turning.yaw - dock.yaw - 6.3) < 1e-6, `${id}: no room to turn`);
+  }
+});
+
+test('saved positions on a shore or pier are moved to free water', () => {
+  const saved: BoatPlacement[] = [
+    { x: 0, z: 24.2, yaw: Math.PI }, // on top of the Manaus pier, bow inland
+    { x: 0, z: 26.5, yaw: 0 },
+    { x: -169, z: 119, yaw: -2.35 },
+    { x: -135, z: -166, yaw: -0.78 },
+    { x: 172, z: 45, yaw: 1.45 },
+  ];
+  for (const boat of saved) {
+    const spot = settleBoat(boat, boatWorld);
+    assert.ok(spot, `no free water near ${boat.x}, ${boat.z}`);
+    assert.ok(isBoatFree(spot, boatWorld));
+    assert.ok(Math.hypot(spot.x - boat.x, spot.z - boat.z) < 8);
+  }
+});
+
+test('docks, gates, targets and river crates can be reached by boat', () => {
+  // Flood fill with room for any heading, starting off the Manaus pier.
+  const cell = 2;
+  const start = { x: 0, z: 36 };
+  const seen = new Set<string>(['0,0']);
+  const queue: Array<[number, number]> = [[0, 0]];
+  const reached: Point2[] = [];
+  while (queue.length > 0) {
+    const [i, j] = queue.pop()!;
+    const p = { x: start.x + i * cell, z: start.z + j * cell };
+    if (!isPointFree(p, HULL_REACH, boatWorld)) continue;
+    reached.push(p);
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const key = `${i + di},${j + dj}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queue.push([i + di, j + dj]);
+    }
+  }
+  // Interaction distances used by the engine; targets use the weakest sonar.
+  const goals: Array<Point2 & { name: string; range: number }> = [
+    ...IDS.map((id) => ({
+      name: `${id} dock`,
+      ...point(MUNICIPALITIES[id].boatDockPosition),
+      range: 8,
+    })),
+    ...(['fase1_corrida', 'fase4_comboio'] as const).flatMap((phase) =>
+      getMissionWaypoints(phase).map((gate) => ({
+        name: `${phase} gate ${gate}`,
+        ...point(gate),
+        range: 7.8,
+      })),
+    ),
+    ...(['fase2_interceptar', 'fase3_bloqueio', 'fase5_megadraga'] as const).flatMap((phase) =>
+      getMissionTargets(phase).map(({ id, x, z }) => ({ name: id, x, z, range: 14.5 })),
+    ),
+    ...WORLD_TREASURE_CRATES.filter(({ id }) =>
+      ['crate_rio_negro', 'crate_encontro'].includes(id),
+    ).map((crate) => ({ name: crate.id, ...point(crate.pos), range: 4.8 })),
+  ];
+  for (const goal of goals) {
+    assert.ok(
+      reached.some((p) => Math.hypot(p.x - goal.x, p.z - goal.z) < goal.range),
+      `${goal.name} cannot be reached by boat`,
+    );
+  }
+});
+
+test('ambient river traffic never crosses land', () => {
+  enhanced.friendlyBoats.forEach((fb, route) => {
+    for (let i = 0; i < 360; i++) {
+      const a = (i / 180) * Math.PI;
+      const boat = {
+        x: fb.orbitCenter[0] + Math.cos(a) * fb.orbitRadiusX,
+        z: fb.orbitCenter[1] + Math.sin(a) * fb.orbitRadiusZ,
+      };
+      assert.ok(isPointFree(boat, 4, boatWorld), `route ${route} hits land at ${boat.x}, ${boat.z}`);
+    }
+  });
 });

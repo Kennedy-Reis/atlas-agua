@@ -1,6 +1,9 @@
 import {
+  getPoiDock,
   MUNICIPALITIES,
   PIER_WIDTH,
+  POI_DOCK_LENGTH,
+  POI_DOCK_WIDTH,
   WORLD_BOUNDS,
   WORLD_COLLECTIBLE_PAGES,
   WORLD_FISHING_SPOTS,
@@ -13,13 +16,18 @@ import {
   WORLD_TREASURE_CRATES,
 } from '../data/worldData';
 import type { MunicipalityId } from '../types/game';
-import type { CircleCollider, CollisionWorld, Point2, WalkZone } from './collisionLogic';
+import {
+  deckColliders,
+  type CircleCollider,
+  type CollisionWorld,
+  type Point2,
+  type WalkZone,
+} from './collisionLogic';
 import { MUNICIPALITY_BIOMES } from './survivalLogic';
 
 export const PLAYER_RADIUS = 0.4;
 /** Below the thinnest trunk, so no frame can step over one. */
 export const PLAYER_MAX_STEP = 0.2;
-export const BOAT_MAX_STEP = 1;
 /** Distance to the center of an uncut vine wall at which the player stops. */
 export const VINE_BLOCK_RADIUS = 2.2;
 
@@ -75,21 +83,47 @@ export function getWalkZones(id: MunicipalityId): WalkZone[] {
 }
 
 /**
- * Shores that stop a boat. The radii already include the hull clearance, so
- * boats are resolved against this world as points (body radius 0).
+ * Radius of the visible beach, relative to the nominal land radius, where the
+ * sloping meshes meet water 0.2 below its mean level (a common wave trough).
  */
-export function createBoatWorld(): CollisionWorld {
-  const colliders: CircleCollider[] = [];
+const ISLAND_SHORE = 1.163;
+const FOREST_SHORE = 1.133;
+const POI_SHORE = 1.27;
+/** Room for the boulders that stick out of the beach. */
+const SHORE_CLEARANCE = 0.4;
+
+/**
+ * Everything solid for a boat: beaches, piers, river communities and their
+ * docks. The radii describe the land itself; the hull shape comes from
+ * boatHullLogic. `riverbanks` are the hills at the edge of the map, which only
+ * their scene builder can place.
+ */
+export function createBoatWorld(riverbanks: readonly CircleCollider[] = []): CollisionWorld {
+  const colliders: CircleCollider[] = [...riverbanks];
   for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
     const m = MUNICIPALITIES[id];
     const forest = WORLD_FOREST_CENTERS[id];
+    const pier = WORLD_PIERS[id];
     colliders.push(
-      { x: m.islandCenter[0], z: m.islandCenter[1], r: m.islandRadius + 3.2 },
-      { x: forest[0], z: forest[1], r: MUNICIPALITY_BIOMES[id].forestRadius + 3.0 },
+      {
+        x: m.islandCenter[0],
+        z: m.islandCenter[1],
+        r: m.islandRadius * ISLAND_SHORE + SHORE_CLEARANCE,
+      },
+      {
+        x: forest[0],
+        z: forest[1],
+        r: MUNICIPALITY_BIOMES[id].forestRadius * FOREST_SHORE + SHORE_CLEARANCE,
+      },
+      ...deckColliders(pier.center[0], pier.center[1], pier.yaw, PIER_WIDTH / 2, pier.length / 2),
     );
   }
   for (const poi of WORLD_RIVER_POIS) {
-    colliders.push({ x: poi.pos[0], z: poi.pos[1], r: poi.radius + 2.6 });
+    const dock = getPoiDock(poi);
+    colliders.push(
+      { x: poi.pos[0], z: poi.pos[1], r: poi.radius * POI_SHORE + SHORE_CLEARANCE },
+      ...deckColliders(dock.x, dock.z, dock.yaw, POI_DOCK_WIDTH / 2, POI_DOCK_LENGTH / 2),
+    );
   }
   return { colliders, bounds: WORLD_BOUNDS };
 }
