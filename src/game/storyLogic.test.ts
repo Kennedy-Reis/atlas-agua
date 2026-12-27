@@ -8,8 +8,15 @@ import {
   generateFeiraJustaDeals,
   generateIaraFishCases,
   getStoryObjective,
+  buildUltimaPagina,
+  direcaoDaPegada,
+  escolhasCaminhoDoRio,
+  generateFestaChallenges,
+  generatePegadasSequence,
+  generateRotaChallenges,
   resolveAcelinoCareiroChoice,
   resolveAcelinoChoice,
+  resolveAcelinoParintinsChoice,
 } from './storyLogic';
 import { evaluateCatchLegality } from './economyLogic';
 
@@ -125,4 +132,88 @@ test('Iara: pequeno solta, grande em defeso solta, dentro da regra fica', () => 
   }
   // Tambaqui de 42 cm: faltam 13 cm para o mínimo de 55.
   assert.equal(cases[0].mathAnswer, 13);
+});
+
+test('Fase C: objetivos Itacoatiara, Parintins, volta e Rio Livre', () => {
+  const novo = {
+    ...DEFAULT_STORY_STATE, atlasReceived: true, farolManausAceso: true,
+    farolEncontroAceso: true, farolCareiroAceso: true, farolNovoAiraoAceso: true,
+  };
+  assert.match(getStoryObjective(novo).titulo, /Curupira/);
+  const ita = { ...novo, farolItacoatiaraAceso: true };
+  assert.match(getStoryObjective(ita).titulo, /Parintins/);
+  assert.equal(faroisAcesos(ita), 5);
+  assert.equal(diasParaCheia(ita), 2);
+  const par = { ...ita, farolParintinsAceso: true };
+  assert.match(getStoryObjective(par).titulo, /Volte a Manaus/);
+  assert.equal(faroisAcesos(par), 6);
+  const fim = { ...par, historiaCompleta: true };
+  assert.match(getStoryObjective(fim).titulo, /Rio Livre/);
+});
+
+test('rota do Curupira: tempo, fração do tanque e comparação fecham inteiros', () => {
+  for (const profile of ['cartografo_9_11', 'naturalista_12_14'] as const) {
+    for (let seed = 1; seed <= 300; seed++) {
+      const [tempo, tanque, rota] = generateRotaChallenges(profile, seededRng(seed));
+      for (const c of [tempo, tanque, rota]) {
+        assert.ok(Number.isInteger(c.answer) && c.answer > 0, `${profile}/${seed}/${c.id}`);
+        assert.ok(c.options.includes(c.answer));
+        assert.equal(new Set(c.options).size, c.options.length);
+      }
+      // O furo, mais curto contra a correnteza, demora mais que o rio principal.
+      assert.ok(rota.answer >= 1);
+      assert.match(rota.explanation, /mais curto nem sempre é o mais rápido/);
+    }
+  }
+});
+
+test('pegadas invertidas: direção certa é o contrário da pegada', () => {
+  assert.equal(direcaoDaPegada('esquerda'), 'direita');
+  assert.equal(direcaoDaPegada('direita'), 'esquerda');
+  const seq = generatePegadasSequence(seededRng(3));
+  assert.equal(seq.length, 4);
+  assert.ok(seq.every((d) => d === 'esquerda' || d === 'direita'));
+});
+
+test('festa de Parintins: divisão, área e proporcional com os dois bois', () => {
+  for (const profile of ['cartografo_9_11', 'naturalista_12_14'] as const) {
+    for (let seed = 1; seed <= 300; seed++) {
+      const [divisao, area, proporcional] = generateFestaChallenges(profile, seededRng(seed));
+      for (const c of [divisao, area, proporcional]) {
+        assert.ok(Number.isInteger(c.answer) && c.answer > 0, `${profile}/${seed}/${c.id}`);
+        assert.ok(c.options.includes(c.answer));
+        assert.equal(new Set(c.options).size, c.options.length);
+      }
+      assert.match(proporcional.explanation, /Garantido/);
+      assert.match(proporcional.explanation, /Caprichoso/);
+      assert.match(area.explanation, /m²/);
+    }
+  }
+});
+
+test('Acelino em Parintins: atalho ganha 200 e devolução cobra 260', () => {
+  const out = resolveAcelinoParintinsChoice('atalho', 300);
+  assert.equal(out.coinsAfter, 240);
+  assert.match(out.licao, /300 \+ 200 − 260 = 240/);
+  assert.equal(resolveAcelinoParintinsChoice('atalho', 0).coinsAfter, 0);
+  const rio = resolveAcelinoParintinsChoice('caminho_do_rio', 300);
+  assert.equal(rio.coinsAfter, 300);
+  assert.equal(rio.respectDelta, 80);
+});
+
+test('última página usa os feitos reais da partida', () => {
+  const story = {
+    ...DEFAULT_STORY_STATE,
+    acelinoChoice: 'caminho_do_rio' as const,
+    acelinoCareiroChoice: 'atalho' as const,
+    acelinoParintinsChoice: 'caminho_do_rio' as const,
+  };
+  assert.equal(escolhasCaminhoDoRio(story), 2);
+  const pagina = buildUltimaPagina({
+    farois: 6, peixesSoltos: 2, escolhasCaminhoDoRio: 2, paginasDoAtlas: 9, respeito: 640,
+  });
+  assert.match(pagina[0], /6 de 6 faróis/);
+  assert.match(pagina[1], /2 peixes/);
+  assert.match(pagina[2], /2 vezes/);
+  assert.match(pagina[4], /acordo entre rio e gente/);
 });

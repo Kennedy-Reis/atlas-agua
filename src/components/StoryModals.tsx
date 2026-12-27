@@ -1,18 +1,28 @@
 import { useMemo, useState } from 'react';
 import { amazonAudio } from '../audio/amazonAudio';
 import {
+  buildUltimaPagina,
+  direcaoDaPegada,
   FAROIS_DA_ROTA,
   generateFeiraJustaDeals,
+  generateFestaChallenges,
   generateIaraFishCases,
+  generatePegadasSequence,
+  generateRotaChallenges,
   MESES_DO_ANO,
   resolveAcelinoCareiroChoice,
   resolveAcelinoChoice,
+  resolveAcelinoParintinsChoice,
   type AcelinoOutcome,
+  type FeitosDoAluno,
+  type FestaChallenge,
+  type PegadaDirecao,
+  type RotaChallenge,
 } from '../game/storyLogic';
 import type { AgeProfile } from '../types/game';
 
 /**
- * Telas da história (Fases A e B): abertura com o Atlas do avô, a escolha
+ * Telas da história (Fases A, B e C): abertura com o Atlas do avô, a escolha
  * diante do Seu Acelino, a feira justa de Careiro, o tempo do peixe com a
  * Iara em Novo Airão e as celebrações dos faróis. Texto curto, botões
  * grandes, tudo dentro da tela em 412/390.
@@ -798,6 +808,555 @@ export function FarolNovoAiraoModal({
             Continuar navegando
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Fluxo de contas da Fase C: manipular o plano, responder, explicação fica até tocar. */
+function ChallengeSteps({
+  challenges,
+  icons,
+  onRecordAttempt,
+  onComplete,
+  completeLabel,
+}: {
+  challenges: Array<RotaChallenge | FestaChallenge>;
+  icons: string[];
+  onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
+  onComplete: () => void;
+  completeLabel: string;
+}) {
+  const [stage, setStage] = useState(0);
+  const [solved, setSolved] = useState(false);
+  const [wrong, setWrong] = useState(0);
+  const [showHint, setShowHint] = useState(false);
+  const challenge = challenges[stage];
+  const last = stage === challenges.length - 1;
+
+  const next = () => {
+    if (last) {
+      onComplete();
+      return;
+    }
+    setStage(stage + 1);
+    setSolved(false);
+    setWrong(0);
+    setShowHint(false);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between text-sm text-[#6a5944]">
+        <span className="font-semibold text-[#1b5e58]">{challenge.titulo}</span>
+        <span className="font-mono tabular-nums">
+          {stage + 1} / {challenges.length}
+        </span>
+      </div>
+      <div className="text-center text-5xl" aria-hidden="true">
+        {icons[stage]}
+      </div>
+      <p className="text-base leading-relaxed text-[#2d241b]">{challenge.prompt}</p>
+      <div className="p-4 rounded-xl bg-[#ede3cf] border border-[#241d15]/12 text-center font-mono tabular-nums text-xl font-bold text-[#1d1710]">
+        {challenge.equacao}
+      </div>
+      {!solved && (
+        <div className="grid grid-cols-3 gap-2.5">
+          {challenge.options.map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => {
+                const correct = value === challenge.answer;
+                onRecordAttempt(correct, showHint);
+                if (correct) {
+                  amazonAudio.playCorrect();
+                  setSolved(true);
+                } else {
+                  amazonAudio.playWrong();
+                  setWrong(wrong + 1);
+                  setShowHint(true);
+                }
+              }}
+              className={`${optionButton} bg-[#fbf7ee] border-[#241d15]/20 hover:border-[#1f8a80] text-[#1d1710]`}
+            >
+              {value} {challenge.unit}
+            </button>
+          ))}
+        </div>
+      )}
+      {wrong > 0 && !solved && (
+        <div className="p-3.5 rounded-lg bg-[#f9e1dc] border border-[#c93b2b]/40 text-sm text-[#7a1f16]">
+          Quase lá! Confira o plano e tente de novo — errar aqui é barato, no rio é que custa.
+        </div>
+      )}
+      {showHint && !solved && (
+        <div className="p-3.5 rounded-lg bg-[#e6f3ee] border border-[#2a7b58]/30 text-sm text-[#173f2e]">
+          <strong>Dica:</strong> {challenge.hint}
+        </div>
+      )}
+      {solved && (
+        <div className="space-y-3">
+          <div className="p-4 rounded-xl bg-[#dff5e8] border border-[#66c28e] text-base text-[#145938]">
+            <strong>Conta certa!</strong> {challenge.explanation}
+          </div>
+          <button
+            type="button"
+            onClick={next}
+            className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+          >
+            {last ? completeLabel : 'Entendi! Próximo plano'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Fase C · Itacoatiara: planejar a rota e escapar da Veloz seguindo o Curupira. */
+export function RotaCurupiraModal({
+  ageProfile,
+  onRecordAttempt,
+  onComplete,
+  onClose,
+}: {
+  ageProfile: AgeProfile;
+  onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
+  onComplete: () => void;
+  onClose: () => void;
+}) {
+  const challenges = useMemo(() => generateRotaChallenges(ageProfile), [ageProfile]);
+  const pegadas = useMemo(() => generatePegadasSequence(), []);
+  const [phase, setPhase] = useState<'contas' | 'perseguicao'>('contas');
+  const [pegadaIndex, setPegadaIndex] = useState(0);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [escaped, setEscaped] = useState(false);
+  const pegada = pegadas[pegadaIndex];
+
+  const chooseDirection = (direction: PegadaDirecao) => {
+    if (direction !== direcaoDaPegada(pegada)) {
+      amazonAudio.playWrong();
+      setPegadaIndex(0);
+      setFeedback(
+        'A lancha da Veloz encostou! Você voltou ao início da perseguição. Lembre: os pés do Curupira são virados para trás — a pegada aponta para o lado contrário do caminho.',
+      );
+      return;
+    }
+    amazonAudio.playCorrect();
+    setFeedback(null);
+    if (pegadaIndex === pegadas.length - 1) {
+      setEscaped(true);
+    } else {
+      setPegadaIndex(pegadaIndex + 1);
+    }
+  };
+
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="A rota e o relógio com o Curupira">
+      <div className={card}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-[#7b5d33]">Itacoatiara · Farol 5 de 6</div>
+            <h2
+              className="text-2xl font-bold text-[#1d1710]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              A rota e o relógio com o Curupira
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-3 rounded-lg text-sm font-semibold text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
+          >
+            Sair
+          </button>
+        </div>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          Remédio e material escolar para a comunidade, antes da chuva. O Curupira embaralha as
+          pegadas de quem corta caminho: <strong>planeje antes de acelerar</strong>.
+        </p>
+
+        {phase === 'contas' && (
+          <ChallengeSteps
+            challenges={challenges}
+            icons={['🧭', '⛽', '🗺️']}
+            onRecordAttempt={onRecordAttempt}
+            onComplete={() => setPhase('perseguicao')}
+            completeLabel="Plano pronto! Navegar"
+          />
+        )}
+
+        {phase === 'perseguicao' && !escaped && (
+          <div className="space-y-4">
+            <div className="text-center space-y-1">
+              <div className="text-5xl" aria-hidden="true">🚤💨</div>
+              <p className="text-base font-bold text-[#7a1f16]">
+                A lancha da Veloz do Rio vem atrás, querendo te empurrar pelo furo!
+              </p>
+              <p className="text-sm text-[#5b4d3e]">
+                Siga as pegadas do Curupira. Os pés dele são virados para trás: a pegada aponta
+                para o lado <strong>contrário</strong> do caminho certo.
+              </p>
+            </div>
+            <div
+              className="relative h-8 rounded-full bg-[#143329]/15 overflow-hidden"
+              aria-label={`Perseguição: ${pegadaIndex} de ${pegadas.length} pegadas`}
+            >
+              <div
+                className="h-full bg-[#2a7b58] transition-all"
+                style={{ width: `${(pegadaIndex / pegadas.length) * 100}%` }}
+              />
+              <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-[#1d1710]">
+                🛶 Pegada {pegadaIndex + 1} de {pegadas.length}
+              </span>
+            </div>
+            <div className="p-4 rounded-xl bg-[#ede3cf] border border-[#241d15]/12 text-center space-y-1">
+              <div className="text-5xl" aria-hidden="true">
+                {pegada === 'esquerda' ? '👣⬅️' : '👣➡️'}
+              </div>
+              <p className="text-base text-[#2d241b]">
+                A pegada aponta para a <strong>{pegada}</strong>. Para onde você vira o barco?
+              </p>
+            </div>
+            {feedback && (
+              <div className="p-3.5 rounded-lg bg-[#f9e1dc] border border-[#c93b2b]/40 text-sm text-[#7a1f16]">
+                {feedback}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => chooseDirection('esquerda')}
+                className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+              >
+                ⬅️ Virar à esquerda
+              </button>
+              <button
+                type="button"
+                onClick={() => chooseDirection('direita')}
+                className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+              >
+                Virar à direita ➡️
+              </button>
+            </div>
+          </div>
+        )}
+
+        {escaped && (
+          <div className="space-y-3">
+            <div className="text-center text-6xl" aria-hidden="true">🌧️🛶</div>
+            <div className="p-4 rounded-xl bg-[#dff5e8] border border-[#66c28e] text-base text-[#145938]">
+              Você leu as pegadas invertidas, a lancha da Veloz ficou presa no banco de areia do
+              furo e o remédio chegou antes da chuva. <strong>Planejar venceu a pressa.</strong>
+            </div>
+            <button
+              type="button"
+              onClick={onComplete}
+              className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+            >
+              Acender o Farol de Itacoatiara
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function FarolItacoatiaraModal({
+  onContinue,
+  onOpenPage,
+}: {
+  onContinue: () => void;
+  onOpenPage: () => void;
+}) {
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="Farol de Itacoatiara aceso">
+      <div className={card}>
+        <div className="text-6xl text-center" aria-hidden="true">🗼✨</div>
+        <h2
+          className="text-2xl font-bold text-center text-[#1d1710]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          O Farol de Itacoatiara acendeu!
+        </h2>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          Você calculou tempo, fração do tanque e comparou rotas: o mais curto nem sempre é o
+          mais rápido. Nova página no seu Atlas: <strong>O Curupira e as Pegadas Invertidas</strong>.
+        </p>
+        <div className="p-4 rounded-xl bg-[#e6f3ee] border border-[#2a7b58]/35 text-base text-[#173f2e]">
+          Faróis acesos: <strong>5 de 6</strong> · A cheia vem em <strong>2 dias</strong>.
+          <br />
+          Último farol: <strong>Parintins</strong>, repartir a festa entre Garantido e Caprichoso.
+        </div>
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={onOpenPage}
+            className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+          >
+            Ver a página nova do Atlas
+          </button>
+          <button
+            type="button"
+            onClick={onContinue}
+            className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+          >
+            Navegar para Parintins
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Fase C · Parintins: divisão, área e partilha proporcional entre os bois. */
+export function FestaParintinsModal({
+  ageProfile,
+  onRecordAttempt,
+  onComplete,
+  onClose,
+}: {
+  ageProfile: AgeProfile;
+  onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
+  onComplete: () => void;
+  onClose: () => void;
+}) {
+  const challenges = useMemo(() => generateFestaChallenges(ageProfile), [ageProfile]);
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="Repartir a festa de Parintins">
+      <div className={card}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-[#7b5d33]">Parintins · Farol 6 de 6</div>
+            <h2
+              className="text-2xl font-bold text-[#1d1710]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              Repartir a festa dos dois bois
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-3 rounded-lg text-sm font-semibold text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
+          >
+            Sair
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 text-center">
+          <div className="p-3 rounded-xl bg-[#f9e1dc] border-2 border-[#c93b2b]/50">
+            <div className="text-4xl" aria-hidden="true">🐂</div>
+            <div className="font-bold text-[#7a1f16]">Garantido</div>
+            <div className="text-sm text-[#7a1f16]">vermelho e branco</div>
+          </div>
+          <div className="p-3 rounded-xl bg-[#dcebf9] border-2 border-[#2268b8]/50">
+            <div className="text-4xl" aria-hidden="true">🐂</div>
+            <div className="font-bold text-[#173f6e]">Caprichoso</div>
+            <div className="text-sm text-[#173f6e]">azul e preto</div>
+          </div>
+        </div>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          Não há para sobrar: a festa só acontece se as duas torcidas tiverem o que precisam,
+          repartido com justiça e o mesmo respeito pelos dois bois.
+        </p>
+        <ChallengeSteps
+          challenges={challenges}
+          icons={['🧵', '🏟️', '🥪']}
+          onRecordAttempt={onRecordAttempt}
+          onComplete={onComplete}
+          completeLabel="Entendi! A festa está repartida"
+        />
+      </div>
+    </div>
+  );
+}
+
+/** O Acelino fecha o arco: quer comprar a festa inteira. */
+export function AcelinoParintinsModal({
+  coins,
+  onResolve,
+}: {
+  coins: number;
+  onResolve: (outcome: AcelinoOutcome) => void;
+}) {
+  const [outcome, setOutcome] = useState<AcelinoOutcome | null>(null);
+
+  if (outcome) {
+    return (
+      <div className={shell} role="dialog" aria-modal="true" aria-label="Consequência da escolha em Parintins">
+        <div className={card}>
+          <div className="text-6xl text-center" aria-hidden="true">
+            {outcome.choice === 'atalho' ? '🎭' : '🌅'}
+          </div>
+          <h2
+            className="text-2xl font-bold text-center text-[#1d1710]"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            {outcome.titulo}
+          </h2>
+          <p className="text-base leading-relaxed text-[#2d241b]">{outcome.texto}</p>
+          <div className="p-4 rounded-xl bg-[#ede3cf] border border-[#241d15]/12 text-base">
+            <div className="font-mono tabular-nums">
+              Saldo: R$ {outcome.coinsBefore} → <strong>R$ {outcome.coinsAfter}</strong>
+            </div>
+            <p className="mt-1.5 text-[#4f4234]">{outcome.licao}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onResolve(outcome)}
+            className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+          >
+            Acender o último farol
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="Seu Acelino quer comprar a festa">
+      <div className={card}>
+        <div className="text-6xl text-center" aria-hidden="true">😎</div>
+        <h2
+          className="text-2xl font-bold text-center text-[#1d1710]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          O Seu Acelino, pela última vez
+        </h2>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          “Denis, campeão dos faróis! Compro a festa inteira por <strong>R$ 200 agora</strong> e
+          cobro ingresso das torcidas. Repartir é coisa de gente devagar. Só desta vez!”
+        </p>
+        <p className="text-sm text-[#5b4d3e]">
+          Tecido, praça e lanche já estão repartidos com justiça. O que você faz?
+        </p>
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => {
+              amazonAudio.playWrong();
+              setOutcome(resolveAcelinoParintinsChoice('atalho', coins));
+            }}
+            className={`${bigButton} bg-[#f9e1dc] border-2 border-[#c93b2b]/50 text-[#7a1f16] hover:bg-[#f6d2cb]`}
+          >
+            Aceitar o atalho (+R$ 200 agora)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              amazonAudio.playCorrect();
+              setOutcome(resolveAcelinoParintinsChoice('caminho_do_rio', coins));
+            }}
+            className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+          >
+            Não, obrigado. A festa é de todo mundo
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function FarolParintinsModal({
+  onContinue,
+  onOpenPage,
+}: {
+  onContinue: () => void;
+  onOpenPage: () => void;
+}) {
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="Farol de Parintins aceso">
+      <div className={card}>
+        <div className="text-6xl text-center" aria-hidden="true">🗼🎉</div>
+        <h2
+          className="text-2xl font-bold text-center text-[#1d1710]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          O último farol acendeu!
+        </h2>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          Garantido e Caprichoso entraram na praça, vermelho e azul, com tudo repartido. Você
+          dividiu, mediu a área e repartiu na proporção: igual e justo nem sempre são a mesma
+          conta. Nova página no seu Atlas: <strong>Parintins e a Ilha Tupinambarana</strong>.
+        </p>
+        <div className="p-4 rounded-xl bg-[#e6f3ee] border border-[#2a7b58]/35 text-base text-[#173f2e]">
+          Faróis acesos: <strong>6 de 6</strong> · A cheia chegou e as comunidades estão prontas.
+          <br />
+          Agora volte a <strong>Manaus</strong> e entregue o Atlas ao avô.
+        </div>
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={onOpenPage}
+            className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+          >
+            Ver a página nova do Atlas
+          </button>
+          <button
+            type="button"
+            onClick={onContinue}
+            className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+          >
+            Voltar a Manaus na cheia
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Epílogo: faróis acesos no mapa e a última página com os feitos reais. */
+export function FinalAtlasModal({
+  feitos,
+  onRioLivre,
+}: {
+  feitos: FeitosDoAluno;
+  onRioLivre: () => void;
+}) {
+  const pagina = buildUltimaPagina(feitos);
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="A última página do Atlas">
+      <div className={card}>
+        <div className="text-6xl text-center" aria-hidden="true">🌅📖</div>
+        <h2
+          className="text-2xl font-bold text-center text-[#1d1710]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          Manaus na cheia, faróis acesos
+        </h2>
+        <ul className="space-y-1.5 text-sm text-[#4f4234]">
+          {FAROIS_DA_ROTA.map((f) => (
+            <li key={f.id} className="flex items-center gap-2">
+              <span aria-hidden="true">🗼✨</span>
+              <span>
+                <strong>{f.nome}</strong> · {f.mundo}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="p-4 rounded-xl bg-[#fbf7ee] border-2 border-[#e5a93c] space-y-2">
+          <div className="text-xs font-semibold text-[#7b5d33]">
+            A última página do Atlas, escrita por Denis
+          </div>
+          {pagina.map((linha) => (
+            <p key={linha} className="text-base leading-relaxed text-[#2d241b]">
+              {linha}
+            </p>
+          ))}
+        </div>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          O avô ouviu a rota inteira da varanda e sorriu: o rio se lê porto a porto — e agora
+          você sabe ler. A história terminou, o mundo continua.
+        </p>
+        <button
+          type="button"
+          onClick={onRioLivre}
+          className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+        >
+          Entrar no Rio Livre
+        </button>
       </div>
     </div>
   );

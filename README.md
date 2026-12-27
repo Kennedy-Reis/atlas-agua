@@ -1,12 +1,16 @@
 # O Atlas das Águas — Denis e o Coração da Amazônia
 
 Jogo educativo em 3D que roda no navegador. A criança navega de barco pelos
-rios do Amazonas, passa por municípios como Manaus, Careiro da Várzea e
-Novo Airão, encontra guardiões do folclore amazônico — Cobra Grande, Iara e
-Curupira — e resolve desafios de matemática do mundo real para o ensino fundamental, 6º ao 9º ano: volume, área, aritmética, soma e divisão.
+rios do Amazonas e reacende os seis faróis do rio antes da grande cheia:
+Manaus, Encontro das Águas, Careiro da Várzea, Novo Airão, Itacoatiara e
+Parintins. No caminho encontra guardiões do folclore amazônico — Cobra
+Grande, Iara e Curupira —, foge da pressa da Veloz do Rio e resolve
+desafios de matemática do mundo real para o ensino fundamental, 6º ao 9º
+ano: volume, área, aritmética, soma, divisão, fração e proporção.
 
-Tem missões em capítulos, oficina de melhorias do barco, áudio procedural e
-progresso salvo no navegador.
+Tem história com fases por município, perseguição, oficina de melhorias
+do barco, áudio procedural, progresso salvo no navegador e, depois do
+final, o modo Rio Livre para continuar navegando.
 
 ## Para quem
 

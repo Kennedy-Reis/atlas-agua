@@ -139,6 +139,11 @@ export interface StoryState {
   farolCareiroAceso: boolean;
   farolNovoAiraoAceso: boolean;
   peixesSoltosComAIara: number;
+  /** Fase C: rota do Curupira, festa de Parintins e volta a Manaus. */
+  farolItacoatiaraAceso: boolean;
+  acelinoParintinsChoice: 'atalho' | 'caminho_do_rio' | null;
+  farolParintinsAceso: boolean;
+  historiaCompleta: boolean;
 }
 
 export type ActiveModal =
@@ -151,6 +156,12 @@ export type ActiveModal =
   | { type: 'farol_careiro' }
   | { type: 'iara_defeso' }
   | { type: 'farol_novo_airao' }
+  | { type: 'rota_curupira' }
+  | { type: 'farol_itacoatiara' }
+  | { type: 'festa_parintins' }
+  | { type: 'acelino_parintins' }
+  | { type: 'farol_parintins' }
+  | { type: 'final_atlas' }
   | { type: 'dialogue'; targetId: string }
   | { type: 'boat_prep' }
   | { type: 'workshop' }

@@ -16,14 +16,25 @@ import { WorkshopModal } from './components/WorkshopModal';
 import {
   AcelinoCareiroModal,
   AcelinoModal,
+  AcelinoParintinsModal,
   FarolCareiroModal,
   FarolEncontroModal,
+  FarolItacoatiaraModal,
   FarolNovoAiraoModal,
+  FarolParintinsModal,
   FeiraJustaModal,
+  FestaParintinsModal,
+  FinalAtlasModal,
   IaraDefesoModal,
+  RotaCurupiraModal,
   StoryIntroModal,
 } from './components/StoryModals';
-import { DEFAULT_STORY_STATE, type AcelinoOutcome } from './game/storyLogic';
+import {
+  DEFAULT_STORY_STATE,
+  escolhasCaminhoDoRio,
+  faroisAcesos,
+  type AcelinoOutcome,
+} from './game/storyLogic';
 import { updateAdaptiveState } from './data/mathEngine';
 import {
   ATLAS_PAGES,
@@ -98,6 +109,7 @@ function loadSavedState(): PersistedExpeditionState | null {
         atlasReceived: Boolean(parsed.boatPrepared),
         farolManausAceso: Boolean(parsed.seals?.manaus),
         farolEncontroAceso: Boolean(parsed.seals?.careiro),
+        farolParintinsAceso: Boolean(parsed.seals?.parintins),
         ...(parsed.story ?? {}),
       },
     };
@@ -125,7 +137,9 @@ export default function App() {
           Object.values(initialSaved.seals).some(Boolean) ||
           initialSaved.story?.farolEncontroAceso ||
           initialSaved.story?.farolCareiroAceso ||
-          initialSaved.story?.farolNovoAiraoAceso),
+          initialSaved.story?.farolNovoAiraoAceso ||
+          initialSaved.story?.farolItacoatiaraAceso ||
+          initialSaved.story?.farolParintinsAceso),
     ),
   );
 
@@ -364,6 +378,17 @@ export default function App() {
 
       if (hint.kind === 'shrine' && hint.municipality !== 'manaus') {
         amazonAudio.playClick();
+        // Fase C: em Parintins, a festa só abre depois do farol de Itacoatiara.
+        if (hint.municipality === 'parintins' && expedition.story?.farolNovoAiraoAceso) {
+          if (!expedition.story?.farolItacoatiaraAceso) {
+            showToast('Antes da festa, acenda o Farol de Itacoatiara com o Curupira.');
+            return;
+          }
+          if (!expedition.story?.farolParintinsAceso) {
+            setModal({ type: 'festa_parintins' });
+            return;
+          }
+        }
         // Fase B: em Novo Airão, com Careiro aceso, o santuário é da Iara.
         if (
           hint.municipality === 'novo_airao' &&
@@ -712,6 +737,24 @@ export default function App() {
     engineRef.current?.updateSyncState(engineSyncState);
   }, [engineSyncState]);
 
+  // Fase C: chegar navegando a Itacoatiara abre a rota do Curupira.
+  // Fechar a tela não reabre na hora: só depois de sair e voltar ao porto.
+  const rotaDismissedRef = useRef(false);
+  useEffect(() => {
+    const story = expedition.story;
+    if (screen !== 'playing' || modal !== null) return;
+    if (!story?.farolNovoAiraoAceso || story.farolItacoatiaraAceso) return;
+    const dist = Math.hypot(telemetry.playerX - 82, telemetry.playerZ - 80);
+    if (dist > 42) {
+      rotaDismissedRef.current = false;
+      return;
+    }
+    if (dist < 28 && !rotaDismissedRef.current) {
+      rotaDismissedRef.current = true;
+      setModal({ type: 'rota_curupira' });
+    }
+  }, [screen, modal, expedition.story, telemetry.playerX, telemetry.playerZ]);
+
   const handleCycleTimeOfDay = useCallback(() => {
     amazonAudio.playClick();
     setExpedition((prev) => {
@@ -970,6 +1013,70 @@ export default function App() {
     }));
     setHasSavedProgress(true);
     setModal({ type: 'farol_novo_airao' });
+  };
+
+  // Fase C · Itacoatiara: rota planejada e perseguição vencida, farol acende.
+  const handleRotaComplete = () => {
+    amazonAudio.playMissionPassed();
+    setExpedition((prev) => ({
+      ...prev,
+      coins: prev.coins + 40,
+      respect: prev.respect + 80,
+      fuel: prev.maxFuel,
+      trackedMunicipality: 'parintins',
+      story: {
+        ...DEFAULT_STORY_STATE,
+        ...prev.story,
+        farolItacoatiaraAceso: true,
+      },
+      collectedPageIds: prev.collectedPageIds.includes('page_curupira')
+        ? prev.collectedPageIds
+        : [...prev.collectedPageIds, 'page_curupira'],
+    }));
+    setHasSavedProgress(true);
+    setModal({ type: 'farol_itacoatiara' });
+  };
+
+  // Fase C · Parintins: festa repartida, Acelino fecha o arco, último farol.
+  const handleAcelinoParintinsResolve = (outcome: AcelinoOutcome) => {
+    amazonAudio.playMissionPassed();
+    setExpedition((prev) => ({
+      ...prev,
+      coins: outcome.coinsAfter + 50,
+      respect: prev.respect + 80 + outcome.respectDelta,
+      trackedMunicipality: 'manaus',
+      seals: { ...prev.seals, parintins: true },
+      heartAwakened: true,
+      story: {
+        ...DEFAULT_STORY_STATE,
+        ...prev.story,
+        acelinoParintinsChoice: outcome.choice,
+        farolParintinsAceso: true,
+      },
+      collectedPageIds: [
+        ...prev.collectedPageIds,
+        ...['page_parintins_festa', 'page_coracao_amazonia'].filter(
+          (id) => !prev.collectedPageIds.includes(id),
+        ),
+      ],
+    }));
+    setHasSavedProgress(true);
+    setModal({ type: 'farol_parintins' });
+  };
+
+  const handleFinalRioLivre = () => {
+    setExpedition((prev) => ({
+      ...prev,
+      missionPhase: 'livre',
+      trackedMunicipality: 'manaus',
+      story: { ...DEFAULT_STORY_STATE, ...prev.story, historiaCompleta: true },
+    }));
+    setModal(null);
+    showMissionBanner({
+      kind: 'passed',
+      title: 'Rio Livre',
+      subtitle: 'Os seis faróis estão acesos. Navegue, pesque na regra e negocie na feira.',
+    });
   };
 
   const handleBuyUpgrade = (key: keyof BoatUpgrades) => {
@@ -1459,6 +1566,61 @@ export default function App() {
           onOpenPage={() =>
             setModal({ type: 'atlas', tab: 'pages', pageId: 'page_boto_anavilhanas' })
           }
+        />
+      )}
+      {modal?.type === 'rota_curupira' && (
+        <RotaCurupiraModal
+          ageProfile={expedition.ageProfile}
+          onRecordAttempt={handleRecordMathAttempt}
+          onComplete={handleRotaComplete}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.type === 'farol_itacoatiara' && (
+        <FarolItacoatiaraModal
+          onContinue={() => {
+            setModal(null);
+            showMissionBanner({
+              kind: 'started',
+              title: 'Rumo a Parintins',
+              subtitle: 'Último farol: reparta a festa entre Garantido e Caprichoso.',
+            });
+          }}
+          onOpenPage={() => setModal({ type: 'atlas', tab: 'pages', pageId: 'page_curupira' })}
+        />
+      )}
+      {modal?.type === 'festa_parintins' && (
+        <FestaParintinsModal
+          ageProfile={expedition.ageProfile}
+          onRecordAttempt={handleRecordMathAttempt}
+          onComplete={() => setModal({ type: 'acelino_parintins' })}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.type === 'acelino_parintins' && (
+        <AcelinoParintinsModal coins={expedition.coins} onResolve={handleAcelinoParintinsResolve} />
+      )}
+      {modal?.type === 'farol_parintins' && (
+        <FarolParintinsModal
+          onContinue={() => {
+            engineRef.current?.resetToManaus();
+            setModal({ type: 'final_atlas' });
+          }}
+          onOpenPage={() =>
+            setModal({ type: 'atlas', tab: 'pages', pageId: 'page_parintins_festa' })
+          }
+        />
+      )}
+      {modal?.type === 'final_atlas' && (
+        <FinalAtlasModal
+          feitos={{
+            farois: expedition.story ? faroisAcesos(expedition.story) : 6,
+            peixesSoltos: expedition.story?.peixesSoltosComAIara ?? 0,
+            escolhasCaminhoDoRio: expedition.story ? escolhasCaminhoDoRio(expedition.story) : 0,
+            paginasDoAtlas: expedition.collectedPageIds.length,
+            respeito: expedition.respect,
+          }}
+          onRioLivre={handleFinalRioLivre}
         />
       )}
       {modal?.type === 'dialogue' && (

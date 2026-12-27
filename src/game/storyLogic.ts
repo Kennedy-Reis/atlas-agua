@@ -2,7 +2,7 @@ import type { AgeProfile, StoryState, TradeItemId } from '../types/game';
 import { FISH_CONSERVATION_RULES, getConservationReward, TRADE_ITEMS } from './economyLogic';
 
 /**
- * História das Fases A e B — O Atlas das Águas.
+ * História das Fases A, B e C — O Atlas das Águas.
  * Denis recebe o Atlas do avô Samuel (homenagem, sem citação inventada) e
  * reacende os faróis do rio antes da grande cheia. O vilão é a pressa:
  * Seu Acelino, da Veloz do Rio, sempre oferece o atalho.
@@ -20,9 +20,13 @@ export const DEFAULT_STORY_STATE: StoryState = {
   farolCareiroAceso: false,
   farolNovoAiraoAceso: false,
   peixesSoltosComAIara: 0,
+  farolItacoatiaraAceso: false,
+  acelinoParintinsChoice: null,
+  farolParintinsAceso: false,
+  historiaCompleta: false,
 };
 
-/** Faróis da rota completa (Fase A acende 2; Fase B acende Careiro e Novo Airão). */
+/** Faróis da rota completa: seis, de Manaus a Parintins. */
 export const FAROIS_DA_ROTA = [
   { id: 'manaus', nome: 'Farol de Manaus', mundo: 'Manaus · carregar o barco' },
   { id: 'encontro', nome: 'Farol do Encontro das Águas', mundo: 'Encontro · medir o rio' },
@@ -37,7 +41,9 @@ export function faroisAcesos(story: StoryState): number {
     (story.farolManausAceso ? 1 : 0) +
     (story.farolEncontroAceso ? 1 : 0) +
     (story.farolCareiroAceso ? 1 : 0) +
-    (story.farolNovoAiraoAceso ? 1 : 0)
+    (story.farolNovoAiraoAceso ? 1 : 0) +
+    (story.farolItacoatiaraAceso ? 1 : 0) +
+    (story.farolParintinsAceso ? 1 : 0)
   );
 }
 
@@ -92,10 +98,31 @@ export function getStoryObjective(story: StoryState): StoryObjective {
       proximoDestino: 'Novo Airão',
     };
   }
+  if (!story.farolItacoatiaraAceso) {
+    return {
+      titulo: 'Planeje a rota com o Curupira',
+      texto: 'Navegue até Itacoatiara: distância, tempo e fração do tanque antes da chuva.',
+      proximoDestino: 'Itacoatiara',
+    };
+  }
+  if (!story.farolParintinsAceso) {
+    return {
+      titulo: 'Reparta a festa de Parintins',
+      texto: 'Navegue até Parintins e reparta entre Garantido e Caprichoso com justiça.',
+      proximoDestino: 'Parintins',
+    };
+  }
+  if (!story.historiaCompleta) {
+    return {
+      titulo: 'Volte a Manaus na cheia',
+      texto: 'Os seis faróis estão acesos. Entregue o Atlas e escreva a última página.',
+      proximoDestino: 'Manaus',
+    };
+  }
   return {
-    titulo: 'Próximo farol: Itacoatiara',
-    texto: 'Rota, relógio e combustível com o Curupira. Explore, pesque e negocie no caminho.',
-    proximoDestino: 'Itacoatiara',
+    titulo: 'Rio Livre',
+    texto: 'A história terminou e o rio continua: navegue, pesque na regra e negocie na feira.',
+    proximoDestino: 'Rio Livre',
   };
 }
 
@@ -387,4 +414,251 @@ export function generateIaraFishCases(rng: () => number = Math.random): IaraFish
     // Dentro das regras: pode ficar.
     make('fish_tucunare', '🐡', 38, 6),
   ];
+}
+
+// ── Fase C · Itacoatiara: a rota e o relógio com o Curupira ────────────
+//
+// Levar remédio e material escolar a uma comunidade antes da chuva.
+// Três contas que nascem do planejamento: tempo = distância ÷ velocidade,
+// fração do tanque e comparação de rotas (o caminho mais curto, contra a
+// correnteza, pode demorar mais e gastar mais). Depois, a perseguição:
+// a lancha da Veloz do Rio vem atrás e as pegadas invertidas do Curupira
+// mostram a saída — errar a sequência volta ao início da perseguição.
+
+export interface RotaChallenge {
+  id: 'tempo' | 'tanque' | 'rota';
+  titulo: string;
+  prompt: string;
+  equacao: string;
+  answer: number;
+  unit: string;
+  options: number[];
+  hint: string;
+  explanation: string;
+}
+
+export function generateRotaChallenges(
+  ageProfile: AgeProfile,
+  rng: () => number = Math.random,
+): RotaChallenge[] {
+  const avancado = ageProfile === 'naturalista_12_14';
+
+  // 1) Tempo de viagem: distância ÷ velocidade.
+  const speed = pick(rng, avancado ? [12, 15, 18] : [8, 10, 12]);
+  const hours = pick(rng, avancado ? [3, 4, 5] : [2, 3, 4]);
+  const distance = speed * hours;
+
+  // 2) Fração do tanque: quanto gasta / quanto sobra.
+  const fractions: Array<[number, number]> = avancado
+    ? [[3, 4], [2, 5], [5, 8]]
+    : [[1, 2], [1, 4], [3, 4]];
+  const [num, den] = fractions[Math.floor(rng() * fractions.length)];
+  const tank = den * pick(rng, avancado ? [12, 15, 20] : [10, 15, 20]);
+  const used = (tank * num) / den;
+  const left = tank - used;
+
+  // 3) Comparar rotas: rio principal (longo, a favor) × furo (curto, contra).
+  const rotaPairs: Array<[number, number]> = avancado
+    ? [[60, 15], [72, 12], [90, 15]]
+    : [[36, 12], [48, 12], [60, 15]];
+  const [mainDist, mainSpeed] = rotaPairs[Math.floor(rng() * rotaPairs.length)];
+  const mainHours = mainDist / mainSpeed;
+  const furoDist = mainDist / 2;
+  const furoSpeed = furoDist % 6 === 0 && furoDist / 6 > mainHours ? 6 : 3;
+  const furoHours = furoDist / furoSpeed;
+  const savedHours = furoHours - mainHours;
+
+  return [
+    {
+      id: 'tempo',
+      titulo: 'Plano 1 · Quanto tempo até a comunidade?',
+      prompt: `A comunidade fica a ${distance} km rio abaixo. Seu barco anda a ${speed} km por hora, com a correnteza a favor. Em quantas horas você chega, antes da chuva?`,
+      equacao: `${distance} km ÷ ${speed} km/h = ?`,
+      answer: hours,
+      unit: 'h',
+      options: shuffledOptions(hours, [hours + 1, Math.max(1, hours - 1), hours + 2], rng),
+      hint: `Conte de ${speed} em ${speed} até chegar em ${distance}: cada salto é uma hora de viagem.`,
+      explanation: `${distance} ÷ ${speed} = ${hours} horas. Tempo = distância ÷ velocidade. Planejar é saber a hora de chegar antes de sair.`,
+    },
+    {
+      id: 'tanque',
+      titulo: 'Plano 2 · Fração do tanque',
+      prompt: `O tanque cheio tem ${tank} litros. A viagem gasta ${num}/${den} do tanque. Quantos litros sobram para a volta?`,
+      equacao: `${tank} − (${num}/${den} de ${tank}) = ?`,
+      answer: left,
+      unit: 'L',
+      options: shuffledOptions(left, [used, left + tank / den, Math.max(1, left - tank / den)], rng),
+      hint: `Divida o tanque em ${den} partes iguais: cada parte tem ${tank / den} litros. A viagem usa ${num} dessas partes.`,
+      explanation: `${num}/${den} de ${tank} L = ${used} L gastos. Sobram ${tank} − ${used} = ${left} L. Fração é parte de um todo que você conhece.`,
+    },
+    {
+      id: 'rota',
+      titulo: 'Plano 3 · O mais curto nem sempre é o mais rápido',
+      prompt: `Rota do rio principal: ${mainDist} km a ${mainSpeed} km/h, a favor da correnteza. Rota do furo: só ${furoDist} km, mas contra a correnteza o barco anda a ${furoSpeed} km/h. Quantas horas a mais o furo demora?`,
+      equacao: `(${furoDist} ÷ ${furoSpeed}) − (${mainDist} ÷ ${mainSpeed}) = ?`,
+      answer: savedHours,
+      unit: 'h',
+      options: shuffledOptions(savedHours, [savedHours + 1, Math.max(1, savedHours - 1), furoHours], rng),
+      hint: `Calcule o tempo de cada rota separado: rio principal ${mainDist} ÷ ${mainSpeed}; furo ${furoDist} ÷ ${furoSpeed}. Depois compare.`,
+      explanation: `Rio principal: ${mainDist} ÷ ${mainSpeed} = ${mainHours} h. Furo: ${furoDist} ÷ ${furoSpeed} = ${furoHours} h. O furo demora ${savedHours} h a mais — metade da distância, o dobro do tempo. O mais rápido nem sempre é o melhor, e o mais curto nem sempre é o mais rápido.`,
+    },
+  ];
+}
+
+/** Perseguição das pegadas invertidas: a pegada aponta para um lado, o caminho vai para o outro. */
+export type PegadaDirecao = 'esquerda' | 'direita';
+
+export function generatePegadasSequence(
+  rng: () => number = Math.random,
+  length = 4,
+): PegadaDirecao[] {
+  return Array.from({ length }, () => (rng() < 0.5 ? 'esquerda' : 'direita'));
+}
+
+/** A direção certa é o contrário da pegada do Curupira. */
+export function direcaoDaPegada(pegada: PegadaDirecao): PegadaDirecao {
+  return pegada === 'esquerda' ? 'direita' : 'esquerda';
+}
+
+// ── Fase C · Parintins: repartir a festa dos dois bois ──────────────────
+//
+// Garantido (vermelho) e Caprichoso (azul) com o mesmo respeito. Três
+// contas da festa: divisão igual do tecido, área da praça e partilha
+// proporcional aos brincantes — igual e justo nem sempre são a mesma conta.
+
+export interface FestaChallenge {
+  id: 'divisao' | 'area' | 'proporcional';
+  titulo: string;
+  prompt: string;
+  equacao: string;
+  answer: number;
+  unit: string;
+  options: number[];
+  hint: string;
+  explanation: string;
+}
+
+export function generateFestaChallenges(
+  ageProfile: AgeProfile,
+  rng: () => number = Math.random,
+): FestaChallenge[] {
+  const avancado = ageProfile === 'naturalista_12_14';
+
+  // 1) Divisão igual: tecido para os dois bois.
+  const perBoi = pick(rng, avancado ? [36, 45, 60, 75] : [18, 24, 30, 36]);
+  const tecido = perBoi * 2;
+
+  // 2) Área da praça retangular da festa.
+  const largura = pick(rng, avancado ? [24, 30, 36] : [12, 15, 18]);
+  const comprimento = pick(rng, avancado ? [40, 50, 60] : [20, 25, 30]);
+  const area = largura * comprimento;
+
+  // 3) Partilha proporcional: kits conforme o número de brincantes.
+  const ratios: Array<[number, number]> = avancado ? [[5, 3], [7, 5], [5, 4]] : [[3, 2], [2, 1], [3, 1]];
+  const [ratioG, ratioC] = ratios[Math.floor(rng() * ratios.length)];
+  const perPart = pick(rng, avancado ? [12, 15, 20] : [10, 12, 15]);
+  const kits = (ratioG + ratioC) * perPart;
+  const kitsGarantido = ratioG * perPart;
+  const kitsCaprichoso = ratioC * perPart;
+  const brincantesG = ratioG * 20;
+  const brincantesC = ratioC * 20;
+
+  return [
+    {
+      id: 'divisao',
+      titulo: 'Festa 1 · Tecido para os dois bois',
+      prompt: `Chegaram ${tecido} metros de tecido para as fantasias. Garantido e Caprichoso recebem a mesma quantidade. Quantos metros vão para cada boi?`,
+      equacao: `${tecido} ÷ 2 = ?`,
+      answer: perBoi,
+      unit: 'm',
+      options: shuffledOptions(perBoi, [perBoi + 6, Math.max(1, perBoi - 6), tecido], rng),
+      hint: `Reparta um a um entre vermelho e azul, ou pense: que número, somado com ele mesmo, dá ${tecido}?`,
+      explanation: `${tecido} ÷ 2 = ${perBoi} m para cada boi. Dividir igual é ninguém ficar com mais tecido que o outro.`,
+    },
+    {
+      id: 'area',
+      titulo: 'Festa 2 · A área da praça',
+      prompt: `A praça da festa é um retângulo de ${comprimento} m de comprimento por ${largura} m de largura. Qual é a área da praça, em metros quadrados?`,
+      equacao: `${comprimento} × ${largura} = ?`,
+      answer: area,
+      unit: 'm²',
+      options: shuffledOptions(area, [(comprimento + largura) * 2, area + comprimento, Math.max(1, area - largura)], rng),
+      hint: `Área é quantos quadrados de 1 m × 1 m cabem na praça: ${largura} fileiras de ${comprimento}. Não confunda com o contorno.`,
+      explanation: `${comprimento} × ${largura} = ${area} m². Área mede a superfície: é o tamanho do chão onde os dois bois vão brincar.`,
+    },
+    {
+      id: 'proporcional',
+      titulo: 'Festa 3 · Igual e justo nem sempre são a mesma conta',
+      prompt: `São ${kits} kits de lanche para os brincantes: o Garantido traz ${brincantesG} brincantes e o Caprichoso, ${brincantesC}. Repartindo na proporção dos brincantes, quantos kits vão para o Garantido?`,
+      equacao: `${kits} × ${ratioG}/${ratioG + ratioC} = ?`,
+      answer: kitsGarantido,
+      unit: 'kits',
+      options: shuffledOptions(kitsGarantido, [kits / 2, kitsCaprichoso, kitsGarantido + perPart], rng),
+      hint: `A proporção é ${ratioG} para ${ratioC}: são ${ratioG + ratioC} partes iguais de ${perPart} kits. O Garantido fica com ${ratioG} partes.`,
+      explanation: `${kits} kits em ${ratioG + ratioC} partes de ${perPart}: Garantido ${ratioG} × ${perPart} = ${kitsGarantido} kits, Caprichoso ${ratioC} × ${perPart} = ${kitsCaprichoso} kits. Metade para cada um seria igual, mas não justo: quem traz mais gente precisa de mais lanche.`,
+    },
+  ];
+}
+
+/**
+ * O Acelino fecha o arco em Parintins: quer comprar a festa inteira por
+ * R$ 200 e cobrar ingresso das torcidas. Quem aceita devolve R$ 260
+ * quando as torcidas ficam sem tecido; quem recusa vê a festa funcionar
+ * sem atalho — e ele perde o argumento, sem humilhação.
+ */
+export function resolveAcelinoParintinsChoice(
+  choice: 'atalho' | 'caminho_do_rio',
+  coins: number,
+): AcelinoOutcome {
+  if (choice === 'atalho') {
+    const ganho = 200;
+    const devolucao = 260;
+    const coinsAfter = Math.max(0, coins + ganho - devolucao);
+    return {
+      choice,
+      coinsBefore: coins,
+      coinsAfter,
+      respectDelta: 0,
+      fuelDelta: 0,
+      titulo: 'A festa quase não saiu…',
+      texto: `O Seu Acelino pagou R$ ${ganho} pela festa e quis cobrar das torcidas. Sem tecido repartido, os dois bois pararam: devolver tudo custou R$ ${devolucao}, e a comunidade refez a partilha, com calma.`,
+      licao: `Conta inteira: ${coins} + ${ganho} − ${devolucao} = ${coinsAfter}. Comprar a festa dos outros paga bem hoje e cobra caro amanhã.`,
+    };
+  }
+  return {
+    choice,
+    coinsBefore: coins,
+    coinsAfter: coins,
+    respectDelta: 80,
+    fuelDelta: 0,
+    titulo: 'A festa é de todo mundo',
+    texto:
+      'O Seu Acelino olhou os dois bois entrando, vermelho e azul, com tecido, lanche e praça repartidos. Ele guardou a carteira, tirou o chapéu e ficou para assistir. Sem atalho, a rota funcionou — e ele perdeu o argumento.',
+    licao: 'Quem reparte com justiça não precisa comprar a festa de ninguém. +80 de Respeito no rio.',
+  };
+}
+
+export interface FeitosDoAluno {
+  farois: number;
+  peixesSoltos: number;
+  escolhasCaminhoDoRio: number;
+  paginasDoAtlas: number;
+  respeito: number;
+}
+
+/** A última página do Atlas, escrita com os feitos reais da partida. */
+export function buildUltimaPagina(feitos: FeitosDoAluno): string[] {
+  return [
+    `Acendi ${feitos.farois} de 6 faróis do rio, de Manaus a Parintins, antes da grande cheia.`,
+    `Soltei ${feitos.peixesSoltos} peixes com a Iara para crescerem e se reproduzirem.`,
+    `Diante do atalho da Veloz do Rio, escolhi o caminho do rio ${feitos.escolhasCaminhoDoRio} ${feitos.escolhasCaminhoDoRio === 1 ? 'vez' : 'vezes'}.`,
+    `Coletei ${feitos.paginasDoAtlas} páginas do Atlas e ganhei ${feitos.respeito} de Respeito no rio.`,
+    'O Coração da Amazônia não estava escondido: estava no acordo entre rio e gente. Agora eu sei manter esse acordo.',
+  ];
+}
+
+export function escolhasCaminhoDoRio(story: StoryState): number {
+  return [story.acelinoChoice, story.acelinoCareiroChoice, story.acelinoParintinsChoice].filter(
+    (c) => c === 'caminho_do_rio',
+  ).length;
 }
