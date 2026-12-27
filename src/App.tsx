@@ -1940,6 +1940,7 @@ export default function App() {
           maxFuel={expedition.maxFuel}
           foodCount={expedition.foodCount}
           antidoteCount={expedition.antidoteCount}
+          notice={toast}
           onBuyUpgrade={handleBuyUpgrade}
           onBuySurvivalSupply={handleBuySurvivalSupply}
           onRepairAndRefuel={handleRepairAndRefuel}
@@ -2017,6 +2018,7 @@ export default function App() {
           antidoteCount={expedition.antidoteCount}
           baitCount={expedition.baitCount}
           isPoisoned={telemetry.isPoisoned}
+          notice={toast}
           onEatInventoryItem={handleEatInventoryItem}
           onUseFood={() => engineRef.current?.useFoodItem()}
           onUseAntidote={() => engineRef.current?.useAntidoteItem()}
@@ -2046,6 +2048,7 @@ export default function App() {
           seals={expedition.seals}
           trackedMunicipality={expedition.trackedMunicipality}
           telemetry={telemetry}
+          notice={toast}
           onTrackMunicipality={(id) => {
             amazonAudio.playClick();
             setExpedition((prev) => ({ ...prev, trackedMunicipality: id }));
