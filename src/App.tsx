@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { amazonAudio } from './audio/amazonAudio';
 import { AtlasModal } from './components/AtlasModal';
 import { BoatPrepModal } from './components/BoatPrepModal';
@@ -8,11 +8,14 @@ import { GameHUD } from './components/GameHUD';
 import { GuardianPuzzleModal } from './components/GuardianPuzzleModal';
 import { InventoryModal } from './components/InventoryModal';
 import { MarketModal } from './components/MarketModal';
+import { NoticeStack, type Notice } from './components/NoticeStack';
 import { GameOverModal, PauseModal, VictoryModal } from './components/PauseVictoryModals';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls, type VirtualInput } from './components/TouchControls';
 import { TutorialOverlay } from './components/TutorialOverlay';
+import { useBackGuard } from './components/useBackGuard';
 import { useCompactMode } from './components/useCompactMode';
+import { useVersionCheck } from './components/useVersionCheck';
 import { WorkshopModal } from './components/WorkshopModal';
 import {
   AcelinoCareiroModal,
@@ -31,12 +34,28 @@ import {
   RotaCurupiraModal,
   StoryIntroModal,
 } from './components/StoryModals';
+import {
+  canOpenPanelByShortcut,
+  canShowUpdateNotice,
+  resolveBackAction,
+} from './game/backLogic';
 import { shouldOpenHoldChallenge } from './game/holdLogic';
+import {
+  deleteSlot,
+  listSlots,
+  migrateLegacySave,
+  readActiveSlotId,
+  readSlot,
+  suggestSlotId,
+  writeActiveSlotId,
+  writeSlot,
+  type SaveStorage,
+  type SlotId,
+} from './game/saveSlots';
 import {
   DEFAULT_STORY_STATE,
   escolhasCaminhoDoRio,
   faroisAcesos,
-  restoreStoryState,
   type AcelinoOutcome,
 } from './game/storyLogic';
 import { updateAdaptiveState } from './data/mathEngine';
@@ -50,7 +69,6 @@ import {
 import { AmazonWorldEngine, type EngineSyncState } from './game/AmazonWorldEngine';
 import {
   computeTotalCargoKg,
-  DEFAULT_GEAR,
   getConservationReward,
   getEffectiveMaxCargoKg,
   TRADE_ITEMS,
@@ -76,43 +94,74 @@ import type {
   MunicipalityId,
   PersistedExpeditionState,
   ShopItemId,
+  StoryPendingStep,
   TimeOfDayPreset,
   TradeItemId,
 } from './types/game';
 
-const STORAGE_KEY = 'atlas_das_aguas_expedition_v2';
 const TIME_CYCLE: TimeOfDayPreset[] = ['entardecer', 'manha', 'crepusculo'];
 
-function loadSavedState(): PersistedExpeditionState | null {
+const INITIAL_TELEMETRY: LiveTelemetry = {
+  playerMode: 'foot',
+  currentMunicipality: 'manaus',
+  nearestMunicipality: 'manaus',
+  playerX: 0,
+  playerZ: 10,
+  headingRad: Math.PI,
+  speedKnots: 0,
+  targetBearingDeg: 0,
+  targetDistanceM: 40,
+  interactable: null,
+  hullHp: 100,
+  maxHullHp: 100,
+  turboCharge: 100,
+  sonarCooldownPct: 100,
+  wantedStars: 0,
+  missionProgressCurrent: 0,
+  missionProgressTotal: 1,
+  missionTimerSec: null,
+  activeObjectivePos: [5.5, 9.5],
+  radarBlips: [],
+  isBoosting: false,
+  playerHealth: 100,
+  playerHunger: 100,
+  playerEnergy: 100,
+  isPoisoned: false,
+  flashlightOn: false,
+  grappleActive: false,
+  grappleProgress: 0,
+  wildlifeAlert: null,
+  inForestZone: false,
+  inFloodedWater: false,
+  fishing: null,
+};
+
+/** Null when the browser blocks storage; the game still runs, with a visible warning. */
+function getSaveStorage(): SaveStorage | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedExpeditionState>;
-    if (!parsed || !parsed.seals || !parsed.adaptive) return null;
-    const savedProfile = parsed.ageProfile === 'mirim_5_8' ? 'cartografo_9_11' : parsed.ageProfile;
-    const base = createInitialExpeditionState(savedProfile ?? 'cartografo_9_11');
-    return {
-      ...base,
-      ...parsed,
-      upgrades: { ...base.upgrades, ...(parsed.upgrades ?? {}) },
-      seals: { ...base.seals, ...parsed.seals },
-      completedPhases: parsed.completedPhases ?? [],
-      collectedCrateIds: parsed.collectedCrateIds ?? [],
-      openedChestIds: parsed.openedChestIds ?? [],
-      clearedTrailIds: parsed.clearedTrailIds ?? [],
-      collectedForageIds: parsed.collectedForageIds ?? [],
-      foodCount: typeof parsed.foodCount === 'number' ? parsed.foodCount : base.foodCount,
-      antidoteCount:
-        typeof parsed.antidoteCount === 'number' ? parsed.antidoteCount : base.antidoteCount,
-      baitCount: typeof parsed.baitCount === 'number' ? parsed.baitCount : base.baitCount,
-      inventory: { ...base.inventory, ...(parsed.inventory ?? {}) },
-      gear: { ...DEFAULT_GEAR, ...(parsed.gear ?? {}) },
-      ageProfile: savedProfile ?? 'cartografo_9_11',
-      story: restoreStoryState(parsed),
-    };
+    return window.localStorage;
   } catch {
     return null;
   }
+}
+
+const saveStorage = getSaveStorage();
+
+function readSlots() {
+  const slots = listSlots(saveStorage);
+  return { slots, suggestedSlotId: suggestSlotId(slots, readActiveSlotId(saveStorage)) };
+}
+
+function openSaves() {
+  const migrationFailed = migrateLegacySave(saveStorage, Date.now()) === 'failed';
+  const { slots, suggestedSlotId } = readSlots();
+  const suggested = slots.find((slot) => slot.slotId === suggestedSlotId);
+  return {
+    migrationFailed,
+    slots,
+    suggestedSlotId,
+    expedition: suggested?.status === 'ready' ? suggested.save.expedition : null,
+  };
 }
 
 export default function App() {
@@ -121,24 +170,24 @@ export default function App() {
     return new URLSearchParams(window.location.search).get('autostart') === '1';
   }, []);
 
-  const initialSaved = useMemo(() => loadSavedState(), []);
+  const [boot] = useState(openSaves);
+  const [slotList, setSlotList] = useState<ReturnType<typeof readSlots>>(boot);
+  // On the title screen this is only scenery; nothing is saved without an active slot.
   const [expedition, setExpedition] = useState<PersistedExpeditionState>(
-    () => initialSaved ?? createInitialExpeditionState('cartografo_9_11'),
+    () => boot.expedition ?? createInitialExpeditionState('cartografo_9_11'),
   );
-  const [hasSavedProgress, setHasSavedProgress] = useState<boolean>(() =>
-    Boolean(
-      initialSaved &&
-        (initialSaved.boatPrepared ||
-          initialSaved.collectedPageIds.length > 0 ||
-          initialSaved.completedPhases.length > 0 ||
-          Object.values(initialSaved.seals).some(Boolean) ||
-          initialSaved.story?.farolEncontroAceso ||
-          initialSaved.story?.farolCareiroAceso ||
-          initialSaved.story?.farolNovoAiraoAceso ||
-          initialSaved.story?.farolItacoatiaraAceso ||
-          initialSaved.story?.farolParintinsAceso),
-    ),
+  const [activeSlotId, setActiveSlotId] = useState<SlotId | null>(() =>
+    autostart ? boot.suggestedSlotId : null,
   );
+  const [newStoryProfile, setNewStoryProfile] = useState<AgeProfile>(expedition.ageProfile);
+  /** Exact object already in storage, so that opening a story does not rewrite it. */
+  const persistedRef = useRef<PersistedExpeditionState | null>(boot.expedition);
+  const [saveError, setSaveError] = useState<'migration' | 'write' | null>(() =>
+    boot.migrationFailed ? 'migration' : null,
+  );
+  const [saveErrorDismissed, setSaveErrorDismissed] = useState(false);
+  const [backWarning, setBackWarning] = useState<string | null>(null);
+  const { updateAvailable, dismiss: dismissUpdate } = useVersionCheck();
 
   const [screen, setScreen] = useState<GameScreen>(() => (autostart ? 'playing' : 'title'));
   const [modal, setModal] = useState<ActiveModal>(null);
@@ -156,45 +205,14 @@ export default function App() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [lastIaraReleased, setLastIaraReleased] = useState(2);
 
-  const [telemetry, setTelemetry] = useState<LiveTelemetry>({
-    playerMode: 'foot',
-    currentMunicipality: 'manaus',
-    nearestMunicipality: 'manaus',
-    playerX: 0,
-    playerZ: 10,
-    headingRad: Math.PI,
-    speedKnots: 0,
-    targetBearingDeg: 0,
-    targetDistanceM: 40,
-    interactable: null,
-    hullHp: 100,
-    maxHullHp: 100,
-    turboCharge: 100,
-    sonarCooldownPct: 100,
-    wantedStars: 0,
-    missionProgressCurrent: 0,
-    missionProgressTotal: 1,
-    missionTimerSec: null,
-    activeObjectivePos: [5.5, 9.5],
-    radarBlips: [],
-    isBoosting: false,
-    playerHealth: 100,
-    playerHunger: 100,
-    playerEnergy: 100,
-    isPoisoned: false,
-    flashlightOn: false,
-    grappleActive: false,
-    grappleProgress: 0,
-    wildlifeAlert: null,
-    inForestZone: false,
-    inFloodedWater: false,
-    fishing: null,
-  });
+  const [telemetry, setTelemetry] = useState<LiveTelemetry>(INITIAL_TELEMETRY);
 
   const [useBaitPref, setUseBaitPref] = useState<boolean>(true);
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AmazonWorldEngine | null>(null);
+  /** The engine still shows another story and must replace it instead of applying differences. */
+  const engineLoadPendingRef = useRef(autostart);
   const toastTimerRef = useRef<number | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
 
@@ -228,23 +246,41 @@ export default function App() {
     if (telemetry.grappleActive || screen !== 'playing') setDetailsOpen(false);
   }, [telemetry.grappleActive, screen]);
 
-  // Persist expedition progress automatically
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(expedition));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [expedition]);
+  const persistExpedition = useCallback(
+    (slotId: SlotId, next: PersistedExpeditionState): boolean => {
+      const saved = writeSlot(saveStorage, slotId, next, Date.now());
+      if (saved) {
+        persistedRef.current = next;
+        setSaveErrorDismissed(false);
+      }
+      setSaveError(saved ? null : 'write');
+      return saved;
+    },
+    [],
+  );
 
-  const telemetryRef = useRef(telemetry);
-  telemetryRef.current = telemetry;
+  // Persist expedition progress automatically, only into the slot being played
+  useEffect(() => {
+    if (activeSlotId === null || expedition === persistedRef.current) return;
+    persistExpedition(activeSlotId, expedition);
+  }, [activeSlotId, expedition, persistExpedition]);
+
+  /** Saves now, with the current position, before leaving the running story. */
+  const saveBeforeLeaving = (): boolean => {
+    if (activeSlotId === null) return true;
+    const playerPosition = engineRef.current?.getPlayerState() ?? expedition.playerPosition;
+    const saved = persistExpedition(activeSlotId, { ...expedition, playerPosition });
+    if (!saved) setSaveErrorDismissed(false);
+    return saved;
+  };
+
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (screen !== 'playing') return;
-      const t = telemetryRef.current;
+      const engine = engineRef.current;
+      // Before the engine loads this story, its position belongs to another one.
+      if (screen !== 'playing' || !engine || engineLoadPendingRef.current) return;
+      const pos = engine.getPlayerState();
       setExpedition((prev) => {
-        const pos = { x: t.playerX, z: t.playerZ, mode: t.playerMode, yaw: t.headingRad };
         const old = prev.playerPosition;
         if (old && Math.hypot(old.x - pos.x, old.z - pos.z) < 0.5 && old.mode === pos.mode) {
           return prev;
@@ -320,6 +356,28 @@ export default function App() {
     }),
     [screen, modal, expedition, currentCargoKg, effectiveMaxCargoKg],
   );
+  const engineInputRef = useRef({ sync: engineSyncState, position: expedition.playerPosition });
+  engineInputRef.current = { sync: engineSyncState, position: expedition.playerPosition };
+
+  /** Closes the current dialog; a workshop opened from "game over" returns to that choice. */
+  const closeModal = useCallback(() => {
+    setModal((prev) => (prev?.type === 'workshop' && prev.returnTo ? prev.returnTo : null));
+  }, []);
+
+  // A pending story step reopens on its own: after a reload, when resuming the
+  // slot, or when closing the Atlas page opened from that step.
+  const pendingStep = expedition.story?.pendingStep ?? null;
+  useLayoutEffect(() => {
+    if (screen === 'playing' && modal === null && pendingStep) setModal({ type: pendingStep });
+  }, [screen, modal, pendingStep]);
+
+  const openStoryStep = (step: StoryPendingStep) => {
+    setExpedition((prev) => ({
+      ...prev,
+      story: { ...DEFAULT_STORY_STATE, ...prev.story, pendingStep: step },
+    }));
+    setModal({ type: step });
+  };
 
   const handleWorldInteract = useCallback(
     (hint: InteractableHint) => {
@@ -714,13 +772,11 @@ export default function App() {
     });
 
         engineRef.current = engine;
-        // Continuar onde parou: restaura posição/modo salvos, se a engine suportar.
-        const savedPos = initialSaved?.playerPosition;
-        if (savedPos && hasSavedProgress) {
-          const eng = engine as unknown as {
-            restorePlayerState?: (p: typeof savedPos) => void;
-          };
-          eng.restorePlayerState?.(savedPos);
+        // The player may have picked a story while the world was still being built.
+        if (engineLoadPendingRef.current) {
+          engineLoadPendingRef.current = false;
+          const { sync, position } = engineInputRef.current;
+          engine.loadExpedition(sync, position ?? null);
         }
         setEngineLoading(false);
       } catch (err) {
@@ -740,7 +796,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    engineRef.current?.updateSyncState(engineSyncState);
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (engineLoadPendingRef.current) {
+      engineLoadPendingRef.current = false;
+      engine.loadExpedition(engineSyncState, engineInputRef.current.position ?? null);
+    } else {
+      engine.updateSyncState(engineSyncState);
+    }
   }, [engineSyncState]);
 
   // Fase C: chegar navegando a Itacoatiara abre a rota do Curupira.
@@ -770,30 +833,89 @@ export default function App() {
     });
   }, []);
 
+  const finishTutorial = () => {
+    setShowTutorial(false);
+    setExpedition((prev) => ({ ...prev, tutorialSeen: true }));
+  };
+
+  // One rule for the browser back button and Esc (see resolveBackAction).
+  const goBack = (source: 'browser' | 'keyboard'): 'handled' | 'leave' => {
+    const action = resolveBackAction({
+      screen,
+      modalType: modal?.type ?? null,
+      tutorialOpen: showTutorial,
+      fishingActive: engineRef.current?.isFishingActive() ?? false,
+      detailsOpen,
+    });
+    switch (action) {
+      case 'leave':
+        return 'leave';
+      case 'close_modal':
+        closeModal();
+        break;
+      case 'warn_mandatory':
+        setBackWarning(
+          source === 'browser'
+            ? 'Escolha uma opção na tela para continuar. Para sair do jogo, volte mais uma vez.'
+            : 'Escolha uma opção na tela para continuar.',
+        );
+        break;
+      case 'close_tutorial':
+        finishTutorial();
+        break;
+      case 'exit_fishing':
+        engineRef.current?.exitFishing();
+        break;
+      case 'close_details':
+        setDetailsOpen(false);
+        break;
+      case 'open_pause':
+        setModal({ type: 'pause' });
+        break;
+    }
+    return 'handled';
+  };
+  const goBackRef = useRef(goBack);
+  goBackRef.current = goBack;
+  useBackGuard(screen === 'playing', () => goBack('browser'));
+
+  useEffect(() => setBackWarning(null), [screen, modal]);
+  useEffect(() => {
+    if (!backWarning) return;
+    const id = window.setTimeout(() => setBackWarning(null), 5000);
+    return () => window.clearTimeout(id);
+  }, [backWarning]);
+
   // Global keyboard shortcuts (Esc, M, U, I, T, H)
   useEffect(() => {
+    const togglePanel = (
+      panel: { type: 'atlas'; tab: 'missions' } | { type: 'workshop' } | { type: 'inventory' },
+    ) => {
+      if (modal?.type === panel.type) {
+        closeModal();
+        return;
+      }
+      const holdsChoice = modal?.type === 'workshop' && modal.returnTo !== undefined;
+      if (!holdsChoice && canOpenPanelByShortcut(modal?.type ?? null)) setModal(panel);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (screen !== 'playing') return;
       const fishingActive = engineRef.current?.isFishingActive() ?? false;
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
-        if (fishingActive && !modal) {
-          engineRef.current?.exitFishing();
-          return;
-        }
-        setModal((prev) => (prev ? null : { type: 'pause' }));
+        if (!e.repeat) goBackRef.current('keyboard');
       } else if (fishingActive) {
         return;
       } else if (e.code === 'KeyM') {
         e.preventDefault();
-        setModal((prev) => (prev?.type === 'atlas' ? null : { type: 'atlas', tab: 'missions' }));
+        togglePanel({ type: 'atlas', tab: 'missions' });
       } else if (e.code === 'KeyU') {
         e.preventDefault();
-        setModal((prev) => (prev?.type === 'workshop' ? null : { type: 'workshop' }));
+        togglePanel({ type: 'workshop' });
       } else if (e.code === 'KeyI') {
         e.preventDefault();
-        setModal((prev) => (prev?.type === 'inventory' ? null : { type: 'inventory' }));
+        togglePanel({ type: 'inventory' });
       } else if (e.code === 'KeyT' && !modal) {
         e.preventDefault();
         handleCycleTimeOfDay();
@@ -804,7 +926,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, modal, handleCycleTimeOfDay, compact]);
+  }, [screen, modal, closeModal, handleCycleTimeOfDay, compact]);
 
   const handleSelectAgeProfile = (profile: AgeProfile) => {
     amazonAudio.playClick();
@@ -815,30 +937,92 @@ export default function App() {
     }));
   };
 
-  const handleStartNew = () => {
+  /** Makes a story the running one, leaving nothing from the previous one on screen. */
+  const enterExpedition = (
+    slotId: SlotId | null,
+    next: PersistedExpeditionState,
+    alreadySaved: boolean,
+  ) => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     amazonAudio.startAmbience();
     amazonAudio.playUirapuruMotif();
-    const fresh = createInitialExpeditionState(expedition.ageProfile);
-    setExpedition(fresh);
-    setHasSavedProgress(true);
-    engineRef.current?.resetToManaus();
-    setModal(null);
+
+    persistedRef.current = alreadySaved ? next : null;
+    if (slotId !== null) writeActiveSlotId(saveStorage, slotId);
+    engineLoadPendingRef.current = true;
+    rotaDismissedRef.current = false;
+
+    // Until the engine reports, effects must not see the previous story's position.
+    const position = next.playerPosition;
+    setTelemetry(
+      position
+        ? {
+            ...INITIAL_TELEMETRY,
+            playerMode: position.mode,
+            playerX: position.x,
+            playerZ: position.z,
+            headingRad: position.yaw,
+          }
+        : INITIAL_TELEMETRY,
+    );
+    setToast(null);
+    setMissionBanner(null);
+    setShowTutorial(false);
+    setDetailsOpen(false);
+    setActiveSlotId(slotId);
+    setExpedition(next);
     setScreen('playing');
+  };
+
+  const refreshSlots = () => setSlotList(readSlots());
+
+  const startFreshStory = (slotId: SlotId | null, profile: AgeProfile) => {
+    enterExpedition(slotId, createInitialExpeditionState(profile), false);
     setModal({ type: 'story_intro' });
   };
 
-  const handleContinue = () => {
-    (document.activeElement as HTMLElement | null)?.blur?.();
-    amazonAudio.startAmbience();
-    amazonAudio.playUirapuruMotif();
-    setScreen('playing');
-    if (!expedition.story?.introSeen && !expedition.boatPrepared) {
+  const handleStartNew = (slotId: SlotId) => {
+    // Another tab may have started a story here since the list was read.
+    if (readSlot(saveStorage, slotId).status !== 'empty') {
+      refreshSlots();
+      return;
+    }
+    startFreshStory(slotId, newStoryProfile);
+  };
+
+  const handleDeleteSlot = (slotId: SlotId) => {
+    amazonAudio.playClick();
+    if (!deleteSlot(saveStorage, slotId)) {
+      setSaveError('write');
+      setSaveErrorDismissed(false);
+    }
+    refreshSlots();
+  };
+
+  const handleSwitchStory = () => {
+    saveBeforeLeaving();
+    setActiveSlotId(null);
+    setModal(null);
+    setShowTutorial(false);
+    setScreen('title');
+    refreshSlots();
+  };
+
+  const handleResume = (slotId: SlotId) => {
+    const slot = readSlot(saveStorage, slotId);
+    if (slot.status !== 'ready') {
+      refreshSlots();
+      return;
+    }
+    const saved = slot.save.expedition;
+    enterExpedition(slotId, saved, true);
+    if (!saved.story?.introSeen && !saved.boatPrepared) {
       setModal({ type: 'story_intro' });
       return;
     }
     setModal(null);
-    const meta = MISSION_PHASES[expedition.missionPhase];
+    if (saved.story?.pendingStep) return;
+    const meta = MISSION_PHASES[saved.missionPhase];
     showMissionBanner({
       kind: 'started',
       title: meta.title,
@@ -914,6 +1098,8 @@ export default function App() {
           ...prev.story,
           atlasReceived: true,
           farolManausAceso: true,
+          // Saved together with the lighthouse: leaving now does not lose the choice.
+          pendingStep: storyPath && !prev.story?.acelinoChoice ? 'acelino' : null,
         },
         adaptive: updateAdaptiveState(prev.adaptive, true, usedHint),
         collectedPageIds: prev.collectedPageIds.includes('page_samuel_pilares')
@@ -921,7 +1107,6 @@ export default function App() {
           : [...prev.collectedPageIds, 'page_samuel_pilares'],
       };
     });
-    setHasSavedProgress(true);
     if (storyPath && !expedition.story?.acelinoChoice) {
       setModal({ type: 'acelino' });
       return;
@@ -959,7 +1144,12 @@ export default function App() {
       coins: outcome.coinsAfter,
       respect: prev.respect + outcome.respectDelta,
       fuel: Math.max(10, prev.fuel + outcome.fuelDelta),
-      story: { ...DEFAULT_STORY_STATE, ...prev.story, acelinoChoice: outcome.choice },
+      story: {
+        ...DEFAULT_STORY_STATE,
+        ...prev.story,
+        acelinoChoice: outcome.choice,
+        pendingStep: null,
+      },
     }));
     setModal(null);
     window.setTimeout(() => {
@@ -986,12 +1176,12 @@ export default function App() {
         ...prev.story,
         acelinoCareiroChoice: outcome.choice,
         farolCareiroAceso: true,
+        pendingStep: null,
       },
       collectedPageIds: prev.collectedPageIds.includes('page_varzea_careiro')
         ? prev.collectedPageIds
         : [...prev.collectedPageIds, 'page_varzea_careiro'],
     }));
-    setHasSavedProgress(true);
     setModal({ type: 'farol_careiro' });
   };
 
@@ -1018,7 +1208,6 @@ export default function App() {
         ? prev.collectedPageIds
         : [...prev.collectedPageIds, 'page_boto_anavilhanas'],
     }));
-    setHasSavedProgress(true);
     setModal({ type: 'farol_novo_airao' });
   };
 
@@ -1040,7 +1229,6 @@ export default function App() {
         ? prev.collectedPageIds
         : [...prev.collectedPageIds, 'page_curupira'],
     }));
-    setHasSavedProgress(true);
     setModal({ type: 'farol_itacoatiara' });
   };
 
@@ -1059,6 +1247,8 @@ export default function App() {
         ...prev.story,
         acelinoParintinsChoice: outcome.choice,
         farolParintinsAceso: true,
+        // The ending is only reached from this screen, so it stays pending until read.
+        pendingStep: 'farol_parintins',
       },
       collectedPageIds: [
         ...prev.collectedPageIds,
@@ -1067,7 +1257,6 @@ export default function App() {
         ),
       ],
     }));
-    setHasSavedProgress(true);
     setModal({ type: 'farol_parintins' });
   };
 
@@ -1076,7 +1265,12 @@ export default function App() {
       ...prev,
       missionPhase: 'livre',
       trackedMunicipality: 'manaus',
-      story: { ...DEFAULT_STORY_STATE, ...prev.story, historiaCompleta: true },
+      story: {
+        ...DEFAULT_STORY_STATE,
+        ...prev.story,
+        historiaCompleta: true,
+        pendingStep: null,
+      },
     }));
     setModal(null);
     showMissionBanner({
@@ -1352,7 +1546,41 @@ export default function App() {
     }, 60);
   };
 
-  const currentPhaseMeta = MISSION_PHASES[expedition.missionPhase];
+  const notices: Notice[] = [];
+  if (backWarning) notices.push({ id: 'back', tone: 'warning', message: backWarning });
+  if (saveError && !saveErrorDismissed) {
+    notices.push({
+      id: 'save',
+      tone: 'warning',
+      message:
+        saveError === 'migration'
+          ? 'O progresso antigo não pôde ser copiado: o armazenamento do navegador está cheio. Ele continua guardado; libere espaço e recarregue a página.'
+          : 'Não foi possível salvar: o armazenamento do navegador está cheio ou bloqueado. O progresso novo pode se perder ao sair.',
+      onDismiss: () => setSaveErrorDismissed(true),
+    });
+  }
+  const canShowUpdate =
+    screen === 'title' ||
+    canShowUpdateNotice({
+      modalType: modal?.type ?? null,
+      fishingActive: Boolean(telemetry.fishing?.active),
+      grappleActive: telemetry.grappleActive,
+    });
+  if (updateAvailable && canShowUpdate) {
+    notices.push({
+      id: 'update',
+      tone: 'info',
+      message: 'Nova versão disponível',
+      action: {
+        label: 'Atualizar',
+        onClick: () => {
+          // When saving fails the page stays open and the save warning explains why.
+          if (saveBeforeLeaving()) window.location.reload();
+        },
+      },
+      onDismiss: dismissUpdate,
+    });
+  }
 
   // Fishing has its own controls, and the open details panel covers the same area.
   const showTouchControls =
@@ -1430,24 +1658,23 @@ export default function App() {
         </div>
       )}
 
-      {showTutorial && screen === 'playing' && (
-        <TutorialOverlay
-          onDone={() => {
-            setShowTutorial(false);
-            setExpedition((prev) => ({ ...prev, tutorialSeen: true }));
-          }}
-        />
-      )}
+      <NoticeStack notices={notices} />
+
+      {showTutorial && screen === 'playing' && <TutorialOverlay onDone={finishTutorial} />}
 
       {/* Title Screen */}
       {screen === 'title' && (
         <TitleScreen
-          ageProfile={expedition.ageProfile}
-          hasSavedProgress={hasSavedProgress}
-          savedChapterLabel={currentPhaseMeta.chapterName}
-          onSelectAgeProfile={handleSelectAgeProfile}
+          ageProfile={newStoryProfile}
+          slots={slotList.slots}
+          suggestedSlotId={slotList.suggestedSlotId}
+          onSelectAgeProfile={(profile) => {
+            amazonAudio.playClick();
+            setNewStoryProfile(profile);
+          }}
           onStartNew={handleStartNew}
-          onContinue={handleContinue}
+          onResume={handleResume}
+          onDelete={handleDeleteSlot}
         />
       )}
 
@@ -1542,8 +1769,8 @@ export default function App() {
         <FeiraJustaModal
           ageProfile={expedition.ageProfile}
           onRecordAttempt={handleRecordMathAttempt}
-          onComplete={() => setModal({ type: 'acelino_careiro' })}
-          onClose={() => setModal(null)}
+          onComplete={() => openStoryStep('acelino_careiro')}
+          onClose={closeModal}
         />
       )}
       {modal?.type === 'acelino_careiro' && (
@@ -1568,7 +1795,7 @@ export default function App() {
         <IaraDefesoModal
           onRecordAttempt={handleRecordMathAttempt}
           onComplete={handleIaraComplete}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
         />
       )}
       {modal?.type === 'farol_novo_airao' && (
@@ -1592,7 +1819,7 @@ export default function App() {
           ageProfile={expedition.ageProfile}
           onRecordAttempt={handleRecordMathAttempt}
           onComplete={handleRotaComplete}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
         />
       )}
       {modal?.type === 'farol_itacoatiara' && (
@@ -1612,8 +1839,8 @@ export default function App() {
         <FestaParintinsModal
           ageProfile={expedition.ageProfile}
           onRecordAttempt={handleRecordMathAttempt}
-          onComplete={() => setModal({ type: 'acelino_parintins' })}
-          onClose={() => setModal(null)}
+          onComplete={() => openStoryStep('acelino_parintins')}
+          onClose={closeModal}
         />
       )}
       {modal?.type === 'acelino_parintins' && (
@@ -1623,7 +1850,7 @@ export default function App() {
         <FarolParintinsModal
           onContinue={() => {
             engineRef.current?.resetToManaus();
-            setModal({ type: 'final_atlas' });
+            openStoryStep('final_atlas');
           }}
           onOpenPage={() =>
             setModal({ type: 'atlas', tab: 'pages', pageId: 'page_parintins_festa' })
@@ -1647,7 +1874,7 @@ export default function App() {
           speakerId={modal.targetId}
           seals={expedition.seals}
           story={expedition.story}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
           onTriggerAction={handleDialogueAction}
         />
       )}
@@ -1662,7 +1889,7 @@ export default function App() {
             }))
           }
           onContinue={() => setModal({ type: 'boat_prep' })}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
         />
       )}
 
@@ -1671,7 +1898,7 @@ export default function App() {
           ageProfile={expedition.ageProfile}
           adaptiveLevel={expedition.adaptive.level}
           initialSelectedIds={expedition.selectedItemIds}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
           onConfirmExpedition={handleConfirmBoatPrep}
         />
       )}
@@ -1691,7 +1918,7 @@ export default function App() {
           onBuyUpgrade={handleBuyUpgrade}
           onBuySurvivalSupply={handleBuySurvivalSupply}
           onRepairAndRefuel={handleRepairAndRefuel}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
         />
       )}
 
@@ -1747,7 +1974,7 @@ export default function App() {
           onCompleteBuy={handleCompleteMarketBuy}
           onCompleteSell={handleCompleteMarketSell}
           onRecordMathAttempt={handleRecordMathAttempt}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
         />
       )}
 
@@ -1768,7 +1995,7 @@ export default function App() {
           onEatInventoryItem={handleEatInventoryItem}
           onUseFood={() => engineRef.current?.useFoodItem()}
           onUseAntidote={() => engineRef.current?.useAntidoteItem()}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
         />
       )}
 
@@ -1780,7 +2007,7 @@ export default function App() {
           seals={expedition.seals}
           onRecordAttempt={handleRecordMathAttempt}
           onCompleteSeal={handleCompleteGuardianSeal}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
         />
       )}
 
@@ -1800,7 +2027,7 @@ export default function App() {
             showToast(`Rumo fluvial traçado para ${MUNICIPALITIES[id].name}`);
           }}
           onSelectReplayPhase={handleSelectReplayPhase}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
         />
       )}
 
@@ -1812,11 +2039,8 @@ export default function App() {
           onSelectAgeProfile={handleSelectAgeProfile}
           onToggleMute={() => setMuted(amazonAudio.toggleMute())}
           onResume={() => setModal(null)}
-          onReturnToTitle={() => {
-            setModal(null);
-            setScreen('title');
-          }}
-          onResetExpedition={handleStartNew}
+          onReturnToTitle={handleSwitchStory}
+          onResetExpedition={() => startFreshStory(activeSlotId, expedition.ageProfile)}
         />
       )}
 
@@ -1830,7 +2054,7 @@ export default function App() {
             setModal(null);
             engineRef.current?.retryCurrentPhase();
           }}
-          onOpenWorkshop={() => setModal({ type: 'workshop' })}
+          onOpenWorkshop={() => setModal({ type: 'workshop', returnTo: modal })}
         />
       )}
 

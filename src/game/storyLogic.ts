@@ -1,6 +1,8 @@
 import type {
   AgeProfile,
+  MissionPhaseId,
   PersistedExpeditionState,
+  StoryPendingStep,
   StoryState,
   TradeItemId,
 } from '../types/game';
@@ -16,6 +18,7 @@ import { FISH_CONSERVATION_RULES, getConservationReward, TRADE_ITEMS } from './e
  */
 
 export const DEFAULT_STORY_STATE: StoryState = {
+  pendingStep: null,
   introSeen: false,
   atlasReceived: false,
   acelinoChoice: null,
@@ -32,9 +35,40 @@ export const DEFAULT_STORY_STATE: StoryState = {
   manausHoldSolved: false,
 };
 
+const PENDING_STEPS: readonly StoryPendingStep[] = [
+  'acelino',
+  'acelino_careiro',
+  'acelino_parintins',
+  'farol_parintins',
+  'final_atlas',
+];
+
+/**
+ * Older saves have no pendingStep. Two losses can still be recognised and
+ * repaired: the Manaus choice skipped after its lighthouse was saved, and the
+ * ending skipped after the sixth lighthouse.
+ */
+function inferPendingStep(
+  story: StoryState,
+  missionPhase: MissionPhaseId | undefined,
+): StoryPendingStep | null {
+  if (faroisAcesos(story) === FAROIS_DA_ROTA.length && !story.historiaCompleta) {
+    return 'farol_parintins';
+  }
+  if (
+    missionPhase === 'fase2_santuario' &&
+    story.farolManausAceso &&
+    !story.farolEncontroAceso &&
+    !story.acelinoChoice
+  ) {
+    return 'acelino';
+  }
+  return null;
+}
+
 /** Story from a saved game: fields missing in older saves get safe defaults. */
 export function restoreStoryState(saved: Partial<PersistedExpeditionState>): StoryState {
-  return {
+  const story: StoryState = {
     ...DEFAULT_STORY_STATE,
     atlasReceived: Boolean(saved.boatPrepared),
     farolManausAceso: Boolean(saved.seals?.manaus),
@@ -42,6 +76,9 @@ export function restoreStoryState(saved: Partial<PersistedExpeditionState>): Sto
     farolParintinsAceso: Boolean(saved.seals?.parintins),
     ...(saved.story ?? {}),
   };
+  if (story.pendingStep && PENDING_STEPS.includes(story.pendingStep)) return story;
+  // Saves from before the story existed never reached these screens.
+  return { ...story, pendingStep: saved.story ? inferPendingStep(story, saved.missionPhase) : null };
 }
 
 /** Faróis da rota completa: seis, de Manaus a Parintins. */

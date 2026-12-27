@@ -899,6 +899,11 @@ export class AmazonWorldEngine {
       flameMat.color.setHex(0xffe066);
       flameMat.emissive.setHex(0x4fa85d);
       flameMat.emissiveIntensity = 1.8;
+    } else {
+      // Unlit look from buildMunicipalityLandmarks, needed after switching stories.
+      flameMat.color.setHex(0xe86a33);
+      flameMat.emissive.setHex(0xd44b1f);
+      flameMat.emissiveIntensity = 1.0;
     }
 
     this.monuments.iaraCrystals.forEach((c) => {
@@ -1104,6 +1109,97 @@ export class AmazonWorldEngine {
     this.denis.group.rotation.set(0, this.playerYaw, 0);
     this.evaluateInteractable();
     this.callbacks.onModeChanged(this.mode);
+    this.emitTelemetry();
+  }
+
+  /**
+   * Replaces the whole running expedition. Unlike updateSyncState, which only
+   * applies differences, nothing from the previous story survives: mission
+   * actors and timer, hull, vitals, wildlife, discovered points and input all
+   * restart, even when both stories are in the same phase.
+   */
+  public loadExpedition(next: EngineSyncState, position: PlayerStateSnapshot | null): void {
+    this.syncState = next;
+
+    // Input and running activities
+    this.keys = {};
+    this.virtualInput = { x: 0, y: 0, boost: false };
+    this.cameraDrag.cancel();
+    this.jumpBuffered = 0;
+    this.fishingController.stop(this.denis);
+
+    // Survival and exploration
+    this.discoveredPoiIds.clear();
+    this.vitals = {
+      health: 100,
+      hunger: 100,
+      energy: 100,
+      poisoned: false,
+      flashlightOn: false,
+    };
+    this.flashlightBeam.visible = false;
+    this.grappledByWildlifeId = null;
+    this.grappleProgress = 0;
+    this.grappleCoil.visible = false;
+    this.wildlifeAlert = null;
+    this.wildlifeAudioCooldown = 0;
+    this.footDamageInvuln = 0;
+    this.isFootMoving = false;
+    this.isFootSprinting = false;
+    this.inForestZone = false;
+    this.inFloodedWater = false;
+    for (const w of this.forestWorld.wildlife) {
+      w.pos.copy(w.homePos);
+      w.group.position.copy(w.homePos);
+      w.state = 'idle';
+      w.cooldownSec = 0;
+      (w.warnRing.material as THREE.MeshBasicMaterial).opacity = 0;
+    }
+
+    // Boat condition and combat
+    const stats = computeBoatStats(next.upgrades, next.cargoRatio);
+    this.maxHullHp = stats.maxHullHp;
+    this.hullHp = stats.maxHullHp;
+    this.turboCharge = 100;
+    this.isBoosting = false;
+    this.fuelTickAccum = 0;
+    this.damageInvulnTimer = 0;
+    this.recentAlertTimer = 0;
+    this.hitstopTimer = 0;
+    this.trauma = 0;
+    this.sonicCooldown = 0;
+    this.sonicPulseAnim = 0;
+    this.sonicRingMesh.visible = false;
+    for (const p of this.burstParticles) p.life = 0;
+    for (const p of this.wakeParticles) p.life = 0;
+
+    // Starting point in Manaus, replaced below when the story has a saved position
+    const manaus = MUNICIPALITIES.manaus;
+    this.mode = 'foot';
+    this.dockedMunicipality = 'manaus';
+    this.boatPos.set(manaus.boatDockPosition[0], 0, manaus.boatDockPosition[1]);
+    this.boatYaw = manaus.boatDockHeading;
+    this.boatSpeed = 0;
+    this.boatTurnTilt = 0;
+    this.boat.group.position.copy(this.boatPos);
+    this.boat.group.rotation.set(0, this.boatYaw, 0);
+    this.playerPos.set(0, getIslandHeightAt(0, 10).height, 10);
+    this.playerYaw = Math.PI;
+    this.playerVelY = 0;
+    this.coyoteTimer = 0;
+    this.denis.group.position.copy(this.playerPos);
+    this.denis.group.rotation.set(0, this.playerYaw, 0);
+
+    if (next.timeOfDay !== this.appliedTimeOfDay) this.applyTimeOfDay(next.timeOfDay);
+    this.rebuildMissionActors(next.missionPhase);
+    this.applySyncVisuals();
+
+    // Restoring on the boat also starts the timer of a timed phase.
+    if (position) this.restorePlayerState(position);
+    this.updateMissionBeaconPlacement();
+    this.cameraRig.resetView();
+    this.cameraRigSynced = false;
+    this.evaluateInteractable();
     this.emitTelemetry();
   }
 

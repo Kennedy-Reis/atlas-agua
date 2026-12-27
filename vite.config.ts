@@ -2,14 +2,35 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+
+/** Publishes the build id next to index.html. */
+function emitVersionJson(buildId: string): Plugin {
+  return {
+    name: 'emit-version-json',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({buildId}),
+      });
+    },
+  };
+}
 
 export default defineConfig(() => {
+  // Same id in the bundle and in version.json: the running game compares both.
+  const buildId = String(Date.now());
   return {
     base: './',
+    define: {
+      __BUILD_ID__: JSON.stringify(buildId),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      emitVersionJson(buildId),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

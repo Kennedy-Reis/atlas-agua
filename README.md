@@ -77,6 +77,10 @@ e desbloquear o próximo trecho até despertar os Guardiões.
   botão grande para interagir. Arraste a tela para olhar em volta.
 - **Computador:** WASD ou setas, SHIFT para turbo/correr, E para interagir,
   M abre o Atlas, I a mochila, Esc pausa.
+- **Voltar (botão do celular ou do navegador):** fecha a tela aberta ou pausa
+  o jogo; voltar de novo, sem tocar na tela, sai da página.
+- **Histórias salvas:** são três espaços na tela inicial. Para mudar de um
+  para outro, use "Trocar de história" na pausa.
 
 Regras que o jogo ensina de verdade: pesca com **defeso** e **tamanho
 mínimo** (peixe pequeno e espécie protegida voltam para a água e rendem
