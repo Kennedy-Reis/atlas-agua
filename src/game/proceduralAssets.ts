@@ -1,7 +1,15 @@
 import * as THREE from 'three';
-import { MUNICIPALITIES, WORLD_FOREST_CENTERS, WORLD_RIVER_POIS } from '../data/worldData';
+import {
+  MUNICIPALITIES,
+  PIER_WIDTH,
+  WORLD_FOREST_CENTERS,
+  WORLD_PIERS,
+  WORLD_RIVER_POIS,
+} from '../data/worldData';
 import type { MunicipalityId } from '../types/game';
+import { boxColliders, type CircleCollider } from './collisionLogic';
 import { MUNICIPALITY_BIOMES } from './survivalLogic';
+import { keepInteractivePointsClear } from './worldCollision';
 
 export interface ProceduralTexturePack {
   woodPlanks: THREE.CanvasTexture;
@@ -760,7 +768,7 @@ export function buildWoodenPier(
     roughness: 0.25,
   });
 
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.26, length), wood);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(PIER_WIDTH, 0.26, length), wood);
   deck.position.set(0, 0.85, 0);
   deck.receiveShadow = true;
   deck.castShadow = true;
@@ -782,6 +790,20 @@ export function buildWoodenPier(
     g.add(lamp);
   }
   return g;
+}
+
+/** Pier of a municipality, placed relative to its island center. */
+function buildMunicipalityPier(
+  id: MunicipalityId,
+  textures: ProceduralTexturePack,
+  accentHex: number,
+): THREE.Group {
+  const { center, yaw, length } = WORLD_PIERS[id];
+  const [ix, iz] = MUNICIPALITIES[id].islandCenter;
+  const pier = buildWoodenPier(textures, length, accentHex);
+  pier.position.set(center[0] - ix, 0, center[1] - iz);
+  pier.rotation.y = yaw;
+  return pier;
 }
 
 export function buildIslandMesh(
@@ -846,6 +868,8 @@ export interface MonumentHandles {
   waterfallRibbons: THREE.Mesh[];
   heartMonument: THREE.Group;
   dolphins: THREE.Group[];
+  /** Footprints of the landmarks that block walking, in world coordinates. */
+  colliders: CircleCollider[];
 }
 
 export function buildMunicipalityLandmarks(
@@ -862,6 +886,8 @@ export function buildMunicipalityLandmarks(
     color: 0xd48e48,
     roughness: 0.84,
   });
+
+  const colliders: CircleCollider[] = [];
 
   // ── 1. MANAUS: Professor Samuel's Palafita Atelier + Feira Flutuante + Teatro Dome Homage
   const manaus = new THREE.Group();
@@ -942,19 +968,26 @@ export function buildMunicipalityLandmarks(
   teatroHomage.add(drum, dome, spire);
 
   // Manaus Pier
-  const manausPier = buildWoodenPier(textures, 9, 0xe5a93c);
-  manausPier.position.set(0, 0, 20.5);
+  const manausPier = buildMunicipalityPier('manaus', textures, 0xe5a93c);
   manaus.add(palafita, stall, teatroHomage, manausPier);
   scene.add(manaus);
+  // Manaus is centered on the origin, so local and world coordinates match.
+  colliders.push(
+    ...boxColliders(0, -6, 3.8, 3.1), // palafita porch
+    ...boxColliders(6, 7, 1.6, 0.7), // stall counter
+    { x: -9, z: -11, r: 2.6 }, // theater drum
+  );
 
   // ── 2. CAREIRO DA VÁRZEA: Encontro das Águas & Cobra Grande (Boiúna)
   const careiro = new THREE.Group();
   const cCenter = MUNICIPALITIES.careiro.islandCenter;
   careiro.position.set(cCenter[0], 0, cCenter[1]);
-  const careiroPier = buildWoodenPier(textures, 8.5, 0x26c6b8);
-  careiroPier.position.set(16, 0, -12);
-  careiroPier.rotation.y = -0.88;
+  const careiroPier = buildMunicipalityPier('careiro', textures, 0x26c6b8);
   careiro.add(careiroPier);
+  colliders.push(
+    { x: cCenter[0] - 9, z: cCenter[1] + 4, r: 1.1 }, // tail end of the stone arch
+    { x: cCenter[0] + 9, z: cCenter[1] + 2.1, r: 1.4 }, // serpent head
+  );
 
   // Sinuous Cobra Grande stone arch + 3 glowing rings
   const cobraCurve = new THREE.CatmullRomCurve3([
@@ -1036,10 +1069,10 @@ export function buildMunicipalityLandmarks(
   const novoAirao = new THREE.Group();
   const nCenter = MUNICIPALITIES.novo_airao.islandCenter;
   novoAirao.position.set(nCenter[0], 0, nCenter[1]);
-  const novoPier = buildWoodenPier(textures, 8.5, 0x4fa85d);
-  novoPier.position.set(16, 0, 14);
-  novoPier.rotation.y = 0.78;
+  const novoPier = buildMunicipalityPier('novo_airao', textures, 0x4fa85d);
   novoAirao.add(novoPier);
+  // Only the totem blocks: the low dais around it stays walkable.
+  colliders.push({ x: nCenter[0] - 2, z: nCenter[1] - 3, r: 1.15 });
 
   // Curupira Totem Shrine
   const curupiraAltar = new THREE.Group();
@@ -1094,10 +1127,12 @@ export function buildMunicipalityLandmarks(
   const parintins = new THREE.Group();
   const pCenter = MUNICIPALITIES.parintins.islandCenter;
   parintins.position.set(pCenter[0], 0, pCenter[1]);
-  const parintinsPier = buildWoodenPier(textures, 9, 0xd45b3e);
-  parintinsPier.position.set(-22, 0, -4);
-  parintinsPier.rotation.y = -1.45;
+  const parintinsPier = buildMunicipalityPier('parintins', textures, 0xd45b3e);
   parintins.add(parintinsPier);
+  colliders.push(
+    { x: pCenter[0] + 6, z: pCenter[1] - 5, r: 6.8 }, // waterfall cliff
+    { x: pCenter[0] + 1, z: pCenter[1] + 9, r: 1.8 }, // heart samaúma trunk
+  );
 
   // Festive folkloric blue & red Boi-Bumbá banner arches at Parintins pier entrance
   const archGroup = new THREE.Group();
@@ -1176,6 +1211,7 @@ export function buildMunicipalityLandmarks(
     crystal.position.set(cx, h + 2.5, cz);
     parintins.add(ped, crystal);
     iaraCrystals.push(crystal);
+    colliders.push({ x: pCenter[0] + cx, z: pCenter[1] + cz, r: 1.1 });
   });
 
   // Coração da Amazônia — Monumental Crystal Samaúma (blooms when awakened!)
@@ -1222,11 +1258,16 @@ export function buildMunicipalityLandmarks(
     waterfallRibbons,
     heartMonument,
     dolphins,
+    colliders: keepInteractivePointsClear(colliders),
   };
 }
 
-export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => void } {
+export function buildRainforestInstances(scene: THREE.Scene): {
+  colliders: CircleCollider[];
+  dispose: () => void;
+} {
   const disposables: Array<{ dispose: () => void }> = [];
+  const colliders: CircleCollider[] = [];
 
   // Stylized Amazonian canopy trees (trunk + layered crown instanced)
   const treeCoords: Array<{ x: number; y: number; z: number; scale: number; tint: number }> = [];
@@ -1258,13 +1299,15 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
         if (Math.hypot(x + 9, z + 11) < 6.0) continue; // Teatro Amazonas dome
       }
       const h = getIslandHeightAt(x, z).height;
+      const scale = 0.8 + seeded(idx++) * 0.48;
       treeCoords.push({
         x,
         y: h - 0.15,
         z,
-        scale: 0.8 + seeded(idx++) * 0.48,
+        scale,
         tint: seeded(idx++),
       });
+      colliders.push({ x, z, r: 0.5 * scale }); // trunk at body height
     }
   }
 
@@ -1409,6 +1452,7 @@ export function buildRainforestInstances(scene: THREE.Scene): { dispose: () => v
   disposables.push(trunkGeo, crownMainGeo, trunkMat, crownMat, padGeo, padMat, flowerGeo, flowerMat);
 
   return {
+    colliders: keepInteractivePointsClear(colliders),
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },
