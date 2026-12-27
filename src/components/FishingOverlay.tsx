@@ -1,6 +1,7 @@
 import { AlertTriangle, Fish, Sparkles, Utensils, Weight, X } from 'lucide-react';
 import { MUNICIPALITIES } from '../data/worldData';
 import {
+  evaluateCatchLegality,
   getLocalFishSpecies,
   getMarketPrice,
   TRADE_ITEMS,
@@ -25,6 +26,7 @@ interface FishingOverlayProps {
   onCast: () => void;
   onSetReeling: (reeling: boolean) => void;
   onKeepFish: (fishId: TradeItemId, qty: number) => void;
+  onReleaseFish?: (fishId: TradeItemId) => void;
   onEatFishNow: (fish: TradeItemMeta) => void;
   onRetry: () => void;
   onExit: () => void;
@@ -49,6 +51,7 @@ export function FishingOverlay({
   onCast,
   onSetReeling,
   onKeepFish,
+  onReleaseFish,
   onEatFishNow,
   onRetry,
   onExit,
@@ -61,6 +64,8 @@ export function FishingOverlay({
   const localQuote = caughtFish
     ? getMarketPrice(caughtFish.id, fishing.municipality, timeOfDay)
     : null;
+  const legality = caughtFish ? evaluateCatchLegality(caughtFish.id) : null;
+  const mustRelease = Boolean(legality?.mustRelease);
 
   const progressPct = Math.max(
     0,
@@ -395,7 +400,7 @@ export function FishingOverlay({
                 <span className="font-mono font-bold text-[#f6efe2] bg-[#16362c] px-2 py-0.5 rounded">
                   {caughtTotalKg} kg
                 </span>
-                {localQuote && (
+                {localQuote && !mustRelease && (
                   <span className="font-mono font-semibold text-[#5ce08b]">
                     ~R$ {localQuote.unitPrice * fishing.caughtQty} na Feira
                   </span>
@@ -403,14 +408,31 @@ export function FishingOverlay({
               </div>
             </div>
 
-            {!fitsSingle && (
+            {mustRelease && legality && (
+              <div className="text-sm bg-[#123528] border border-[#2ea865] rounded-md px-3 py-2 text-[#d6ffdd]">
+                {legality.educationalMessage}
+              </div>
+            )}
+
+            {!fitsSingle && !mustRelease && (
               <div className="text-xs bg-[#4a1818] border border-[#e04a3a] rounded-md px-3 py-1.5 text-[#ffd4cf]">
                 Carga cheia ({currentCargoKg}/{maxCargoKg} kg)! Coma na hora ou venda itens na Feira.
               </div>
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
-              {fitsSingle && (
+              {mustRelease && caughtFish && (
+                <button
+                  type="button"
+                  data-testid="fishing-release-btn"
+                  onClick={() => onReleaseFish?.(caughtFish.id)}
+                  className="min-h-[48px] px-5 py-2.5 rounded-lg bg-[#2ea865] hover:bg-[#38bd74] text-white font-bold text-sm cursor-pointer"
+                >
+                  Soltar com cuidado (+R$ {legality?.releaseReward.coins} e respeito)
+                </button>
+              )}
+
+              {fitsSingle && !mustRelease && (
                 <button
                   type="button"
                   data-testid="fishing-keep-btn"
@@ -428,6 +450,7 @@ export function FishingOverlay({
                 </button>
               )}
 
+              {!mustRelease && (
               <button
                 type="button"
                 data-testid="fishing-eat-btn"
@@ -437,6 +460,7 @@ export function FishingOverlay({
                 <Utensils className="w-3.5 h-3.5" />
                 <span>Comer Agora (+{caughtFish.hungerRestore ?? 30} Fome)</span>
               </button>
+              )}
 
               <button
                 type="button"

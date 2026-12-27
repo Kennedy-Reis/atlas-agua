@@ -210,7 +210,7 @@ export function WorkshopModal({
               <div className="space-y-0.5">
                 <div className="flex items-center gap-1.5 font-bold text-xs text-[#1d1710]">
                   <FlaskConical className="w-3.5 h-3.5 text-[#1a7a42]" />
-                  <span>Kit de Antídoto</span>
+                  <span>Kit de socorro</span>
                   <span className="font-mono text-[11px] text-[#174635]">(x{antidoteCount})</span>
                 </div>
                 <p className="text-[11px] text-[#5c4d3c]">

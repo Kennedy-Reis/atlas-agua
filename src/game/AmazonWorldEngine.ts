@@ -102,6 +102,7 @@ export interface EngineSyncState {
   missionPhase: MissionPhaseId;
   upgrades: BoatUpgrades;
   timeOfDay: TimeOfDayPreset;
+  ageProfile?: import('../types/game').AgeProfile;
 }
 
 export interface EngineCallbacks {
@@ -1239,12 +1240,13 @@ export class AmazonWorldEngine {
 
   public useAntidoteItem(): void {
     if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
-    const res = consumeAntidote(this.vitals, this.syncState.antidoteCount);
+    const res = consumeAntidote(this.vitals, this.syncState.antidoteCount, this.syncState.ageProfile ?? 'mirim_5_8');
     if (!res.used) {
       this.callbacks.onSurvivalToast(
-        !this.vitals.poisoned
-          ? 'Você não está envenenado.'
-          : 'Sem Antídoto! Procure baús na floresta ou compre no Estaleiro [U].',
+        res.message ??
+          (!this.vitals.poisoned
+            ? 'Você não está envenenado.'
+            : 'Sem kit de socorro! Procure ajuda num porto — soro é só no hospital.'),
       );
       return;
     }
@@ -1252,13 +1254,13 @@ export class AmazonWorldEngine {
     amazonAudio.playAntidote();
     this.spawnBurst(this.playerPos, 14);
     this.callbacks.onConsumableUsed('antidote');
-    this.callbacks.onSurvivalToast('Antídoto aplicado · Veneno de Jararaca curado!');
+    this.callbacks.onSurvivalToast(res.message ?? 'Kit de socorro usado: estável por um tempo. Soro é só no hospital!');
   }
 
   public tapGrappleEscape(): void {
     if (!this.grappledByWildlifeId) return;
     const biome = MUNICIPALITY_BIOMES[this.dockedMunicipality];
-    const res = applyGrappleEscapePress(this.grappleProgress, biome.difficulty);
+    const res = applyGrappleEscapePress(this.grappleProgress, biome.difficulty, this.syncState.ageProfile ?? 'mirim_5_8');
     this.grappleProgress = res.nextProgress;
     if (res.escaped) {
       const snake = this.forestWorld.wildlife.find((w) => w.id === this.grappledByWildlifeId);
@@ -2139,6 +2141,7 @@ export class AmazonWorldEngine {
       isSprinting: this.isFootSprinting,
       isGrappled: this.grappledByWildlifeId !== null,
       hasStrongFlashlight: this.syncState.gear.hasStrongFlashlight,
+      ageProfile: this.syncState.ageProfile ?? 'mirim_5_8',
     });
     this.vitals = tick.vitals;
     if (tick.flashlightAutoOff) {
@@ -2151,7 +2154,8 @@ export class AmazonWorldEngine {
       this.grappleCoil.rotation.y += dt * 4.5;
     }
 
-    if (tick.died) {
+    if (tick.fainted) {
+      if (tick.recoveryMessage) this.callbacks.onSurvivalToast(tick.recoveryMessage);
       this.handlePlayerFootDefeat();
       return;
     }
@@ -2192,6 +2196,7 @@ export class AmazonWorldEngine {
         aggroMultiplier: biome.aggroMultiplier,
         cooldownSec: w.cooldownSec,
         currentState: this.grappledByWildlifeId === w.id ? 'grapple' : w.state,
+        ageProfile: this.syncState.ageProfile ?? 'mirim_5_8',
       });
 
       w.state = decision.nextState;
@@ -2264,13 +2269,14 @@ export class AmazonWorldEngine {
 
         if (decision.inflictPoison) {
           this.vitals.poisoned = true;
-          this.callbacks.onSurvivalToast('Picada de Jararaca! Você foi envenenado — use Antídoto [2]!');
+          this.callbacks.onSurvivalToast('Picada de jararaca! Não aperte nem chupe: use o kit de socorro e procure ajuda — soro é só no hospital.');
         } else {
-          this.callbacks.onSurvivalToast('Mordida de Jacaré! Corra ou use a Lanterna [L]!');
+          this.callbacks.onSurvivalToast('Mordida de jacaré! Corra ou use a lanterna!');
         }
       }
 
-      if (this.vitals.health <= 0.01) {
+      if (this.vitals.health <= 1) {
+        this.callbacks.onSurvivalToast('Você desmaiou e acordou no porto, em segurança. Ninguém se machucou de verdade.');
         this.handlePlayerFootDefeat();
         return;
       }
@@ -2286,10 +2292,10 @@ export class AmazonWorldEngine {
               : 'Jararaca na Trilha';
         const tip =
           w.kind === 'jacare'
-            ? 'Use a Lanterna [L] ou corra para fazê-lo recuar'
+            ? 'Use a lanterna ou corra para fazê-lo recuar'
             : w.kind === 'sucuri'
               ? 'Mantenha distância ou prepare o botão ESCAPAR se for preso'
-              : 'Desvie da trilha — causa veneno (cure com Antídoto [2])';
+              : 'Desvie da trilha — picada precisa de hospital';
         closestAlert = {
           kind: w.kind,
           label,
@@ -2766,7 +2772,7 @@ export class AmazonWorldEngine {
           id: `chest_${chestId}`,
           kind: 'chest',
           label: `Abrir ${chest.spec.label}`,
-          sublabel: `+R$ ${chest.spec.rewardCoins} · Frutas & Antídoto`,
+          sublabel: `+R$ ${chest.spec.rewardCoins} · Frutas e kit de socorro`,
           municipality: chest.spec.municipality,
           chestId,
         };

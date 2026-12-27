@@ -150,7 +150,7 @@ export function InventoryModal({
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-bold">
                   <FlaskConical className="w-3.5 h-3.5 text-[#1a7a42]" />
-                  <span>Antídotos</span>
+                  <span>Kits de socorro</span>
                 </div>
                 <div className="text-[11px] font-mono text-[#6b5a45]">
                   Qtd: {antidoteCount} · {(antidoteCount * 0.4).toFixed(1)} kg

@@ -766,7 +766,7 @@ export function createInitialExpeditionState(
     ageProfile,
     adaptive: {
       profile: ageProfile,
-      level: 2,
+      level: ageProfile === 'mirim_5_8' ? 1 : 2,
       streak: 0,
       mistakes: 0,
       hintsUsed: 0,

@@ -25,6 +25,7 @@ import { AmazonWorldEngine, type EngineSyncState } from './game/AmazonWorldEngin
 import {
   computeTotalCargoKg,
   DEFAULT_GEAR,
+  getConservationReward,
   getEffectiveMaxCargoKg,
   TRADE_ITEMS,
   type TradeItemMeta,
@@ -271,6 +272,7 @@ export default function App() {
       missionPhase: expedition.missionPhase,
       upgrades: expedition.upgrades,
       timeOfDay: expedition.timeOfDay,
+      ageProfile: expedition.ageProfile,
     }),
     [screen, modal, expedition, currentCargoKg, effectiveMaxCargoKg],
   );
@@ -405,7 +407,7 @@ export default function App() {
       });
       const lootParts: string[] = [`+R$ ${rewardCoins}`];
       if (rewardFood > 0) lootParts.push(`+${rewardFood} Frutas`);
-      if (rewardAntidotes > 0) lootParts.push(`+${rewardAntidotes} Antídoto`);
+      if (rewardAntidotes > 0) lootParts.push(`+${rewardAntidotes} kit de socorro`);
       showToast(`${label} aberto · ${lootParts.join(' · ')}!`);
     },
     [showToast],
@@ -446,7 +448,7 @@ export default function App() {
           kind: 'alert',
           title: `Resgatado em ${MUNICIPALITIES[municipality].name}`,
           subtitle:
-            penaltySummary || 'Você foi levado de volta ao último porto perdendo parte da carga.',
+            penaltySummary || 'Você desmaiou e acordou no último porto, em segurança, sem perder a carga.',
         });
       }, 20);
     },
@@ -862,7 +864,7 @@ export default function App() {
     showToast(
       kind === 'food'
         ? '+2 Cestas de Açaí e Frutas adicionadas à mochila!'
-        : '+2 Kits de Antídoto adicionados à mochila!',
+        : '+2 kits de socorro adicionados à mochila!',
     );
   };
 
@@ -1287,6 +1289,16 @@ export default function App() {
           onSetReeling={(reeling) => engineRef.current?.setFishingReeling(reeling)}
           onKeepFish={(fishId, qty) => {
             handleKeepFish(fishId, qty);
+            engineRef.current?.retryFishing();
+          }}
+          onReleaseFish={(fishId) => {
+            const reward = getConservationReward(fishId);
+            setExpedition((prev) => ({
+              ...prev,
+              coins: prev.coins + reward.coins,
+              respect: prev.respect + reward.points,
+            }));
+            showToast(`${reward.message} +R$ ${reward.coins} · ${reward.sealLabel}`);
             engineRef.current?.retryFishing();
           }}
           onEatFishNow={(fish) => {
