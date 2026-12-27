@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calculator, CheckCircle2, Coins, HelpCircle, ShoppingBag, Store, TrendingDown, TrendingUp } from 'lucide-react';
 import { amazonAudio } from '../audio/amazonAudio';
 import { MUNICIPALITIES, WORLD_MARKET_STALLS } from '../data/worldData';
@@ -26,6 +26,7 @@ import type {
   TimeOfDayPreset,
   TradeItemId,
 } from '../types/game';
+import { ModalShell } from './ModalShell';
 
 interface MarketModalProps {
   municipality: MunicipalityId;
@@ -44,6 +45,10 @@ interface MarketModalProps {
   onRecordMathAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
   onClose: () => void;
 }
+
+type MarketTab = 'sell' | 'quotes' | 'buy';
+
+const DOUBLE_TAP_GUARD_MS = 500;
 
 interface PendingDeal {
   mode: 'buy' | 'sell';
@@ -88,7 +93,7 @@ export function MarketModal({
 }: MarketModalProps) {
   const stall = WORLD_MARKET_STALLS.find((s) => s.municipality === municipality) ?? WORLD_MARKET_STALLS[0];
 
-  const [tab, setTab] = useState<'sell' | 'buy'>('sell');
+  const [tab, setTab] = useState<MarketTab>('sell');
   const [pendingDeal, setPendingDeal] = useState<PendingDeal | null>(null);
   const [wrongCount, setWrongCount] = useState<number>(0);
   const [showHint, setShowHint] = useState<boolean>(false);
@@ -98,6 +103,15 @@ export function MarketModal({
   const [resolved, setResolved] = useState<{
     outcome: 'correct_first' | 'correct_retry' | 'penalty_accept';
   } | null>(null);
+
+  // The answers are pinned, so new guidance may land below the visible body.
+  const guidanceRef = useRef<HTMLDivElement>(null);
+  const explanationRef = useRef<HTMLDivElement>(null);
+  const resolvedAtRef = useRef(0);
+  useEffect(() => {
+    const target = resolved ? explanationRef.current : guidanceRef.current;
+    target?.scrollIntoView({ block: 'nearest' });
+  }, [resolved, showHint, wrongCount]);
 
   const ownedTradeItems = useMemo(
     () => TRADE_ITEM_ORDER.filter((id) => (inventory[id] ?? 0) > 0),
@@ -239,6 +253,7 @@ export function MarketModal({
     if (!pendingDeal || resolved) return;
     const correct = optionId === pendingDeal.challenge.correctOptionId;
     onRecordMathAttempt(correct, showHint);
+    resolvedAtRef.current = performance.now();
 
     if (correct) {
       amazonAudio.playCorrect();
@@ -257,109 +272,212 @@ export function MarketModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/74">
-      <div className="w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl">
-        {/* Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-[#241d15]/12 bg-[#efe5d2]">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[#7b5d33]">
-              <Store className="w-3.5 h-3.5" />
-              <span>
-                {stall.vendorName} · {MUNICIPALITY_MATH_TOPIC[municipality]}
-              </span>
-            </div>
-            <h2
-              className="text-2xl font-bold text-[#1d1710]"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              {stall.stallTitle}
-            </h2>
-            <div className="text-[11px] font-mono text-[#186e66] mt-0.5">
-              {TIME_MARKET_NOTE[timeOfDay]}
-            </div>
-          </div>
+  const selectTab = (next: MarketTab) => {
+    setTab(next);
+    setFeedback(null);
+  };
+  const tabClass = (id: MarketTab) =>
+    `min-h-[44px] flex-1 wide:flex-none flex items-center justify-center gap-1.5 px-2 wide:px-3.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+      tab === id ? 'bg-[#143329] text-[#f6efe2]' : 'text-[#4e4030] hover:text-[#1d1710]'
+    }`;
 
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <div className="text-lg font-mono tabular-nums font-bold text-[#156b46] leading-tight">
-                {formatBRL(coins)}
-              </div>
-              <div className="text-[11px] font-mono tabular-nums text-[#6a5944]">
-                Carga {formatKg(currentCargoKg)} de {formatKg(maxCargoKg)}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded-md text-xs font-semibold text-[#5c4d3c] hover:bg-[#241d15]/10 cursor-pointer"
-            >
-              Fechar
-            </button>
-          </div>
-        </div>
-
-        {/* Sub-nav Tabs (hidden while solving a math deal) */}
-        {!pendingDeal && (
-          <div className="px-6 pt-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center p-1 rounded-lg bg-[#e2d5bc]">
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('sell');
-                  setFeedback(null);
-                }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  tab === 'sell'
-                    ? 'bg-[#143329] text-[#f6efe2]'
-                    : 'text-[#4e4030] hover:text-[#1d1710]'
-                }`}
-              >
-                <Coins className="w-3.5 h-3.5" />
-                <span>Vender na Feira ({ownedTradeItems.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('buy');
-                  setFeedback(null);
-                }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  tab === 'buy'
-                    ? 'bg-[#143329] text-[#f6efe2]'
-                    : 'text-[#4e4030] hover:text-[#1d1710]'
-                }`}
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Comprar Equipamentos &amp; Itens (9)</span>
-              </button>
-            </div>
-            <div className="text-[11px] text-[#6b5a45] flex items-center gap-1.5">
-              <Calculator className="w-3.5 h-3.5 text-[#186e66]" />
-              <span>A conta do feirante é o valor real da compra ou da venda!</span>
-            </div>
-          </div>
-        )}
-
-        {/* Feedback Banner */}
-        {feedback && (
-          <div
-            className={`mx-6 mt-3 px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border ${
-              feedback.ok
-                ? 'bg-[#dff5e8] text-[#145938] border-[#66c28e]'
-                : 'bg-[#fae3e1] text-[#8c231c] border-[#e07b72]'
+  const answerOptions = pendingDeal && (
+    <div className="grid w-full max-w-2xl mx-auto grid-cols-2 sm:grid-cols-4 gap-2">
+      {pendingDeal.challenge.options.map((opt) => {
+        const isCorrect = opt.id === pendingDeal.challenge.correctOptionId;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            disabled={resolved !== null}
+            onClick={() => handleSelectAnswer(opt.id)}
+            className={`min-h-[48px] px-3 rounded-lg font-mono font-bold text-base transition-colors border ${
+              resolved && isCorrect
+                ? 'bg-[#156b46] text-white border-[#156b46]'
+                : 'bg-[#143329] hover:bg-[#1f4d3e] text-[#f6efe2] border-[#e5a93c]/40 cursor-pointer'
             }`}
           >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{feedback.text}</span>
-          </div>
-        )}
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto journal-scroll p-6">
+  // The concluding buttons replace the answers in place, so the second tap of a
+  // double tap must not skip the explanation.
+  const afterReading = (action: () => void) => () => {
+    if (performance.now() - resolvedAtRef.current >= DOUBLE_TAP_GUARD_MS) action();
+  };
+
+  // Answers first; once the deal is resolved, the button that concludes it.
+  const dealFooter =
+    pendingDeal && resolved ? (
+      <div className="flex w-full max-w-2xl mx-auto flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={afterReading(() => finalizeDeal(resolved.outcome))}
+          className="min-h-[48px] flex-auto px-4 py-1.5 rounded-lg bg-[#156b46] hover:bg-[#1a7d53] text-white text-sm font-bold cursor-pointer"
+        >
+          Entendi — concluir {pendingDeal.mode === 'buy' ? 'a compra' : 'a venda'} por{' '}
+          {formatBRL(pendingDeal.baseTotal)}
+        </button>
+        {resolved.outcome === 'penalty_accept' && (
+          <button
+            type="button"
+            onClick={afterReading(() => setResolved(null))}
+            className="min-h-[48px] flex-auto px-4 py-1.5 rounded-lg bg-[#fbf7ee] border border-[#156b46] text-[#145938] text-sm font-semibold cursor-pointer"
+          >
+            Tentar responder de novo
+          </button>
+        )}
+      </div>
+    ) : (
+      answerOptions
+    );
+
+  // Prices for this municipality and time of day.
+  const priceBoard = (
+    <div className="space-y-2">
+      <div className="text-xs font-semibold text-[#5c4d3c]">
+        Cotações de Hoje em {MUNICIPALITIES[municipality].name} (mude o horário
+        <span className="hidden wide:inline"> [T]</span> ou navegue para comparar preços):
+      </div>
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+        {TRADE_ITEM_ORDER.map((id) => {
+          const meta = TRADE_ITEMS[id];
+          const quote = getMarketPrice(id, municipality, timeOfDay);
+          return (
+            <div
+              key={id}
+              className="px-2.5 py-2 rounded-md bg-[#ede3cf] flex items-center justify-between text-xs"
+            >
+              <span className="truncate pr-1 text-[#2e251b]">{meta.name}</span>
+              <span
+                className={`font-mono font-bold shrink-0 ${
+                  quote.trend === 'alta'
+                    ? 'text-[#156b46]'
+                    : quote.trend === 'baixa'
+                      ? 'text-[#a33929]'
+                      : 'text-[#4e4030]'
+                }`}
+              >
+                {quote.sellable
+                  ? `${formatBRL(quote.unitPrice)}${quote.trend === 'alta' ? ' ↑' : quote.trend === 'baixa' ? ' ↓' : ''}`
+                  : 'não se vende'}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const toolbar = (
+    <>
+      {/* Tabs (hidden while solving a math deal) */}
+      {!pendingDeal && (
+        <div className="px-2 pt-1 wide:px-6 wide:pt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex w-full wide:w-auto items-center wide:p-1 rounded-lg bg-[#e2d5bc]">
+            <button
+              type="button"
+              aria-pressed={tab === 'sell'}
+              onClick={() => selectTab('sell')}
+              className={tabClass('sell')}
+            >
+              <Coins className="w-3.5 h-3.5" />
+              <span>
+                Vender<span className="hidden wide:inline"> na Feira</span> ({ownedTradeItems.length})
+              </span>
+            </button>
+            {/* The full layout shows the price board under the backpack list instead. */}
+            <button
+              type="button"
+              aria-pressed={tab === 'quotes'}
+              onClick={() => selectTab('quotes')}
+              className={`wide:hidden ${tabClass('quotes')}`}
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>Cotações</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={tab === 'buy'}
+              onClick={() => selectTab('buy')}
+              className={tabClass('buy')}
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>
+                Comprar<span className="hidden wide:inline"> Equipamentos &amp; Itens</span>{' '}
+                ({SHOP_CATALOG.length})
+              </span>
+            </button>
+          </div>
+          <div className="hidden wide:flex text-[11px] text-[#6b5a45] items-center gap-1.5">
+            <Calculator className="w-3.5 h-3.5 text-[#186e66]" />
+            <span>A conta do feirante é o valor real da compra ou da venda!</span>
+          </div>
+        </div>
+      )}
+
+      {/* Feedback Banner */}
+      {feedback && (
+        <div
+          role="status"
+          className={`mx-2 mt-1.5 wide:mx-6 wide:mt-3 px-3 py-1.5 wide:px-3.5 wide:py-2 rounded-lg text-xs font-medium flex items-center gap-2 border ${
+            feedback.ok
+              ? 'bg-[#dff5e8] text-[#145938] border-[#66c28e]'
+              : 'bg-[#fae3e1] text-[#8c231c] border-[#e07b72]'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{feedback.text}</span>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <ModalShell
+      title={stall.stallTitle}
+      eyebrow={
+        <span className="flex items-center gap-2">
+          <Store className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {stall.vendorName} · {MUNICIPALITY_MATH_TOPIC[municipality]}
+          </span>
+        </span>
+      }
+      headerAside={
+        <>
+          <div className="text-sm wide:text-lg font-mono tabular-nums font-bold text-[#156b46] leading-tight">
+            {formatBRL(coins)}
+          </div>
+          <div className="hidden wide:block text-[11px] font-mono tabular-nums text-[#6a5944]">
+            Carga {formatKg(currentCargoKg)} de {formatKg(maxCargoKg)}
+          </div>
+        </>
+      }
+      toolbar={toolbar}
+      footer={dealFooter}
+      onClose={onClose}
+      // A stray tap must not throw away a calculation in progress.
+      closeOnBackdrop={!pendingDeal}
+      bodyKey={pendingDeal ? 'deal' : tab}
+      panelClassName="max-w-4xl border border-[#c9b796]"
+      backdropClassName="bg-[#071410]/74"
+    >
+          {!pendingDeal && (
+            <div className="mb-2 wide:mb-4 text-[11px] font-mono text-[#186e66]">
+              <span className="wide:hidden">
+                Carga {formatKg(currentCargoKg)} de {formatKg(maxCargoKg)} ·{' '}
+              </span>
+              {TIME_MARKET_NOTE[timeOfDay]}
+            </div>
+          )}
           {pendingDeal ? (
             /* ── MONTANHA DO TESOURO: MATH TRADE CHALLENGE VIEW ── */
-            <div className="max-w-2xl mx-auto bg-[#fbf7ee] border-2 border-[#e5a93c] rounded-xl p-6 space-y-4 shadow-md">
+            <div className="max-w-2xl mx-auto wide:bg-[#fbf7ee] wide:border-2 wide:border-[#e5a93c] wide:rounded-xl wide:p-6 space-y-2.5 wide:space-y-4 wide:shadow-md">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="px-2.5 py-1 rounded bg-[#143329] text-[#ffdf7a] font-mono font-semibold">
                   {pendingDeal.challenge.topicBadge}
@@ -382,7 +500,7 @@ export function MarketModal({
                 </div>
               </div>
 
-              <div className="text-xs px-3 py-2 rounded-lg bg-[#ede3cf] text-[#3d3123] flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs px-3 rounded-lg bg-[#ede3cf] text-[#3d3123] flex items-center justify-between gap-3">
                 <span>
                   A resposta é o valor real que você vai{' '}
                   {pendingDeal.mode === 'buy' ? 'pagar' : 'receber'}. Acertar rende respeito e
@@ -391,51 +509,38 @@ export function MarketModal({
                 <button
                   type="button"
                   onClick={() => setShowHint(true)}
-                  className="inline-flex items-center gap-1 text-[#186e66] font-semibold hover:underline cursor-pointer"
+                  className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[#186e66] font-semibold hover:underline cursor-pointer"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
                   <span>Ver Dica</span>
                 </button>
               </div>
 
-              {showHint && (
-                <div className="text-xs px-3.5 py-2.5 rounded-lg bg-[#e2f2ee] border border-[#26c6b8]/45 text-[#144740]">
-                  <strong>Dica do Feirante:</strong> {pendingDeal.challenge.hint}
+              {(showHint || (wrongCount > 0 && !resolved)) && (
+                <div ref={guidanceRef} className="space-y-2.5">
+                  {showHint && (
+                    <div className="text-xs px-3.5 py-2.5 rounded-lg bg-[#e2f2ee] border border-[#26c6b8]/45 text-[#144740]">
+                      <strong>Dica do Feirante:</strong> {pendingDeal.challenge.hint}
+                    </div>
+                  )}
+                  {wrongCount > 0 && !resolved && (
+                    <div className="text-xs px-3.5 py-2.5 rounded-lg bg-[#fae5d8] border border-[#d97b38] text-[#7a3712] space-y-1">
+                      <div className="font-bold">Quase lá! Essa conta ainda não bateu.</div>
+                      <div>Use a dica e tente de novo — o valor do negócio continua o mesmo.</div>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {wrongCount > 0 && !resolved && (
-                <div className="text-xs px-3.5 py-2.5 rounded-lg bg-[#fae5d8] border border-[#d97b38] text-[#7a3712] space-y-1">
-                  <div className="font-bold">Quase lá! Essa conta ainda não bateu.</div>
-                  <div>Use a dica e tente de novo — o valor do negócio continua o mesmo.</div>
-                </div>
-              )}
-
-              {/* Answer Choices */}
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                {pendingDeal.challenge.options.map((opt) => {
-                  const isCorrect = opt.id === pendingDeal.challenge.correctOptionId;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={resolved !== null}
-                      onClick={() => handleSelectAnswer(opt.id)}
-                      className={`py-3 px-4 rounded-lg font-mono font-bold text-base transition-colors border ${
-                        resolved && isCorrect
-                          ? 'bg-[#156b46] text-white border-[#156b46]'
-                          : 'bg-[#143329] hover:bg-[#1f4d3e] text-[#f6efe2] border-[#e5a93c]/40 cursor-pointer'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* The answers are pinned below; once resolved they stay here for review. */}
+              {resolved && answerOptions}
 
               {/* Explicação: fica na tela até a criança tocar em concluir */}
               {resolved && (
-                <div className="text-sm px-4 py-3.5 rounded-lg bg-[#dff5e8] border border-[#66c28e] text-[#145938] space-y-2.5">
+                <div
+                  ref={explanationRef}
+                  className="text-sm px-4 py-3.5 rounded-lg bg-[#dff5e8] border border-[#66c28e] text-[#145938] space-y-2.5"
+                >
                   <div className="font-bold">
                     {resolved.outcome === 'penalty_accept'
                       ? 'Vamos ver a conta juntos:'
@@ -452,36 +557,17 @@ export function MarketModal({
                     (saldo de agora {formatBRL(coins)}{' '}
                     {pendingDeal.mode === 'buy' ? '−' : '+'} {formatBRL(pendingDeal.baseTotal)}).
                   </div>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => finalizeDeal(resolved.outcome)}
-                      className="px-4 py-2.5 rounded-lg bg-[#156b46] hover:bg-[#1a7d53] text-white text-sm font-bold cursor-pointer"
-                    >
-                      Entendi — concluir {pendingDeal.mode === 'buy' ? 'a compra' : 'a venda'} por{' '}
-                      {formatBRL(pendingDeal.baseTotal)}
-                    </button>
-                    {resolved.outcome === 'penalty_accept' && (
-                      <button
-                        type="button"
-                        onClick={() => setResolved(null)}
-                        className="px-4 py-2.5 rounded-lg bg-[#fbf7ee] border border-[#156b46] text-[#145938] text-sm font-semibold cursor-pointer"
-                      >
-                        Tentar responder de novo
-                      </button>
-                    )}
-                  </div>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#241d15]/12">
+              <div className="flex flex-wrap items-center justify-between gap-2 wide:pt-3 border-t border-[#241d15]/12">
                 <button
                   type="button"
                   onClick={() => {
                     setPendingDeal(null);
                     setResolved(null);
                   }}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-md text-xs font-semibold text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
                 >
                   Voltar à Feira
                 </button>
@@ -492,7 +578,7 @@ export function MarketModal({
             <div className="space-y-5">
               {ownedTradeItems.length > 0 ? (
                 <div className="space-y-2.5">
-                  <div className="text-xs font-semibold text-[#5c4d3c]">
+                  <div className="hidden wide:block text-xs font-semibold text-[#5c4d3c]">
                     Itens da sua mochila disponíveis para venda em {MUNICIPALITIES[municipality].name}:
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -503,7 +589,7 @@ export function MarketModal({
                       return (
                         <div
                           key={id}
-                          className="p-3.5 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex flex-col justify-between gap-2.5"
+                          className="p-2.5 wide:p-3.5 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex flex-col justify-between gap-1.5 wide:gap-2.5"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div>
@@ -547,11 +633,11 @@ export function MarketModal({
                           </div>
 
                           {isSellableItem(id) ? (
-                            <div className="flex items-center gap-2 pt-1">
+                            <div className="flex items-center gap-2 wide:pt-1">
                               <button
                                 type="button"
                                 onClick={() => startSellDeal(id, 1)}
-                                className="flex-1 py-2 px-3 rounded-lg bg-[#143329] hover:bg-[#1f4d3e] text-[#f6efe2] text-xs font-semibold cursor-pointer"
+                                className="min-h-[44px] flex-1 py-1.5 px-3 rounded-lg bg-[#143329] hover:bg-[#1f4d3e] text-[#f6efe2] text-xs font-semibold cursor-pointer"
                               >
                                 Vender 1 ({formatBRL(quote.unitPrice)})
                               </button>
@@ -559,7 +645,7 @@ export function MarketModal({
                                 <button
                                   type="button"
                                   onClick={() => startSellDeal(id, qty)}
-                                  className="flex-1 py-2 px-3 rounded-lg bg-[#e5a93c] hover:bg-[#f0ba52] text-[#142019] text-xs font-bold cursor-pointer"
+                                  className="min-h-[44px] flex-1 py-1.5 px-3 rounded-lg bg-[#e5a93c] hover:bg-[#f0ba52] text-[#142019] text-xs font-bold cursor-pointer"
                                 >
                                   Vender Tudo ({formatBRL(quote.unitPrice * qty)})
                                 </button>
@@ -569,7 +655,7 @@ export function MarketModal({
                             <button
                               type="button"
                               onClick={() => handleConservationRelease(id, qty)}
-                              className="w-full py-2 px-3 rounded-lg bg-[#156b46] hover:bg-[#1a7d53] text-white text-xs font-bold cursor-pointer"
+                              className="min-h-[44px] w-full py-1.5 px-3 rounded-lg bg-[#156b46] hover:bg-[#1a7d53] text-white text-xs font-bold cursor-pointer"
                             >
                               {meta.category === 'peixe'
                                 ? 'Soltar e registrar'
@@ -594,43 +680,13 @@ export function MarketModal({
                 </div>
               )}
 
-              {/* Live Price Board for this Municipality & Time of Day */}
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-[#5c4d3c]">
-                  Cotações de Hoje em {MUNICIPALITIES[municipality].name} (mude o horário [T] ou navegue para comparar preços):
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                  {TRADE_ITEM_ORDER.map((id) => {
-                    const meta = TRADE_ITEMS[id];
-                    const quote = getMarketPrice(id, municipality, timeOfDay);
-                    return (
-                      <div
-                        key={id}
-                        className="px-2.5 py-2 rounded-md bg-[#ede3cf] flex items-center justify-between text-xs"
-                      >
-                        <span className="truncate pr-1 text-[#2e251b]">{meta.name}</span>
-                        <span
-                          className={`font-mono font-bold shrink-0 ${
-                            quote.trend === 'alta'
-                              ? 'text-[#156b46]'
-                              : quote.trend === 'baixa'
-                                ? 'text-[#a33929]'
-                                : 'text-[#4e4030]'
-                          }`}
-                        >
-                          {quote.sellable
-                            ? `${formatBRL(quote.unitPrice)}${quote.trend === 'alta' ? ' ↑' : quote.trend === 'baixa' ? ' ↓' : ''}`
-                            : 'não se vende'}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <div className="hidden wide:block">{priceBoard}</div>
             </div>
+          ) : tab === 'quotes' ? (
+            priceBoard
           ) : (
             /* ── TAB 2: BUY ALL 9 GEAR & SURVIVAL ITEMS ── */
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 wide:md:grid-cols-3 gap-2 wide:gap-3.5">
               {SHOP_CATALOG.map((spec) => {
                 const pricing = getShopItemCost(spec, gear);
                 const statusLabel =
@@ -653,9 +709,9 @@ export function MarketModal({
                 return (
                   <div
                     key={spec.id}
-                    className="p-4 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex flex-col justify-between gap-3"
+                    className="p-2.5 wide:p-4 rounded-lg bg-[#fbf7ee] border border-[#241d15]/14 flex items-center wide:flex-col wide:items-stretch justify-between gap-3"
                   >
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 flex-1 wide:flex-none space-y-0.5 wide:space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
                         <span className="text-[#186e66] font-semibold">
                           {spec.kind === 'gear' ? 'Equipamento' : 'Suprimento'}
@@ -673,7 +729,7 @@ export function MarketModal({
                       type="button"
                       disabled={pricing.alreadyOwned || !canAfford}
                       onClick={() => startBuyDeal(spec)}
-                      className={`w-full py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-[48px] w-28 shrink-0 wide:w-full py-1.5 px-2 wide:px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         pricing.alreadyOwned
                           ? 'bg-[#e6dac3] text-[#6b5a45] cursor-default'
                           : canAfford
@@ -692,8 +748,6 @@ export function MarketModal({
               })}
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

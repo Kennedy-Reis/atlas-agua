@@ -4,6 +4,7 @@ import type { ForestChestSpec, MunicipalityId, WildlifeKind } from '../types/gam
 import type { CircleCollider } from './collisionLogic';
 import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
 import { MUNICIPALITY_BIOMES, type WildlifeBehaviorState } from './survivalLogic';
+import { buildClearingGeometry, buildCreekGeometry, getCreekCourse } from './terrainDrape';
 import { keepInteractivePointsClear } from './worldCollision';
 
 export interface ForestChestHandle {
@@ -61,6 +62,7 @@ export function buildForestPeninsulasAndWildlife(
     metalness: 0.1,
     transparent: true,
     opacity: 0.84,
+    depthWrite: false,
   });
   const varzeaWaterMat = new THREE.MeshStandardMaterial({
     color: 0x5a4c2d,
@@ -68,6 +70,7 @@ export function buildForestPeninsulasAndWildlife(
     metalness: 0.08,
     transparent: true,
     opacity: 0.82,
+    depthWrite: false,
   });
   const woodMat = new THREE.MeshStandardMaterial({
     map: textures.woodPlanks,
@@ -191,6 +194,7 @@ export function buildForestPeninsulasAndWildlife(
       roughness: 0.9,
     });
     const lobeMesh = new THREE.Mesh(lobeGeo, lobeMat);
+    lobeMesh.name = `forest_ground_${id}`;
     lobeMesh.position.set(fx, 0, fz);
     lobeMesh.receiveShadow = true;
 
@@ -261,14 +265,16 @@ export function buildForestPeninsulasAndWildlife(
     }
 
     // ── Sunlit Forest Clearing (Clareira) at Forest Center ──
-    const clearingY = getIslandHeightAt(fx, fz).height;
+    // Follows the terrain like the creek; a flat disc would cover the water.
+    const clearingGeo = buildClearingGeometry(fx, fz, 5.6);
     const clearingDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(5.6, 20),
+      clearingGeo,
       new THREE.MeshStandardMaterial({ color: 0x5c9649, roughness: 0.88 }),
     );
-    clearingDisc.rotation.x = -Math.PI / 2;
-    clearingDisc.position.set(fx, clearingY + 0.06, fz);
+    clearingDisc.name = `clearing_${id}`;
+    clearingDisc.position.set(fx, 0, fz);
     scene.add(clearingDisc);
+    disposables.push(clearingGeo);
 
     // Wildflowers around clearing perimeter
     for (let fl = 0; fl < 9; fl++) {
@@ -281,18 +287,18 @@ export function buildForestPeninsulasAndWildlife(
     }
 
     // ── Igarapé (Forest Creek) + Wooden Log Footbridge (Pinguela) ──
-    const creekAngle = Math.atan2(perpX, perpZ);
-    const creekCenterX = fx + ux * 2.5;
-    const creekCenterZ = fz + uz * 2.5;
+    const creekCourse = getCreekCourse(id);
+    const { x: creekCenterX, z: creekCenterZ } = creekCourse.center;
     const creekY = getIslandHeightAt(creekCenterX, creekCenterZ).height;
+    const creekGeo = buildCreekGeometry(creekCourse);
     const creekMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, fRadius * 1.55),
+      creekGeo,
       biome.hasFloodedVarzea ? varzeaWaterMat : creekMat,
     );
-    creekMesh.rotation.x = -Math.PI / 2;
-    creekMesh.rotation.z = -creekAngle;
-    creekMesh.position.set(creekCenterX, creekY + 0.08, creekCenterZ);
+    creekMesh.name = `creek_${id}`;
+    creekMesh.position.set(creekCenterX, 0, creekCenterZ);
     scene.add(creekMesh);
+    disposables.push(creekGeo);
 
     // Wooden footbridge crossing the igarapé right along the trail
     const bridge = new THREE.Group();
