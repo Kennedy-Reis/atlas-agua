@@ -97,13 +97,13 @@ export function TouchControls({
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-20 pointer-events-none" aria-label="Controles de toque">
-      <div className="flex items-end justify-between px-4 pb-[168px] sm:pb-6">
+      <div className="flex items-end justify-between px-3 sm:px-4 pb-[92px] sm:pb-6">
         {/* Joystick */}
         <div
           ref={stickRef}
           role="application"
           aria-label={mode === 'boat' ? 'Joystick para navegar' : 'Joystick para andar'}
-          className="pointer-events-auto relative w-[128px] h-[128px] rounded-full bg-[#0b1c17]/55 border-2 border-[#f6efe2]/35 touch-none select-none"
+          className="pointer-events-auto relative w-[112px] h-[112px] sm:w-[128px] sm:h-[128px] rounded-full bg-[#0b1c17]/55 border-2 border-[#f6efe2]/35 touch-none select-none"
           onPointerDown={(e) => {
             // A second finger on the stick must not take over from the first.
             if (activePointer.current !== null && activePointer.current !== e.pointerId) return;
@@ -118,12 +118,12 @@ export function TouchControls({
           onPointerCancel={(e) => releaseStick(e.pointerId)}
         >
           <div
-            className="absolute left-1/2 top-1/2 w-[56px] h-[56px] rounded-full bg-[#e5a93c]/90 border-2 border-[#fff0b3] shadow-lg"
+            className="absolute left-1/2 top-1/2 w-[52px] h-[52px] sm:w-[56px] sm:h-[56px] rounded-full bg-[#e5a93c]/90 border-2 border-[#fff0b3] shadow-lg"
             style={{
               transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))`,
             }}
           />
-          <span className="absolute inset-x-0 -bottom-6 text-center text-[11px] font-semibold text-[#f6efe2]/90">
+          <span className="hidden sm:block absolute inset-x-0 -bottom-6 text-center text-[11px] font-semibold text-[#f6efe2]/90">
             {mode === 'boat' ? 'Navegar' : 'Andar'}
           </span>
         </div>
@@ -142,7 +142,7 @@ export function TouchControls({
           <button
             type="button"
             aria-pressed={boost}
-            className={`w-[72px] h-[72px] rounded-full border-2 font-bold text-xs shadow-xl cursor-pointer touch-none select-none ${
+            className={`w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full border-2 font-bold text-xs shadow-xl cursor-pointer touch-none select-none ${
               boost
                 ? 'bg-[#e5a93c] text-[#142019] border-[#fff0b3]'
                 : 'bg-[#0b1c17]/70 text-[#f6efe2] border-[#f6efe2]/40'
