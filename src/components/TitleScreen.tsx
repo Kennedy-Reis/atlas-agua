@@ -36,7 +36,8 @@ export function TitleScreen({
   }, [hasSavedProgress, onContinue, onStartNew]);
 
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-10 bg-gradient-to-r from-[#081713]/92 via-[#081713]/68 to-transparent">
+    // Spread out on tall screens; on short ones the column overflows downwards and scrolls.
+    <div className="fixed inset-x-0 top-0 h-dvh z-20 flex flex-col justify-between gap-5 overflow-x-hidden overflow-y-auto overscroll-contain p-6 md:p-10 bg-gradient-to-r from-[#081713]/92 via-[#081713]/68 to-transparent">
       {/* Top quiet dedication line */}
       <div className="flex items-center justify-between text-xs tracking-wide text-[#e8dec9]/85">
         <span>Manaus · Careiro da Várzea · Novo Airão · Parintins</span>
@@ -122,7 +123,7 @@ export function TitleScreen({
                 type="button"
                 data-start="true"
                 onClick={onContinue}
-                className="px-6 py-3 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold text-sm hover:bg-[#f0ba52] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[48px] max-w-full px-6 py-3 rounded-lg bg-[#e5a93c] text-[#142019] font-semibold text-sm hover:bg-[#f0ba52] transition-colors cursor-pointer"
               >
                 Continuar a história ({savedChapterLabel})
               </button>
