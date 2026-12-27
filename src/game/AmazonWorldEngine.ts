@@ -6,6 +6,7 @@ import {
   WORLD_BOUNDS,
   WORLD_COLLECTIBLE_PAGES,
   WORLD_FOREST_CENTERS,
+  WORLD_NPCS,
   WORLD_RIVER_POIS,
   WORLD_TREASURE_CRATES,
 } from '../data/worldData';
@@ -64,7 +65,24 @@ import {
 } from './forestExplorerAssets';
 import { buildTradeAndFishingWorld, type TradeWorldHandles } from './tradeWorldAssets';
 import { FishingSceneController } from './fishingSceneController';
+import { FollowCameraRig } from './cameraLogic';
+import {
+  applyContactDrag,
+  blockedFraction,
+  moveWithCollisions,
+  resolvePoint,
+  type CircleCollider,
+  type CollisionWorld,
+} from './collisionLogic';
 import { PointerDragTracker } from './pointerDragLogic';
+import {
+  BOAT_MAX_STEP,
+  createBoatWorld,
+  getWalkZones,
+  PLAYER_MAX_STEP,
+  PLAYER_RADIUS,
+  VINE_BLOCK_RADIUS,
+} from './worldCollision';
 import {
   computeBoatStats,
   computeWantedStars,
@@ -205,7 +223,7 @@ export class AmazonWorldEngine {
   private camera: THREE.PerspectiveCamera;
   private isSoftwareGl: boolean;
   private textures: ProceduralTexturePack;
-  private rainforest: { dispose: () => void };
+  private rainforest: ReturnType<typeof buildRainforestInstances>;
   private enhanced: EnhancedWorldHandles;
   private forestWorld: ForestWorldHandles;
   private tradeWorld: TradeWorldHandles;
@@ -306,10 +324,16 @@ export class AmazonWorldEngine {
   private boatTurnTilt = 0;
   private dockedMunicipality: MunicipalityId = 'manaus';
 
-  // Camera rig with optional manual orbit
+  // Collision worlds: solid props on land, shores on the river
+  private propColliders: CircleCollider[] = [];
+  private boatWorld: CollisionWorld = createBoatWorld();
+
+  // Camera rig with manual orbit (yaw + pitch)
   private camPos = new THREE.Vector3(0, 24, 58);
   private camLook = new THREE.Vector3(0, 2, 0);
-  private camOrbitOffsetYaw = 0;
+  private cameraRig = new FollowCameraRig();
+  /** False while the title screen or the fishing scene places the camera. */
+  private cameraRigSynced = false;
   private cameraDrag = new PointerDragTracker();
 
   // Input state
@@ -432,6 +456,13 @@ export class AmazonWorldEngine {
     this.forestWorld = buildForestPeninsulasAndWildlife(this.scene, this.textures);
     this.tradeWorld = buildTradeAndFishingWorld(this.scene, this.textures);
     this.riverPois = buildRiverJourneyPois(this.scene, this.textures);
+    this.propColliders = [
+      ...this.monuments.colliders,
+      ...this.rainforest.colliders,
+      ...this.enhanced.colliders,
+      ...this.forestWorld.colliders,
+      ...this.tradeWorld.colliders,
+    ];
     this.fishingController = new FishingSceneController(this.scene);
 
     // Denis & Boat (+ Flashlight & Sucuri Grapple Coil VFX)
@@ -556,20 +587,7 @@ export class AmazonWorldEngine {
   }
 
   private setupNpcsPickupsAndCrates(): void {
-    const npcLayout: Array<{
-      id: string;
-      municipality: MunicipalityId;
-      offset: [number, number];
-      shirt: number;
-      hat: number;
-    }> = [
-      { id: 'dona_raimunda', municipality: 'manaus', offset: [5.5, 9.5], shirt: 0xd45b3e, hat: 0xe5a93c },
-      { id: 'seu_raimundo', municipality: 'careiro', offset: [9, -5], shirt: 0x2b6cb0, hat: 0xd9a85b },
-      { id: 'mestre_joaquim', municipality: 'novo_airao', offset: [8, 9], shirt: 0x3b7d4f, hat: 0xc28a4b },
-      { id: 'cantadora_iracema', municipality: 'parintins', offset: [-10, -2], shirt: 0xc83e3b, hat: 0x2674c4 },
-    ];
-
-    for (const item of npcLayout) {
+    for (const item of WORLD_NPCS) {
       const c = MUNICIPALITIES[item.municipality].islandCenter;
       const x = c[0] + item.offset[0];
       const z = c[1] + item.offset[1];
@@ -918,6 +936,7 @@ export class AmazonWorldEngine {
       this.boatYaw = m.boatDockHeading;
       this.boatSpeed = 0;
       this.mode = 'boat';
+      this.cameraRig.resetView();
       this.callbacks.onModeChanged('boat');
     }
     this.emitTelemetry();
@@ -966,8 +985,15 @@ export class AmazonWorldEngine {
         const pushX = pursuer.pos.x - this.boatPos.x;
         const pushZ = pursuer.pos.z - this.boatPos.z;
         const len = Math.max(0.1, Math.hypot(pushX, pushZ));
-        pursuer.pos.x += (pushX / len) * 6.5;
-        pursuer.pos.z += (pushZ / len) * 6.5;
+        const pushed = moveWithCollisions(
+          pursuer.pos,
+          { x: pursuer.pos.x + (pushX / len) * 6.5, z: pursuer.pos.z + (pushZ / len) * 6.5 },
+          0,
+          this.boatWorld,
+          BOAT_MAX_STEP,
+        );
+        pursuer.pos.x = pushed.x;
+        pursuer.pos.z = pushed.z;
         this.spawnBurst(pursuer.pos, 18);
       }
     }
@@ -1029,11 +1055,12 @@ export class AmazonWorldEngine {
     this.isBoosting = false;
     if (state.mode === 'boat') {
       this.mode = 'boat';
-      this.boatPos.set(x, 0, z);
+      const spot = resolvePoint({ x, z }, 0, this.boatWorld);
+      this.boatPos.set(spot.x, 0, spot.z);
       this.boatYaw = yaw;
       this.boat.group.position.copy(this.boatPos);
       this.boat.group.rotation.set(0, yaw, 0);
-      this.playerPos.set(x, 1.2, z);
+      this.playerPos.set(spot.x, 1.2, spot.z);
       this.playerYaw = yaw;
       if (this.missionTimerSec !== null) this.missionTimerActive = true;
     } else {
@@ -1057,8 +1084,10 @@ export class AmazonWorldEngine {
       this.boat.group.rotation.set(0, this.boatYaw, 0);
       // If the saved spot is not on walkable land, fall back to the pier.
       const ground = getIslandHeightAt(x, z);
-      if (ground.municipality === nearest && ground.height > 0.3) {
-        this.playerPos.set(x, ground.height, z);
+      // Older saves may sit inside props that are solid now: step out of them.
+      const spot = resolvePoint({ x, z }, PLAYER_RADIUS, this.getFootWorld());
+      if (ground.municipality === nearest && ground.height > 0.3 && spot.settled) {
+        this.playerPos.set(spot.x, getIslandHeightAt(spot.x, spot.z).height, spot.z);
       } else {
         const dirX = m.islandCenter[0] - m.pierPosition[0];
         const dirZ = m.islandCenter[1] - m.pierPosition[1];
@@ -1070,7 +1099,7 @@ export class AmazonWorldEngine {
       this.playerYaw = yaw;
       this.playerVelY = 0;
     }
-    this.camOrbitOffsetYaw = 0;
+    this.cameraRig.resetView();
     this.denis.group.position.copy(this.playerPos);
     this.denis.group.rotation.set(0, this.playerYaw, 0);
     this.evaluateInteractable();
@@ -1286,7 +1315,7 @@ export class AmazonWorldEngine {
   public enterBoat(): void {
     this.mode = 'boat';
     this.boatSpeed = 0;
-    this.camOrbitOffsetYaw = 0;
+    this.cameraRig.resetView();
     this.vitals.flashlightOn = false;
     this.flashlightBeam.visible = false;
     this.grappledByWildlifeId = null;
@@ -1327,6 +1356,7 @@ export class AmazonWorldEngine {
     this.playerPos.set(px, py, pz);
     this.playerYaw = Math.atan2(dirToCenterX, dirToCenterZ);
     this.playerVelY = 0;
+    this.cameraRig.resetView();
 
     amazonAudio.playSplash();
     this.updateMissionBeaconPlacement();
@@ -1348,7 +1378,6 @@ export class AmazonWorldEngine {
     this.dockAtMunicipality('manaus');
     this.playerPos.set(0, getIslandHeightAt(0, 10).height, 10);
     this.playerYaw = Math.PI;
-    this.camOrbitOffsetYaw = 0;
   }
 
   public spawnBurst(origin: THREE.Vector3, count = 24): void {
@@ -1368,6 +1397,26 @@ export class AmazonWorldEngine {
     }
   }
 
+  /** Moves the boat along the shores; returns how much of the push was blocked (0..1). */
+  private moveBoatBy(dx: number, dz: number): number {
+    const from = { x: this.boatPos.x, z: this.boatPos.z };
+    const intended = { x: from.x + dx, z: from.z + dz };
+    const actual = moveWithCollisions(from, intended, 0, this.boatWorld, BOAT_MAX_STEP);
+    this.boatPos.x = actual.x;
+    this.boatPos.z = actual.z;
+    return blockedFraction(from, intended, actual);
+  }
+
+  /** Solid props, uncut vines and walkable land around the docked municipality. */
+  private getFootWorld(): CollisionWorld {
+    const colliders = [...this.propColliders];
+    this.tradeWorld.blockedTrails.forEach((trail) => {
+      if (trail.cleared) return;
+      colliders.push({ x: trail.pos.x, z: trail.pos.z, r: VINE_BLOCK_RADIUS - PLAYER_RADIUS });
+    });
+    return { colliders, zones: getWalkZones(this.dockedMunicipality) };
+  }
+
   private applyHullDamage(amount: number, knockX: number, knockZ: number): void {
     if (this.damageInvulnTimer > 0 || this.failTriggeredForPhase) return;
     this.damageInvulnTimer = 0.95;
@@ -1379,8 +1428,7 @@ export class AmazonWorldEngine {
     this.spawnBurst(this.boatPos, 16);
 
     const len = Math.max(0.1, Math.hypot(knockX, knockZ));
-    this.boatPos.x += (knockX / len) * 2.2;
-    this.boatPos.z += (knockZ / len) * 2.2;
+    this.moveBoatBy((knockX / len) * 2.2, (knockZ / len) * 2.2);
 
     if (this.hullHp <= 0) {
       this.failTriggeredForPhase = true;
@@ -1450,7 +1498,8 @@ export class AmazonWorldEngine {
   };
 
   private onPointerMove = (e: PointerEvent) => {
-    this.camOrbitOffsetYaw -= this.cameraDrag.move(e.pointerId, e.clientX, e.clientY) * 0.0055;
+    const { dx, dy } = this.cameraDrag.move(e.pointerId, e.clientX, e.clientY);
+    this.cameraRig.drag(dx, dy);
   };
 
   private onPointerUp = (e: PointerEvent) => {
@@ -1625,6 +1674,8 @@ export class AmazonWorldEngine {
       this.camera.position.lerp(_camGoal, 1 - Math.exp(-2.5 * dt));
       this.camLook.lerp(_lookGoal, 1 - Math.exp(-2.5 * dt));
       this.camera.lookAt(this.camLook);
+      this.camPos.copy(this.camera.position);
+      this.cameraRigSynced = false;
       return;
     }
 
@@ -1646,8 +1697,8 @@ export class AmazonWorldEngine {
           },
         );
       } else {
-        if (this.keys['KeyQ']) this.camOrbitOffsetYaw += dt * 1.9;
-        if (this.keys['KeyC']) this.camOrbitOffsetYaw -= dt * 1.9;
+        if (this.keys['KeyQ']) this.cameraRig.rotate(dt * 1.9, 0);
+        if (this.keys['KeyC']) this.cameraRig.rotate(-dt * 1.9, 0);
 
         if (this.mode === 'foot') {
           this.updateFootMovement(dt);
@@ -1689,6 +1740,7 @@ export class AmazonWorldEngine {
     }
 
     if (this.fishingController.active) {
+      this.cameraRigSynced = false;
       this.camera.position.copy(this.camPos);
       if (this.trauma > 0.01) {
         const shake = this.trauma * this.trauma * 0.45;
@@ -2040,8 +2092,7 @@ export class AmazonWorldEngine {
           // Gentle vortex pull + minor damage if right in core
           const pull = this.isBoosting ? 2.2 : 6.2;
           const len = Math.max(0.1, dist);
-          this.boatPos.x += (dx / len) * pull * dt;
-          this.boatPos.z += (dz / len) * pull * dt;
+          this.moveBoatBy((dx / len) * pull * dt, (dz / len) * pull * dt);
           this.boatYaw += dt * 0.9;
           if (dist < 3.4) {
             this.applyHullDamage(12, -dx, -dz);
@@ -2369,34 +2420,16 @@ export class AmazonWorldEngine {
       // Analog magnitude (joystick tilt) scales speed; keyboard stays full.
       const analogScale = Math.min(1, len);
 
-      const candX = this.playerPos.x + nx * speed * analogScale * dt;
-      const candZ = this.playerPos.z + nz * speed * analogScale * dt;
-
-      // Prevent walking straight through uncleared thorny vine barriers
-      let blockedByVine = false;
-      this.tradeWorld.blockedTrails.forEach((trail) => {
-        if (trail.cleared || trail.spec.municipality !== this.dockedMunicipality) return;
-        const distTrail = Math.hypot(candX - trail.pos.x, candZ - trail.pos.z);
-        if (distTrail < 2.2) {
-          blockedByVine = true;
-        }
-      });
-
-      const m = MUNICIPALITIES[this.dockedMunicipality];
-      const biome = MUNICIPALITY_BIOMES[this.dockedMunicipality];
-      const forestCenter = WORLD_FOREST_CENTERS[this.dockedMunicipality];
-      const distCenter = Math.hypot(candX - m.islandCenter[0], candZ - m.islandCenter[1]);
-      const distForest = Math.hypot(candX - forestCenter[0], candZ - forestCenter[1]);
-      const distPier = Math.hypot(candX - m.pierPosition[0], candZ - m.pierPosition[1]);
-      if (
-        !blockedByVine &&
-        (distCenter <= m.islandRadius - 0.4 ||
-          distForest <= biome.forestRadius - 0.5 ||
-          distPier <= 6.2)
-      ) {
-        this.playerPos.x = candX;
-        this.playerPos.z = candZ;
-      }
+      const step = speed * analogScale * dt;
+      const moved = moveWithCollisions(
+        this.playerPos,
+        { x: this.playerPos.x + nx * step, z: this.playerPos.z + nz * step },
+        PLAYER_RADIUS,
+        this.getFootWorld(),
+        PLAYER_MAX_STEP,
+      );
+      this.playerPos.x = moved.x;
+      this.playerPos.z = moved.z;
 
       const targetYaw = Math.atan2(nx, nz);
       let diff = targetYaw - this.playerYaw;
@@ -2515,62 +2548,11 @@ export class AmazonWorldEngine {
       dt,
     );
 
-    const nextX = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt;
-    const nextZ = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
-
-    let blocked =
-      nextX < WORLD_BOUNDS.minX ||
-      nextX > WORLD_BOUNDS.maxX ||
-      nextZ < WORLD_BOUNDS.minZ ||
-      nextZ > WORLD_BOUNDS.maxZ;
-    if (!blocked) {
-      for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
-        const m = MUNICIPALITIES[id];
-        const biome = MUNICIPALITY_BIOMES[id];
-        const dist = Math.hypot(nextX - m.islandCenter[0], nextZ - m.islandCenter[1]);
-        const forestCenter = WORLD_FOREST_CENTERS[id];
-        const distForest = Math.hypot(nextX - forestCenter[0], nextZ - forestCenter[1]);
-        if (dist < m.islandRadius + 3.2) {
-          blocked = true;
-          const pushAngle = Math.atan2(
-            this.boatPos.z - m.islandCenter[1],
-            this.boatPos.x - m.islandCenter[0],
-          );
-          this.boatPos.x = m.islandCenter[0] + Math.cos(pushAngle) * (m.islandRadius + 3.3);
-          this.boatPos.z = m.islandCenter[1] + Math.sin(pushAngle) * (m.islandRadius + 3.3);
-          this.boatSpeed *= 0.62;
-          break;
-        }
-        if (distForest < biome.forestRadius + 3.0) {
-          blocked = true;
-          const pushAngle = Math.atan2(
-            this.boatPos.z - forestCenter[1],
-            this.boatPos.x - forestCenter[0],
-          );
-          this.boatPos.x = forestCenter[0] + Math.cos(pushAngle) * (biome.forestRadius + 3.1);
-          this.boatPos.z = forestCenter[1] + Math.sin(pushAngle) * (biome.forestRadius + 3.1);
-          this.boatSpeed *= 0.62;
-          break;
-        }
-      }
-    }
-    if (!blocked) {
-      for (const poi of WORLD_RIVER_POIS) {
-        const distPoi = Math.hypot(nextX - poi.pos[0], nextZ - poi.pos[1]);
-        if (distPoi < poi.radius + 2.6) {
-          blocked = true;
-          const pushAngle = Math.atan2(this.boatPos.z - poi.pos[1], this.boatPos.x - poi.pos[0]);
-          this.boatPos.x = poi.pos[0] + Math.cos(pushAngle) * (poi.radius + 2.7);
-          this.boatPos.z = poi.pos[1] + Math.sin(pushAngle) * (poi.radius + 2.7);
-          this.boatSpeed *= 0.62;
-          break;
-        }
-      }
-    }
-    if (!blocked) {
-      this.boatPos.x = nextX;
-      this.boatPos.z = nextZ;
-    }
+    const blocked = this.moveBoatBy(
+      Math.sin(this.boatYaw) * this.boatSpeed * dt,
+      Math.cos(this.boatYaw) * this.boatSpeed * dt,
+    );
+    this.boatSpeed = applyContactDrag(this.boatSpeed, blocked, dt);
 
     if (Math.abs(throttle) > 0 && hasFuel) {
       this.fuelTickAccum += dt * (this.isBoosting ? 1.15 : 0.65);
@@ -2625,43 +2607,31 @@ export class AmazonWorldEngine {
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.5, dt);
     this.camera.updateProjectionMatrix();
 
-    const distBack = isBoat ? 15.8 + Math.abs(this.boatSpeed) * 0.16 : 11.2;
-    const height = isBoat ? 7.6 : 5.8;
-
-    if (isBoat) {
-      // Gently relax manual orbit when sailing forward
-      if (!this.cameraDrag.active && Math.abs(this.boatSpeed) > 5) {
-        this.camOrbitOffsetYaw = THREE.MathUtils.damp(this.camOrbitOffsetYaw, 0, 1.4, dt);
-      }
-      const viewYaw = this.boatYaw + this.camOrbitOffsetYaw;
-      _camGoal.set(
-        this.boatPos.x - Math.sin(viewYaw) * distBack,
-        height,
-        this.boatPos.z - Math.cos(viewYaw) * distBack,
-      );
-      _lookGoal.set(
-        this.boatPos.x + Math.sin(this.boatYaw) * 7.5,
-        2.1,
-        this.boatPos.z + Math.cos(this.boatYaw) * 7.5,
-      );
-    } else {
-      const viewYaw = this.camOrbitOffsetYaw;
-      _camGoal.set(
-        this.playerPos.x + Math.sin(viewYaw) * distBack,
-        this.playerPos.y + height,
-        this.playerPos.z + Math.cos(viewYaw) * distBack,
-      );
-      _lookGoal.set(this.playerPos.x, this.playerPos.y + 1.55, this.playerPos.z);
+    if (!this.cameraRigSynced) {
+      this.cameraRig.syncFrom(this.camPos, this.camLook);
+      this.cameraRigSynced = true;
     }
-
-    const damping = isBoat ? 4.8 : 6.0;
-    this.camPos.x = THREE.MathUtils.damp(this.camPos.x, _camGoal.x, damping, dt);
-    this.camPos.y = THREE.MathUtils.damp(this.camPos.y, _camGoal.y, damping, dt);
-    this.camPos.z = THREE.MathUtils.damp(this.camPos.z, _camGoal.z, damping, dt);
-
-    this.camLook.x = THREE.MathUtils.damp(this.camLook.x, _lookGoal.x, 7.5, dt);
-    this.camLook.y = THREE.MathUtils.damp(this.camLook.y, _lookGoal.y, 7.5, dt);
-    this.camLook.z = THREE.MathUtils.damp(this.camLook.z, _lookGoal.z, 7.5, dt);
+    // On foot the default view faces north (-z); on the boat it follows the bow.
+    // Focus height, pitch and distance reproduce the original resting framing.
+    this.cameraRig.update(
+      isBoat
+        ? {
+            focus: { x: this.boatPos.x, y: 3.87, z: this.boatPos.z },
+            baseYaw: this.boatYaw,
+            basePitch: 0.232,
+            distance: 16.2 + Math.abs(this.boatSpeed) * 0.16,
+          }
+        : {
+            focus: { x: this.playerPos.x, y: this.playerPos.y + 1.55, z: this.playerPos.z },
+            baseYaw: Math.PI,
+            basePitch: 0.363,
+            distance: 12,
+          },
+      dt,
+    );
+    const { position, focus } = this.cameraRig;
+    this.camPos.set(position.x, position.y, position.z);
+    this.camLook.set(focus.x, focus.y, focus.z);
 
     // Keep the tight shadow frustum centered on the player/boat
     if (this.sunLight.castShadow) {

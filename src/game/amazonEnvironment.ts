@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { MUNICIPALITIES, WORLD_RIVER_POIS, type RiverPoiSpec } from '../data/worldData';
 import type { MunicipalityId, TimeOfDayPreset } from '../types/game';
+import { boxColliders, type CircleCollider } from './collisionLogic';
 import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
+import { keepInteractivePointsClear } from './worldCollision';
 
 export interface SkyLightingPreset {
   zenith: THREE.Color;
@@ -201,14 +203,20 @@ export interface EnhancedWorldHandles {
     speed: number;
     phase: number;
   }>;
+  /** Footprints of the large props that block walking, in world coordinates. */
+  colliders: CircleCollider[];
   dispose: () => void;
 }
+
+/** Boulders at least this wide block the way; smaller ones stay decorative. */
+const SOLID_BOULDER_MIN_RADIUS = 1.3;
 
 export function buildEnhancedAmazonProps(
   scene: THREE.Scene,
   textures: ProceduralTexturePack,
 ): EnhancedWorldHandles {
   const disposables: Array<{ dispose: () => void }> = [];
+  const colliders: CircleCollider[] = [];
   const seeded = (n: number) => {
     const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
     return s - Math.floor(s);
@@ -254,6 +262,10 @@ export function buildEnhancedAmazonProps(
     dummy.scale.set(b.sx, b.sy, b.sz);
     dummy.updateMatrix();
     boulders.setMatrixAt(i, dummy.matrix);
+    const boulderRadius = (b.sx + b.sz) / 2;
+    if (boulderRadius >= SOLID_BOULDER_MIN_RADIUS) {
+      colliders.push({ x: b.x, z: b.z, r: boulderRadius * 0.85 });
+    }
     color.setHSL(0.32, 0.12, 0.42 + b.tint * 0.18);
     boulders.setColorAt(i, color);
   });
@@ -358,6 +370,7 @@ export function buildEnhancedAmazonProps(
   tRoof.position.y = 10.7;
   watchtower.add(tBase, tDeck, tCabin, tRoof);
   scene.add(watchtower);
+  colliders.push({ x: -11, z: 10, r: 2.0 });
 
   // Extra Ribeirinho Palafita houses on Careiro & Parintins for lived-in GTA town feel
   const extraHouses: Array<[number, number, number]> = [
@@ -387,6 +400,7 @@ export function buildEnhancedAmazonProps(
     stiltBase.position.y = 0.45;
     house.add(stiltBase, body, roof, win);
     scene.add(house);
+    colliders.push(...boxColliders(hx, hz, 2.3, 2.0));
   });
 
   // ── 4. Circling Flocks of Scarlet & Blue-Gold Macaws (Araras) ─────────────
@@ -523,6 +537,7 @@ export function buildEnhancedAmazonProps(
     fireflySeeds,
     whirlpools,
     friendlyBoats,
+    colliders: keepInteractivePointsClear(colliders),
     dispose: () => disposables.forEach((d) => d.dispose()),
   };
 }

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { MUNICIPALITIES, WORLD_FOREST_CENTERS, WORLD_FOREST_CHESTS } from '../data/worldData';
 import type { ForestChestSpec, MunicipalityId, WildlifeKind } from '../types/game';
+import type { CircleCollider } from './collisionLogic';
 import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
 import { MUNICIPALITY_BIOMES, type WildlifeBehaviorState } from './survivalLogic';
+import { keepInteractivePointsClear } from './worldCollision';
 
 export interface ForestChestHandle {
   spec: ForestChestSpec;
@@ -33,6 +35,8 @@ export interface ForestWorldHandles {
   chests: Map<string, ForestChestHandle>;
   wildlife: WildlifeActorHandle[];
   vines: THREE.Object3D[];
+  /** Giant samaúma trunks, in world coordinates. */
+  colliders: CircleCollider[];
   dispose: () => void;
 }
 
@@ -569,6 +573,7 @@ export function buildForestPeninsulasAndWildlife(
     chests,
     wildlife,
     vines,
+    colliders: keepInteractivePointsClear(giantSpots.map(({ x, z }) => ({ x, z, r: 1.6 }))),
     dispose: () => disposables.forEach((d) => d.dispose()),
   };
 }

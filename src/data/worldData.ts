@@ -99,6 +99,20 @@ export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
   },
 };
 
+/** Deck width shared by every pier, in world units. */
+export const PIER_WIDTH = 4.2;
+
+/** Pier decks: single source for both the visible model and the walkable area. */
+export const WORLD_PIERS: Record<
+  MunicipalityId,
+  { center: [number, number]; yaw: number; length: number }
+> = {
+  manaus: { center: [0, 20.5], yaw: 0, length: 9 },
+  careiro: { center: [-174, 123], yaw: -0.88, length: 8.5 },
+  novo_airao: { center: [-139, -171], yaw: 0.78, length: 8.5 },
+  parintins: { center: [178, 46], yaw: -1.45, length: 9 },
+};
+
 export const MUNICIPALITY_ORDER: MunicipalityId[] = [
   'manaus',
   'careiro',
@@ -457,6 +471,20 @@ export const ATLAS_PAGES: AtlasPage[] = [
     mathInsight: 'Síntese de padrões, equilíbrio de sistemas e visão integrada.',
     pillarTag: 'O Coração da Amazônia',
   },
+];
+
+/** Talkable characters: single source for both the models and the prop exclusion. */
+export const WORLD_NPCS: Array<{
+  id: string;
+  municipality: MunicipalityId;
+  offset: [number, number];
+  shirt: number;
+  hat: number;
+}> = [
+  { id: 'dona_raimunda', municipality: 'manaus', offset: [5.5, 9.5], shirt: 0xd45b3e, hat: 0xe5a93c },
+  { id: 'seu_raimundo', municipality: 'careiro', offset: [9, -5], shirt: 0x2b6cb0, hat: 0xd9a85b },
+  { id: 'mestre_joaquim', municipality: 'novo_airao', offset: [8, 9], shirt: 0x3b7d4f, hat: 0xc28a4b },
+  { id: 'cantadora_iracema', municipality: 'parintins', offset: [-10, -2], shirt: 0xc83e3b, hat: 0x2674c4 },
 ];
 
 export const WORLD_COLLECTIBLE_PAGES: Array<{

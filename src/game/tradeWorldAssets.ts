@@ -11,7 +11,9 @@ import type {
   ForageSpotSpec,
   MarketStallSpec,
 } from '../types/game';
+import { boxColliders, type CircleCollider } from './collisionLogic';
 import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
+import { keepInteractivePointsClear } from './worldCollision';
 
 export interface FishingSpotHandle {
   spec: FishingSpotSpec;
@@ -49,6 +51,8 @@ export interface TradeWorldHandles {
   marketStalls: Map<string, MarketStallHandle>;
   forageSpots: Map<string, ForageSpotHandle>;
   blockedTrails: Map<string, BlockedTrailHandle>;
+  /** Market stall counters, in world coordinates. */
+  colliders: CircleCollider[];
   dispose: () => void;
 }
 
@@ -377,6 +381,9 @@ export function buildTradeAndFishingWorld(
     marketStalls,
     forageSpots,
     blockedTrails,
+    colliders: keepInteractivePointsClear(
+      WORLD_MARKET_STALLS.flatMap(({ pos }) => boxColliders(pos[0], pos[1], 1.7, 0.75)),
+    ),
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },
