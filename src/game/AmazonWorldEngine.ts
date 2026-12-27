@@ -1346,8 +1346,9 @@ export class AmazonWorldEngine {
     amazonAudio.playFlashlightToggle(this.vitals.flashlightOn);
   }
 
+  /** Also called by the inventory dialog, so an open dialog must not block it. */
   public useFoodItem(): void {
-    if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
+    if (this.syncState.screen !== 'playing') return;
     const res = consumeFoodRation(this.vitals, this.syncState.foodCount);
     if (!res.used) {
       this.callbacks.onSurvivalToast(
@@ -1364,8 +1365,9 @@ export class AmazonWorldEngine {
     this.callbacks.onSurvivalToast('Açaí & Frutas consumidos · +45 Fome, +22 Vida!');
   }
 
+  /** Also called by the inventory dialog, so an open dialog must not block it. */
   public useAntidoteItem(): void {
-    if (this.syncState.screen !== 'playing' || this.syncState.modalOpen) return;
+    if (this.syncState.screen !== 'playing') return;
     const res = consumeAntidote(this.vitals, this.syncState.antidoteCount, this.syncState.ageProfile ?? 'mirim_5_8');
     if (!res.used) {
       this.callbacks.onSurvivalToast(
