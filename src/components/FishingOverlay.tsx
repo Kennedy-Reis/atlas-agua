@@ -130,7 +130,7 @@ export function FishingOverlay({
             e.currentTarget.blur();
             onExit();
           }}
-          className="pointer-events-auto flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0b1c17]/92 hover:bg-[#16362c] border border-[#f6efe2]/20 text-xs font-semibold text-[#f6efe2] shadow-lg transition-colors cursor-pointer"
+          className="pointer-events-auto flex min-h-[44px] shrink-0 items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0b1c17]/92 hover:bg-[#16362c] border border-[#f6efe2]/20 text-xs font-semibold text-[#f6efe2] shadow-lg transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5 text-[#ffdf7a]" />
           <span>Sair da Pesca [Esc]</span>
@@ -376,8 +376,10 @@ export function FishingOverlay({
         {fishing.phase === 'caught' && caughtFish && (
           <div
             data-testid="fishing-trophy-card"
-            className="pointer-events-auto mx-auto bg-[#0b1c17]/95 border-2 border-[#e5a93c] rounded-xl px-5 py-4 shadow-2xl max-w-xl w-full text-center space-y-3"
+            className="pointer-events-auto mx-auto flex max-h-[62dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl border-2 border-[#e5a93c] bg-[#0b1c17]/95 text-center shadow-2xl"
           >
+            {/* Only the description scrolls; the verdict and the actions stay visible. */}
+            <div className="min-h-0 flex-auto space-y-2 overflow-y-auto overscroll-contain px-4 pt-3 sm:space-y-3 sm:px-5">
             <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono font-bold text-[#7dffb3]">
               <Sparkles className="w-4 h-4 text-[#ffdf7a]" />
               <span>
@@ -442,7 +444,9 @@ export function FishingOverlay({
                 </div>
               </div>
             )}
+            </div>
 
+            <div data-slot="footer" className="shrink-0 space-y-2 px-4 py-3 sm:px-5">
             {mustRelease && legality && (
               <div className="text-sm bg-[#123528] border border-[#2ea865] rounded-md px-3 py-2 text-[#d6ffdd]">
                 {legality.educationalMessage}
@@ -455,13 +459,13 @@ export function FishingOverlay({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-center">
               {mustRelease && caughtFish && (
                 <button
                   type="button"
                   data-testid="fishing-release-btn"
                   onClick={() => onReleaseFish?.(caughtFish.id)}
-                  className="min-h-[48px] px-5 py-2.5 rounded-lg bg-[#2ea865] hover:bg-[#38bd74] text-white font-bold text-sm cursor-pointer"
+                  className="col-span-2 min-h-[48px] px-5 py-2.5 rounded-lg bg-[#2ea865] hover:bg-[#38bd74] text-white font-bold text-sm cursor-pointer"
                 >
                   Soltar com cuidado (+R$ {legality?.releaseReward.coins} e respeito)
                 </button>
@@ -475,7 +479,7 @@ export function FishingOverlay({
                     const qtyToKeep = fitsAll ? fishing.caughtQty : 1;
                     onKeepFish(caughtFish.id, qtyToKeep);
                   }}
-                  className="px-4 py-2 rounded-lg bg-[#2ea865] hover:bg-[#38bd74] text-white font-bold text-xs cursor-pointer"
+                  className="min-h-[48px] px-3 sm:px-4 rounded-lg bg-[#2ea865] hover:bg-[#38bd74] text-white font-bold text-xs cursor-pointer"
                 >
                   Guardar na Carga (
                   {fitsAll
@@ -490,7 +494,7 @@ export function FishingOverlay({
                 type="button"
                 data-testid="fishing-eat-btn"
                 onClick={() => onEatFishNow(caughtFish)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#e5a93c] hover:bg-[#f2ba54] text-[#142019] font-bold text-xs cursor-pointer"
+                className="flex min-h-[48px] items-center justify-center gap-1.5 px-3 sm:px-4 rounded-lg bg-[#e5a93c] hover:bg-[#f2ba54] text-[#142019] font-bold text-xs cursor-pointer"
               >
                 <Utensils className="w-3.5 h-3.5" />
                 <span>Comer Agora (+{caughtFish.hungerRestore ?? 30} Fome)</span>
@@ -500,7 +504,7 @@ export function FishingOverlay({
               <button
                 type="button"
                 onClick={onRetry}
-                className="px-3.5 py-2 rounded-lg bg-[#193d32] hover:bg-[#235445] text-[#e8dec9] text-xs font-semibold cursor-pointer"
+                className="min-h-[48px] px-3.5 rounded-lg bg-[#193d32] hover:bg-[#235445] text-[#e8dec9] text-xs font-semibold cursor-pointer"
               >
                 Soltar &amp; Pescar
               </button>
@@ -508,10 +512,11 @@ export function FishingOverlay({
               <button
                 type="button"
                 onClick={onExit}
-                className="px-3.5 py-2 rounded-lg bg-[#122a23] hover:bg-[#1a3c32] text-[#b4cfc5] text-xs font-medium cursor-pointer"
+                className="min-h-[48px] px-3.5 rounded-lg bg-[#122a23] hover:bg-[#1a3c32] text-[#b4cfc5] text-xs font-medium cursor-pointer"
               >
                 Sair
               </button>
+            </div>
             </div>
           </div>
         )}
@@ -538,14 +543,14 @@ export function FishingOverlay({
               <button
                 type="button"
                 onClick={onCast}
-                className="px-4 py-2 rounded-lg bg-[#e5a93c] hover:bg-[#f2ba54] text-[#142019] font-bold text-xs cursor-pointer whitespace-nowrap"
+                className="min-h-[48px] px-4 rounded-lg bg-[#e5a93c] hover:bg-[#f2ba54] text-[#142019] font-bold text-xs cursor-pointer whitespace-nowrap"
               >
                 Lançar Novamente [Espaço]
               </button>
               <button
                 type="button"
                 onClick={onExit}
-                className="px-3 py-2 rounded-lg bg-[#3b1c1a] hover:bg-[#4d2421] text-[#f6efe2] text-xs font-medium cursor-pointer"
+                className="min-h-[48px] px-4 rounded-lg bg-[#3b1c1a] hover:bg-[#4d2421] text-[#f6efe2] text-xs font-medium cursor-pointer"
               >
                 Sair
               </button>

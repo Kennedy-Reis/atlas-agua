@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ATLAS_PAGES,
   MUNICIPALITIES,
@@ -9,9 +9,13 @@ import {
 import { MISSION_PHASES, PHASE_SEQUENCE } from '../game/missionLogic';
 import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type { GuardianSealId, LiveTelemetry, MissionPhaseId, MunicipalityId } from '../types/game';
+import { FeedbackNote } from './DialogParts';
+import { ModalShell } from './ModalShell';
+
+type AtlasTab = 'missions' | 'map' | 'pages';
 
 interface AtlasModalProps {
-  initialTab?: 'map' | 'pages' | 'missions';
+  initialTab?: AtlasTab;
   initialPageId?: string;
   missionPhase: MissionPhaseId;
   completedPhases: MissionPhaseId[];
@@ -19,6 +23,8 @@ interface AtlasModalProps {
   seals: Record<GuardianSealId, boolean>;
   trackedMunicipality: MunicipalityId;
   telemetry: LiveTelemetry;
+  /** Result of the last action: the HUD toast is covered by the dialog. */
+  notice: string | null;
   onTrackMunicipality: (id: MunicipalityId) => void;
   onSelectReplayPhase: (phase: MissionPhaseId) => void;
   onClose: () => void;
@@ -40,86 +46,78 @@ export function AtlasModal({
   seals,
   trackedMunicipality,
   telemetry,
+  notice,
   onTrackMunicipality,
   onSelectReplayPhase,
   onClose,
 }: AtlasModalProps) {
-  const [tab, setTab] = useState<'map' | 'pages' | 'missions'>(initialTab);
+  const [tab, setTab] = useState<AtlasTab>(initialTab);
   const [selectedPageId, setSelectedPageId] = useState<string>(
     initialPageId || collectedPageIds[0] || ATLAS_PAGES[0].id,
   );
+  // Narrow screens show the index or the page, so a tap never opens text out of sight.
+  const [readingPage, setReadingPage] = useState(Boolean(initialPageId));
+  const pageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (readingPage) pageRef.current?.scrollIntoView({ block: 'start' });
+  }, [readingPage, selectedPageId]);
 
   const selectedPage = ATLAS_PAGES.find((p) => p.id === selectedPageId) ?? ATLAS_PAGES[0];
   const isSelectedUnlocked = collectedPageIds.includes(selectedPage.id);
   const playerSvg = worldToMapSvg(telemetry.playerX, telemetry.playerZ);
   const currentPhaseIdx = PHASE_SEQUENCE.indexOf(missionPhase);
+  const tabs: Array<{ id: AtlasTab; label: ReactNode }> = [
+    {
+      id: 'missions',
+      label: (
+        <>
+          Fases<span className="hidden wide:inline"> &amp; Missões</span>
+        </>
+      ),
+    },
+    { id: 'map', label: 'Carta Fluvial' },
+    { id: 'pages', label: `Folclore (${collectedPageIds.length}/${ATLAS_PAGES.length})` },
+  ];
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center safe-pad [--pad:1rem] bg-[#071410]/70">
-      <div className="w-full max-w-5xl max-h-[min(90vh,100%)] overflow-hidden flex flex-col bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl">
-        {/* Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-[#241d15]/12 bg-[#efe5d2]">
-          <div>
-            <div className="text-xs font-medium text-[#7b5d33]">
-              Campanha Fluvial &amp; Caderno do Professor Samuel Benchimol
-            </div>
-            <h2
-              className="text-2xl font-bold text-[#1d1710]"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              O Atlas das Águas
-            </h2>
+    <ModalShell
+      title="O Atlas das Águas"
+      eyebrow="Campanha Fluvial &amp; Caderno do Professor Samuel Benchimol"
+      onClose={onClose}
+      closeOnBackdrop
+      bodyKey={tab}
+      panelClassName="max-w-5xl border border-[#c9b796]"
+      backdropClassName="bg-[#071410]/70"
+      toolbar={
+        <div className="px-2 py-1 wide:px-6 wide:py-3">
+          <div className="flex items-center rounded-lg bg-[#e2d5bc] wide:w-fit wide:p-1">
+            {tabs.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={tab === id}
+                onClick={() => setTab(id)}
+                className={`min-h-[44px] flex-1 wide:flex-none px-2 wide:px-3.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  tab === id ? 'bg-[#143329] text-[#f6efe2]' : 'text-[#4e4030] hover:text-[#1d1710]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center p-1 rounded-lg bg-[#e2d5bc]">
-              <button
-                type="button"
-                onClick={() => setTab('missions')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  tab === 'missions'
-                    ? 'bg-[#143329] text-[#f6efe2]'
-                    : 'text-[#4e4030] hover:text-[#1d1710]'
-                }`}
-              >
-                Fases &amp; Missões
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('map')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  tab === 'map'
-                    ? 'bg-[#143329] text-[#f6efe2]'
-                    : 'text-[#4e4030] hover:text-[#1d1710]'
-                }`}
-              >
-                Carta Fluvial
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('pages')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  tab === 'pages'
-                    ? 'bg-[#143329] text-[#f6efe2]'
-                    : 'text-[#4e4030] hover:text-[#1d1710]'
-                }`}
-              >
-                Folclore ({collectedPageIds.length}/{ATLAS_PAGES.length})
-              </button>
-            </div>
-
+          {tab === 'pages' && readingPage && (
             <button
               type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded-md text-xs font-medium text-[#5c4d3c] hover:bg-[#241d15]/10 cursor-pointer"
+              onClick={() => setReadingPage(false)}
+              className="md:hidden min-h-[44px] px-2 text-sm font-semibold text-[#1f6a52] hover:underline cursor-pointer"
             >
-              Fechar [M]
+              ← Todas as páginas
             </button>
-          </div>
+          )}
         </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto journal-scroll p-6">
+      }
+      feedback={notice && <FeedbackNote tone="hint">{notice}</FeedbackNote>}
+    >
           {tab === 'missions' ? (
             <div className="space-y-3">
               <div className="text-xs text-[#5d4e3b]">
@@ -134,7 +132,7 @@ export function AtlasModal({
                   return (
                     <div
                       key={id}
-                      className={`p-4 rounded-lg border flex flex-col justify-between gap-2.5 ${
+                      className={`p-3 wide:p-4 rounded-lg border flex flex-col justify-between gap-2 ${
                         isActive
                           ? 'bg-[#143329] text-[#f6efe2] border-[#e5a93c]'
                           : unlocked
@@ -172,7 +170,7 @@ export function AtlasModal({
                           <button
                             type="button"
                             onClick={() => onSelectReplayPhase(id)}
-                            className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                            className={`min-h-[44px] shrink-0 px-3 rounded-lg text-xs font-semibold cursor-pointer ${
                               isActive
                                 ? 'bg-[#e5a93c] text-[#142019]'
                                 : 'bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]'
@@ -188,9 +186,9 @@ export function AtlasModal({
               </div>
             </div>
           ) : tab === 'map' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 wide:gap-6 items-start">
               {/* Interactive Illustrated SVG River Chart of Amazonas Municipalities */}
-              <div className="lg:col-span-3 rounded-xl border border-[#241d15]/15 bg-[#e6dbc4] p-4 space-y-3">
+              <div className="lg:col-span-3 rounded-xl border border-[#241d15]/15 bg-[#e6dbc4] p-2 wide:p-4 space-y-2 wide:space-y-3">
                 <div className="flex items-center justify-between text-xs text-[#5d4e3b]">
                   <span className="font-semibold">Bacia Amazônica Navegável</span>
                   <span className="font-mono tabular-nums">Norte ↑ · Clique em um município para traçar rumo</span>
@@ -342,7 +340,7 @@ export function AtlasModal({
               </div>
 
               {/* Municipality Guide List */}
-              <div className="lg:col-span-2 space-y-3">
+              <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2 wide:gap-3">
                 {MUNICIPALITY_ORDER.map((id) => {
                   const m = MUNICIPALITIES[id];
                   const b = MUNICIPALITY_BIOMES[id];
@@ -381,7 +379,7 @@ export function AtlasModal({
                         <button
                           type="button"
                           onClick={() => onTrackMunicipality(id)}
-                          className={`text-xs font-semibold px-2.5 py-1 rounded cursor-pointer ${
+                          className={`min-h-[44px] shrink-0 text-xs font-semibold px-3 rounded-lg cursor-pointer ${
                             active
                               ? 'bg-[#e5a93c] text-[#142019]'
                               : 'bg-[#e6dac3] text-[#241d15] hover:bg-[#dacab0]'
@@ -398,7 +396,11 @@ export function AtlasModal({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
               {/* Pages Index */}
-              <div className="md:col-span-5 space-y-2 max-h-[58vh] overflow-y-auto journal-scroll pr-1">
+              <div
+                className={`md:col-span-5 space-y-2 md:max-h-[58vh] md:overflow-y-auto journal-scroll md:pr-1 ${
+                  readingPage ? 'hidden md:block' : ''
+                }`}
+              >
                 {ATLAS_PAGES.map((p) => {
                   const unlocked = collectedPageIds.includes(p.id);
                   const active = selectedPage.id === p.id;
@@ -406,7 +408,10 @@ export function AtlasModal({
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => setSelectedPageId(p.id)}
+                      onClick={() => {
+                        setSelectedPageId(p.id);
+                        setReadingPage(true);
+                      }}
                       className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#143329] text-[#f6efe2] border-[#e5a93c]'
@@ -430,7 +435,12 @@ export function AtlasModal({
               </div>
 
               {/* Selected Page Detail */}
-              <div className="md:col-span-7 p-6 rounded-xl bg-[#fbf7ee] border border-[#241d15]/14 space-y-4">
+              <div
+                ref={pageRef}
+                className={`md:col-span-7 scroll-mt-6 p-4 wide:p-6 rounded-xl bg-[#fbf7ee] border border-[#241d15]/14 space-y-3 wide:space-y-4 ${
+                  readingPage ? '' : 'hidden md:block'
+                }`}
+              >
                 {isSelectedUnlocked ? (
                   <>
                     <div className="flex items-center justify-between text-xs text-[#7b5d33]">
@@ -477,8 +487,6 @@ export function AtlasModal({
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }
