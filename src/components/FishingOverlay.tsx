@@ -2,6 +2,7 @@ import { AlertTriangle, Fish, Sparkles, Utensils, Weight, X } from 'lucide-react
 import { MUNICIPALITIES } from '../data/worldData';
 import {
   evaluateCatchLegality,
+  FISH_CONSERVATION_RULES,
   getLocalFishSpecies,
   getMarketPrice,
   TRADE_ITEMS,
@@ -64,8 +65,11 @@ export function FishingOverlay({
   const localQuote = caughtFish
     ? getMarketPrice(caughtFish.id, fishing.municipality, timeOfDay)
     : null;
-  const legality = caughtFish ? evaluateCatchLegality(caughtFish.id) : null;
+  const legality = caughtFish
+    ? evaluateCatchLegality(caughtFish.id, { sizeCm: fishing.caughtSizeCm ?? undefined })
+    : null;
   const mustRelease = Boolean(legality?.mustRelease);
+  const fishRule = caughtFish ? FISH_CONSERVATION_RULES[caughtFish.id] : undefined;
 
   const progressPct = Math.max(
     0,
@@ -407,6 +411,37 @@ export function FishingOverlay({
                 )}
               </div>
             </div>
+
+            {fishing.caughtSizeCm !== null && fishRule && (
+              <div className="text-left bg-[#102921] border border-[#26c6b8]/40 rounded-md px-3 py-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#e8dec9]">
+                  <span>
+                    📏 Ele mede {fishing.caughtSizeCm} cm
+                  </span>
+                  <span>Mínimo: {fishRule.minSizeCm} cm</span>
+                </div>
+                <div className="relative h-4 rounded-full bg-[#f6efe2]/15 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      fishing.caughtSizeCm >= fishRule.minSizeCm ? 'bg-[#2ea865]' : 'bg-[#f0a83e]'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Math.round((fishing.caughtSizeCm / (Math.max(fishing.caughtSizeCm, fishRule.minSizeCm) + 20)) * 100))}%`,
+                    }}
+                  />
+                  <div
+                    className="absolute top-0 bottom-0 w-1 bg-[#ff5947]"
+                    style={{
+                      left: `${Math.round((fishRule.minSizeCm / (Math.max(fishing.caughtSizeCm, fishRule.minSizeCm) + 20)) * 100)}%`,
+                    }}
+                    aria-hidden="true"
+                  />
+                </div>
+                <div className="text-[11px] text-[#a9ccc0]">
+                  Linha vermelha: tamanho mínimo · {fishRule.defesoLabel}
+                </div>
+              </div>
+            )}
 
             {mustRelease && legality && (
               <div className="text-sm bg-[#123528] border border-[#2ea865] rounded-md px-3 py-2 text-[#d6ffdd]">

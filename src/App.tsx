@@ -13,7 +13,16 @@ import { TitleScreen } from './components/TitleScreen';
 import { TouchControls, type VirtualInput } from './components/TouchControls';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { WorkshopModal } from './components/WorkshopModal';
-import { AcelinoModal, FarolEncontroModal, StoryIntroModal } from './components/StoryModals';
+import {
+  AcelinoCareiroModal,
+  AcelinoModal,
+  FarolCareiroModal,
+  FarolEncontroModal,
+  FarolNovoAiraoModal,
+  FeiraJustaModal,
+  IaraDefesoModal,
+  StoryIntroModal,
+} from './components/StoryModals';
 import { DEFAULT_STORY_STATE, type AcelinoOutcome } from './game/storyLogic';
 import { updateAdaptiveState } from './data/mathEngine';
 import {
@@ -112,7 +121,9 @@ export default function App() {
           initialSaved.collectedPageIds.length > 0 ||
           initialSaved.completedPhases.length > 0 ||
           Object.values(initialSaved.seals).some(Boolean) ||
-          initialSaved.story?.farolEncontroAceso),
+          initialSaved.story?.farolEncontroAceso ||
+          initialSaved.story?.farolCareiroAceso ||
+          initialSaved.story?.farolNovoAiraoAceso),
     ),
   );
 
@@ -126,6 +137,7 @@ export default function App() {
   const [engineLoading, setEngineLoading] = useState(true);
   const [engineFailed, setEngineFailed] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
+  const [lastIaraReleased, setLastIaraReleased] = useState(2);
 
   const [telemetry, setTelemetry] = useState<LiveTelemetry>({
     playerMode: 'foot',
@@ -296,6 +308,15 @@ export default function App() {
 
       if (hint.kind === 'market') {
         amazonAudio.playClick();
+        // Fase B: em Careiro, com o Encontro aceso, a banca é a feira justa.
+        if (
+          hint.municipality === 'careiro' &&
+          expedition.story?.farolEncontroAceso &&
+          !expedition.story?.farolCareiroAceso
+        ) {
+          setModal({ type: 'feira_justa' });
+          return;
+        }
         setModal({ type: 'market', municipality: hint.municipality });
         return;
       }
@@ -341,10 +362,19 @@ export default function App() {
 
       if (hint.kind === 'shrine' && hint.municipality !== 'manaus') {
         amazonAudio.playClick();
+        // Fase B: em Novo Airão, com Careiro aceso, o santuário é da Iara.
+        if (
+          hint.municipality === 'novo_airao' &&
+          expedition.story?.farolCareiroAceso &&
+          !expedition.story?.farolNovoAiraoAceso
+        ) {
+          setModal({ type: 'iara_defeso' });
+          return;
+        }
         setModal({ type: 'guardian_puzzle', municipality: hint.municipality });
       }
     },
-    [showToast],
+    [showToast, expedition.story],
   );
 
   const handleActionPhaseCompleted = useCallback(
@@ -766,9 +796,17 @@ export default function App() {
   };
 
   const handleDialogueAction = (
-    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop',
+    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop' | 'feira_justa' | 'iara_defeso',
     municipality: GuardianSealId,
   ) => {
+    if (actionType === 'feira_justa') {
+      setModal({ type: 'feira_justa' });
+      return;
+    }
+    if (actionType === 'iara_defeso') {
+      setModal({ type: 'iara_defeso' });
+      return;
+    }
     if (actionType === 'boat_prep') {
       setModal({ type: 'boat_prep' });
       return;
@@ -880,6 +918,56 @@ export default function App() {
       title: 'Rumo ao Encontro das Águas',
       subtitle: 'Siga o feixe de luz e meça o rio com a Cobra Grande.',
     });
+  };
+
+  // Fase B · Careiro: feira feita, Acelino aparece, farol acende.
+  const handleAcelinoCareiroResolve = (outcome: AcelinoOutcome) => {
+    amazonAudio.playMissionPassed();
+    setExpedition((prev) => ({
+      ...prev,
+      // Pagamento justo pelo dia de feira (+R$ 40) somado ao desfecho da escolha.
+      coins: outcome.coinsAfter + 40,
+      respect: prev.respect + 80 + outcome.respectDelta,
+      trackedMunicipality: 'novo_airao',
+      story: {
+        ...DEFAULT_STORY_STATE,
+        ...prev.story,
+        acelinoCareiroChoice: outcome.choice,
+        farolCareiroAceso: true,
+      },
+      collectedPageIds: prev.collectedPageIds.includes('page_varzea_careiro')
+        ? prev.collectedPageIds
+        : [...prev.collectedPageIds, 'page_varzea_careiro'],
+    }));
+    setHasSavedProgress(true);
+    setModal({ type: 'farol_careiro' });
+  };
+
+  // Fase B · Novo Airão: decisões da Iara feitas, farol acende.
+  const handleIaraComplete = (releasedCount: number, rewardCoins: number) => {
+    amazonAudio.playMissionPassed();
+    setLastIaraReleased(releasedCount);
+    setExpedition((prev) => ({
+      ...prev,
+      coins: prev.coins + rewardCoins,
+      respect: prev.respect + 80 + releasedCount * 25,
+      // O tucunaré dentro das regras fica com Denis; os protegidos voltaram ao rio.
+      inventory: {
+        ...prev.inventory,
+        fish_tucunare: (prev.inventory.fish_tucunare ?? 0) + 1,
+      },
+      story: {
+        ...DEFAULT_STORY_STATE,
+        ...prev.story,
+        farolNovoAiraoAceso: true,
+        peixesSoltosComAIara: (prev.story?.peixesSoltosComAIara ?? 0) + releasedCount,
+      },
+      collectedPageIds: prev.collectedPageIds.includes('page_boto_anavilhanas')
+        ? prev.collectedPageIds
+        : [...prev.collectedPageIds, 'page_boto_anavilhanas'],
+    }));
+    setHasSavedProgress(true);
+    setModal({ type: 'farol_novo_airao' });
   };
 
   const handleBuyUpgrade = (key: keyof BoatUpgrades) => {
@@ -1322,10 +1410,60 @@ export default function App() {
           }
         />
       )}
+      {modal?.type === 'feira_justa' && (
+        <FeiraJustaModal
+          ageProfile={expedition.ageProfile}
+          onRecordAttempt={handleRecordMathAttempt}
+          onComplete={() => setModal({ type: 'acelino_careiro' })}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.type === 'acelino_careiro' && (
+        <AcelinoCareiroModal coins={expedition.coins} onResolve={handleAcelinoCareiroResolve} />
+      )}
+      {modal?.type === 'farol_careiro' && (
+        <FarolCareiroModal
+          onContinue={() => {
+            setModal(null);
+            showMissionBanner({
+              kind: 'started',
+              title: 'Rumo a Novo Airão',
+              subtitle: 'Siga para Anavilhanas e aprenda o tempo do peixe com a Iara.',
+            });
+          }}
+          onOpenPage={() =>
+            setModal({ type: 'atlas', tab: 'pages', pageId: 'page_varzea_careiro' })
+          }
+        />
+      )}
+      {modal?.type === 'iara_defeso' && (
+        <IaraDefesoModal
+          onRecordAttempt={handleRecordMathAttempt}
+          onComplete={handleIaraComplete}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.type === 'farol_novo_airao' && (
+        <FarolNovoAiraoModal
+          releasedCount={lastIaraReleased}
+          onContinue={() => {
+            setModal(null);
+            showMissionBanner({
+              kind: 'started',
+              title: 'Próximo farol: Itacoatiara',
+              subtitle: 'Rota, relógio e combustível com o Curupira. Explore o rio no caminho.',
+            });
+          }}
+          onOpenPage={() =>
+            setModal({ type: 'atlas', tab: 'pages', pageId: 'page_boto_anavilhanas' })
+          }
+        />
+      )}
       {modal?.type === 'dialogue' && (
         <DialogueModal
           speakerId={modal.targetId}
           seals={expedition.seals}
+          story={expedition.story}
           onClose={() => setModal(null)}
           onTriggerAction={handleDialogueAction}
         />

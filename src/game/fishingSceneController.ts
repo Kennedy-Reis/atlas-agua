@@ -663,6 +663,7 @@ export class FishingSceneController {
       escapeReason: this.escapeReason,
       caughtFishId: this.phase === 'caught' && this.hookedFish ? (this.hookedFish.id as TradeItemId) : null,
       caughtQty: this.caughtQty,
+      caughtSizeCm: this.phase === 'caught' && f ? f.sizeCm : null,
       cleanCaptureBonus: f ? f.cleanCaptureBonus : false,
     };
   }

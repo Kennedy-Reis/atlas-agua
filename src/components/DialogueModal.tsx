@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { DIALOGUES } from '../data/worldData';
-import type { GuardianSealId } from '../types/game';
+import type { GuardianSealId, StoryState } from '../types/game';
 
 interface DialogueModalProps {
   speakerId: string;
   seals: Record<GuardianSealId, boolean>;
+  story?: StoryState;
   onClose: () => void;
   onTriggerAction: (
-    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop',
+    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop' | 'feira_justa' | 'iara_defeso',
     municipality: GuardianSealId,
   ) => void;
 }
@@ -15,6 +16,7 @@ interface DialogueModalProps {
 export function DialogueModal({
   speakerId,
   seals,
+  story,
   onClose,
   onTriggerAction,
 }: DialogueModalProps) {
@@ -24,7 +26,37 @@ export function DialogueModal({
   if (!speaker) return null;
 
   const sealDone = seals[speaker.municipality];
-  const lines = sealDone ? speaker.afterSealLines : speaker.greeting;
+  // Fase B: depois do Encontro, Careiro é a feira justa; depois da feira,
+  // Novo Airão é o tempo do peixe com a Iara.
+  const feiraPendente = Boolean(
+    speakerId === 'seu_raimundo' && story?.farolEncontroAceso && !story.farolCareiroAceso,
+  );
+  const iaraPendente = Boolean(
+    speakerId === 'mestre_joaquim' && story?.farolCareiroAceso && !story.farolNovoAiraoAceso,
+  );
+  const lines = feiraPendente
+    ? [
+        'O Farol do Encontro está aceso, Denis! Agora o farol daqui é o da feira: preço sem peso e peso sem preço apagaram o combinado.',
+        'A Dona Raimunda veio organizar a banca com você: multiplicar, dar troco certo e lucrar justo. E cuidado: o Seu Acelino anda rondando a feira…',
+      ]
+    : iaraPendente
+      ? [
+          'O Farol de Careiro acendeu, Denis! Aqui em Novo Airão o farol apagou porque pescaram no defeso, sem medir e sem esperar.',
+          'A Iara guarda o tempo do peixe entre as ilhas de Anavilhanas. Meça na régua, confira o calendário e decida: soltar ou ficar.',
+        ]
+      : sealDone
+        ? speaker.afterSealLines
+        : speaker.greeting;
+  const actionType = feiraPendente
+    ? 'feira_justa'
+    : iaraPendente
+      ? 'iara_defeso'
+      : speaker.actionType;
+  const actionLabel = feiraPendente
+    ? 'Organizar a feira justa'
+    : iaraPendente
+      ? 'Aprender o tempo do peixe com a Iara'
+      : speaker.actionLabel;
   const isLastLine = lineIndex >= lines.length - 1;
 
   return (
@@ -78,13 +110,13 @@ export function DialogueModal({
                     Reabastecer Barco
                   </button>
                 )}
-                {speaker.actionType && speaker.actionLabel && (
+                {actionType && actionLabel && (
                   <button
                     type="button"
-                    onClick={() => onTriggerAction(speaker.actionType!, speaker.municipality)}
-                    className="px-5 py-2.5 rounded-lg bg-[#e5a93c] text-[#17211a] text-sm font-semibold hover:bg-[#f0ba52] transition-colors cursor-pointer whitespace-nowrap"
+                    onClick={() => onTriggerAction(actionType, speaker.municipality)}
+                    className="min-h-[48px] px-5 py-2.5 rounded-lg bg-[#e5a93c] text-[#17211a] text-sm font-semibold hover:bg-[#f0ba52] transition-colors cursor-pointer whitespace-normal"
                   >
-                    {speaker.actionLabel}
+                    {actionLabel}
                   </button>
                 )}
                 <button

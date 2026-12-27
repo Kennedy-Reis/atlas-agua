@@ -134,6 +134,11 @@ export interface StoryState {
   acelinoChoice: 'atalho' | 'caminho_do_rio' | null;
   farolManausAceso: boolean;
   farolEncontroAceso: boolean;
+  /** Fase B: feira justa de Careiro e tempo do peixe em Novo Airão. */
+  acelinoCareiroChoice: 'atalho' | 'caminho_do_rio' | null;
+  farolCareiroAceso: boolean;
+  farolNovoAiraoAceso: boolean;
+  peixesSoltosComAIara: number;
 }
 
 export type ActiveModal =
@@ -141,6 +146,11 @@ export type ActiveModal =
   | { type: 'story_intro' }
   | { type: 'acelino' }
   | { type: 'farol_encontro' }
+  | { type: 'feira_justa' }
+  | { type: 'acelino_careiro' }
+  | { type: 'farol_careiro' }
+  | { type: 'iara_defeso' }
+  | { type: 'farol_novo_airao' }
   | { type: 'dialogue'; targetId: string }
   | { type: 'boat_prep' }
   | { type: 'workshop' }
@@ -224,7 +234,7 @@ export interface DialogueSpeaker {
   greeting: string[];
   afterSealLines: string[];
   actionLabel?: string;
-  actionType?: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop';
+  actionType?: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop' | 'feira_justa' | 'iara_defeso';
   grantsPageId?: string;
 }
 
@@ -289,6 +299,8 @@ export interface LiveFishingTelemetry {
   escapeReason: 'snapped' | 'slack' | null;
   caughtFishId: TradeItemId | null;
   caughtQty: number;
+  /** Tamanho do peixe fisgado em cm, para medir contra o mínimo da espécie. */
+  caughtSizeCm: number | null;
   cleanCaptureBonus: boolean;
 }
 

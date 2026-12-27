@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { MUNICIPALITIES, MUNICIPALITY_ORDER, WORLD_FOREST_CENTERS } from '../data/worldData';
 import { getRankTitle, MISSION_PHASES } from '../game/missionLogic';
-import { diasParaCheia, faroisAcesosFaseA, getStoryObjective } from '../game/storyLogic';
+import { diasParaCheia, faroisAcesos, getStoryObjective } from '../game/storyLogic';
 import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type {
   GuardianSealId,
@@ -209,17 +209,19 @@ export function GameHUD({
             className="text-sm sm:text-base font-bold text-[#f6efe2] leading-tight mt-0.5"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            {phaseMeta.title}
+            {story && (missionPhase === 'livre' || !story.farolEncontroAceso)
+              ? getStoryObjective(story).titulo
+              : phaseMeta.title}
           </div>
           <div className="text-xs text-[#d7e5df] leading-snug mt-0.5">
-            {story && !story.farolEncontroAceso
+            {story && (missionPhase === 'livre' || !story.farolEncontroAceso)
               ? getStoryObjective(story).texto
               : phaseMeta.shortObjective}
           </div>
           {story && (
             <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#17382d] border border-[#e5a93c]/40 px-2.5 py-1 text-[11px] font-semibold text-[#ffdf7a]">
               <span aria-hidden="true">🗼</span>
-              Faróis {faroisAcesosFaseA(story)}/6 · Cheia em {diasParaCheia(story)} dias
+              Faróis {faroisAcesos(story)}/6 · Cheia em {diasParaCheia(story)} dias
             </div>
           )}
 

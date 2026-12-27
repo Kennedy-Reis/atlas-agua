@@ -1,15 +1,21 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { amazonAudio } from '../audio/amazonAudio';
 import {
   FAROIS_DA_ROTA,
+  generateFeiraJustaDeals,
+  generateIaraFishCases,
+  MESES_DO_ANO,
+  resolveAcelinoCareiroChoice,
   resolveAcelinoChoice,
   type AcelinoOutcome,
 } from '../game/storyLogic';
+import type { AgeProfile } from '../types/game';
 
 /**
- * Telas da história (Fase A): abertura com o Atlas do avô, a escolha diante
- * do Seu Acelino e a celebração do farol aceso. Texto curto, botões grandes,
- * tudo dentro da tela em 412/390.
+ * Telas da história (Fases A e B): abertura com o Atlas do avô, a escolha
+ * diante do Seu Acelino, a feira justa de Careiro, o tempo do peixe com a
+ * Iara em Novo Airão e as celebrações dos faróis. Texto curto, botões
+ * grandes, tudo dentro da tela em 412/390.
  */
 
 const shell =
@@ -203,6 +209,578 @@ export function FarolEncontroModal({
           Faróis acesos: <strong>2 de 6</strong> · A cheia vem em <strong>5 dias</strong>.
           <br />
           Próximo farol: <strong>Careiro da Várzea</strong>, a feira justa.
+        </div>
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={onOpenPage}
+            className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+          >
+            Ver a página nova do Atlas
+          </button>
+          <button
+            type="button"
+            onClick={onContinue}
+            className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+          >
+            Continuar navegando
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const optionButton =
+  'min-h-[52px] px-4 rounded-xl font-mono tabular-nums font-bold text-lg cursor-pointer transition-colors border-2';
+
+/** Fase B · Careiro: três negócios da banca da Dona Raimunda. */
+export function FeiraJustaModal({
+  ageProfile,
+  onRecordAttempt,
+  onComplete,
+  onClose,
+}: {
+  ageProfile: AgeProfile;
+  onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
+  onComplete: () => void;
+  onClose: () => void;
+}) {
+  const deals = useMemo(() => generateFeiraJustaDeals(ageProfile), [ageProfile]);
+  const [stage, setStage] = useState(0);
+  const [placed, setPlaced] = useState(0);
+  const [solved, setSolved] = useState(false);
+  const [wrong, setWrong] = useState(0);
+  const [showHint, setShowHint] = useState(false);
+  const deal = deals[stage];
+  const last = stage === deals.length - 1;
+  const allPlaced = placed >= deal.objetos;
+
+  const next = () => {
+    if (last) {
+      onComplete();
+      return;
+    }
+    setStage(stage + 1);
+    setPlaced(0);
+    setSolved(false);
+    setWrong(0);
+    setShowHint(false);
+  };
+
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="Feira justa de Careiro">
+      <div className={card}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-[#7b5d33]">
+              Careiro da Várzea · Farol 3 de 6
+            </div>
+            <h2
+              className="text-2xl font-bold text-[#1d1710]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              A feira justa da Dona Raimunda
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-3 rounded-lg text-sm font-semibold text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
+          >
+            Sair
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between text-sm text-[#6a5944]">
+          <span className="font-semibold text-[#1b5e58]">{deal.titulo}</span>
+          <span className="font-mono tabular-nums">
+            {stage + 1} / {deals.length}
+          </span>
+        </div>
+
+        <p className="text-base leading-relaxed text-[#2d241b]">{deal.prompt}</p>
+
+        {/* Manipular antes de responder: colocar os objetos na banca */}
+        <div className="p-4 rounded-xl bg-[#ede3cf] border border-[#241d15]/12 space-y-3">
+          <div className="flex flex-wrap items-center gap-2 min-h-[3rem]" aria-live="polite">
+            {Array.from({ length: deal.objetos }, (_, i) => (
+              <span
+                key={i}
+                className={`text-4xl transition-opacity ${i < placed ? 'opacity-100' : 'opacity-25'}`}
+                aria-hidden="true"
+              >
+                {deal.emoji}
+              </span>
+            ))}
+            <span className="ml-1 font-mono tabular-nums font-bold text-[#143329]">
+              {placed} de {deal.objetos} {deal.itemName}
+            </span>
+          </div>
+          {!allPlaced ? (
+            <button
+              type="button"
+              onClick={() => {
+                amazonAudio.playClick();
+                setPlaced((p) => Math.min(deal.objetos, p + 1));
+              }}
+              className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+            >
+              Colocar {deal.objetoLabel} na banca ({placed + 1}ª)
+            </button>
+          ) : (
+            <div className="text-center font-mono tabular-nums text-xl font-bold text-[#1d1710]">
+              {deal.equacao}
+            </div>
+          )}
+        </div>
+
+        {allPlaced && !solved && (
+          <div className="grid grid-cols-3 gap-2.5">
+            {deal.options.map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => {
+                  const correct = value === deal.answer;
+                  onRecordAttempt(correct, showHint);
+                  if (correct) {
+                    amazonAudio.playCorrect();
+                    setSolved(true);
+                  } else {
+                    amazonAudio.playWrong();
+                    setWrong(wrong + 1);
+                    setShowHint(true);
+                  }
+                }}
+                className={`${optionButton} bg-[#fbf7ee] border-[#241d15]/20 hover:border-[#1f8a80] text-[#1d1710]`}
+              >
+                R$ {value}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {wrong > 0 && !solved && (
+          <div className="p-3.5 rounded-lg bg-[#f9e1dc] border border-[#c93b2b]/40 text-sm text-[#7a1f16]">
+            Quase lá! Olhe as {deal.itemName} na banca e tente de novo — sem vergonha, feira boa
+            confere a conta.
+          </div>
+        )}
+
+        {showHint && !solved && (
+          <div className="p-3.5 rounded-lg bg-[#e6f3ee] border border-[#2a7b58]/30 text-sm text-[#173f2e]">
+            <strong>Dica da Dona Raimunda:</strong> {deal.hint}
+          </div>
+        )}
+
+        {solved && (
+          <div className="space-y-3">
+            <div className="p-4 rounded-xl bg-[#dff5e8] border border-[#66c28e] text-base text-[#145938]">
+              <strong>Conta certa!</strong> {deal.explanation}
+            </div>
+            <button
+              type="button"
+              onClick={next}
+              className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+            >
+              {last ? 'Entendi! Fechar a banca' : 'Entendi! Próximo negócio'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** O Acelino volta em Careiro, querendo a banca sem pesar. */
+export function AcelinoCareiroModal({
+  coins,
+  onResolve,
+}: {
+  coins: number;
+  onResolve: (outcome: AcelinoOutcome) => void;
+}) {
+  const [outcome, setOutcome] = useState<AcelinoOutcome | null>(null);
+
+  if (outcome) {
+    return (
+      <div className={shell} role="dialog" aria-modal="true" aria-label="Consequência da escolha em Careiro">
+        <div className={card}>
+          <div className="text-6xl text-center" aria-hidden="true">
+            {outcome.choice === 'atalho' ? '🧺' : '🌅'}
+          </div>
+          <h2
+            className="text-2xl font-bold text-center text-[#1d1710]"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            {outcome.titulo}
+          </h2>
+          <p className="text-base leading-relaxed text-[#2d241b]">{outcome.texto}</p>
+          <div className="p-4 rounded-xl bg-[#ede3cf] border border-[#241d15]/12 text-base">
+            <div className="font-mono tabular-nums">
+              Saldo: R$ {outcome.coinsBefore} → <strong>R$ {outcome.coinsAfter}</strong>
+            </div>
+            <p className="mt-1.5 text-[#4f4234]">{outcome.licao}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onResolve(outcome)}
+            className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+          >
+            Acender o Farol de Careiro
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="Seu Acelino quer a banca sem pesar">
+      <div className={card}>
+        <div className="text-6xl text-center" aria-hidden="true">
+          😎
+        </div>
+        <h2
+          className="text-2xl font-bold text-center text-[#1d1710]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          O Seu Acelino voltou!
+        </h2>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          “Denis, campeão da feira! Compro a banca inteira agora, sem pesar nada, e te pago{' '}
+          <strong>R$ 120 na hora</strong>. Pesar é coisa de gente devagar. Só desta vez!”
+        </p>
+        <p className="text-sm text-[#5b4d3e]">
+          A banca acabou de vender pesado e justo. O que você faz?
+        </p>
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => {
+              amazonAudio.playWrong();
+              setOutcome(resolveAcelinoCareiroChoice('atalho', coins));
+            }}
+            className={`${bigButton} bg-[#f9e1dc] border-2 border-[#c93b2b]/50 text-[#7a1f16] hover:bg-[#f6d2cb]`}
+          >
+            Aceitar o atalho (+R$ 120 agora)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              amazonAudio.playCorrect();
+              setOutcome(resolveAcelinoCareiroChoice('caminho_do_rio', coins));
+            }}
+            className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+          >
+            Não, obrigado. Aqui se pesa e se conta
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function FarolCareiroModal({
+  onContinue,
+  onOpenPage,
+}: {
+  onContinue: () => void;
+  onOpenPage: () => void;
+}) {
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="Farol de Careiro aceso">
+      <div className={card}>
+        <div className="text-6xl text-center" aria-hidden="true">
+          🗼✨
+        </div>
+        <h2
+          className="text-2xl font-bold text-center text-[#1d1710]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          O Farol de Careiro acendeu!
+        </h2>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          Você multiplicou, deu troco certo e calculou o lucro justo. A feira vende pesado e
+          contado de novo. Nova página no seu Atlas: <strong>As Terras de Várzea do Careiro</strong>.
+        </p>
+        <div className="p-4 rounded-xl bg-[#e6f3ee] border border-[#2a7b58]/35 text-base text-[#173f2e]">
+          Faróis acesos: <strong>3 de 6</strong> · A cheia vem em <strong>4 dias</strong>.
+          <br />
+          Próximo farol: <strong>Novo Airão e Anavilhanas</strong>, o tempo do peixe com a Iara.
+        </div>
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={onOpenPage}
+            className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+          >
+            Ver a página nova do Atlas
+          </button>
+          <button
+            type="button"
+            onClick={onContinue}
+            className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+          >
+            Navegar para Novo Airão
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Fase B · Novo Airão: medir, conferir o calendário e decidir com a Iara. */
+export function IaraDefesoModal({
+  onRecordAttempt,
+  onComplete,
+  onClose,
+}: {
+  onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
+  onComplete: (releasedCount: number, rewardCoins: number) => void;
+  onClose: () => void;
+}) {
+  const cases = useMemo(() => generateIaraFishCases(), []);
+  const [stage, setStage] = useState(0);
+  const [step, setStep] = useState<'decidir' | 'conta' | 'explicacao'>('decidir');
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [released, setReleased] = useState(0);
+  const [rewardCoins, setRewardCoins] = useState(0);
+  const fish = cases[stage];
+  const last = stage === cases.length - 1;
+  const rulerMax = Math.max(fish.sizeCm, fish.minSizeCm) + 15;
+
+  const decide = (decision: 'soltar' | 'ficar') => {
+    const correct = decision === fish.correctDecision;
+    onRecordAttempt(correct, false);
+    if (!correct) {
+      amazonAudio.playWrong();
+      setFeedback(
+        decision === 'ficar'
+          ? 'A Iara balança a cabeça: olhe a régua e o calendário do Atlas antes de ficar com ele.'
+          : 'Esse está dentro das regras: medir e conferir também é saber quando pode ficar. Tente de novo.',
+      );
+      return;
+    }
+    amazonAudio.playCorrect();
+    setFeedback(null);
+    if (decision === 'soltar') {
+      setReleased((r) => r + 1);
+      setRewardCoins((c) => c + fish.releaseRewardCoins);
+    }
+    setStep('conta');
+  };
+
+  const answerMath = (value: number) => {
+    const correct = value === fish.mathAnswer;
+    onRecordAttempt(correct, false);
+    if (!correct) {
+      amazonAudio.playWrong();
+      setFeedback('Quase lá! Conte na régua, do tamanho dele até a marca do mínimo.');
+      return;
+    }
+    amazonAudio.playCorrect();
+    setFeedback(null);
+    setStep('explicacao');
+  };
+
+  const next = () => {
+    if (last) {
+      onComplete(released, rewardCoins);
+      return;
+    }
+    setStage(stage + 1);
+    setStep('decidir');
+    setFeedback(null);
+  };
+
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="O tempo do peixe com a Iara">
+      <div className={card}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-[#7b5d33]">
+              Novo Airão e Anavilhanas · Farol 4 de 6
+            </div>
+            <h2
+              className="text-2xl font-bold text-[#1d1710]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              O tempo do peixe com a Iara
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-3 rounded-lg text-sm font-semibold text-[#5c4d3c] hover:bg-[#241d15]/8 cursor-pointer"
+          >
+            Sair
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between text-sm text-[#6a5944]">
+          <span className="font-semibold text-[#1b5e58]">
+            Peixe {stage + 1} de {cases.length} · calendário do Atlas: {MESES_DO_ANO[fish.month - 1]}
+          </span>
+          <span aria-hidden="true">🧜‍♀️</span>
+        </div>
+
+        <div className="text-center space-y-1">
+          <div className="text-6xl" aria-hidden="true">
+            {fish.emoji}
+          </div>
+          <div className="text-xl font-bold text-[#1d1710]">{fish.name}</div>
+        </div>
+
+        {/* Régua visual: tamanho do peixe contra o mínimo da espécie */}
+        <div className="p-4 rounded-xl bg-[#ede3cf] border border-[#241d15]/12 space-y-2">
+          <div className="flex items-center justify-between text-sm font-semibold text-[#2d241b]">
+            <span>Ele mede {fish.sizeCm} cm</span>
+            <span>Mínimo: {fish.minSizeCm} cm</span>
+          </div>
+          <div className="relative h-6 rounded-full bg-[#143329]/15 overflow-hidden">
+            <div
+              className={`h-full rounded-full ${fish.sizeCm >= fish.minSizeCm ? 'bg-[#2a7b58]' : 'bg-[#d97b38]'}`}
+              style={{ width: `${Math.round((fish.sizeCm / rulerMax) * 100)}%` }}
+            />
+            <div
+              className="absolute top-0 bottom-0 w-1 bg-[#c93b2b]"
+              style={{ left: `${Math.round((fish.minSizeCm / rulerMax) * 100)}%` }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="text-xs text-[#5b4d3e]">
+            A linha vermelha é o tamanho mínimo. Defeso dele: {fish.defesoLabel}.
+          </div>
+          {/* Calendário: meses de defeso marcados */}
+          <div className="grid grid-cols-6 gap-1 pt-1" aria-label="Calendário do defeso">
+            {MESES_DO_ANO.map((mes, i) => {
+              const month = i + 1;
+              const inDefeso = fish.defesoMonths.includes(month);
+              const isScenario = month === fish.month;
+              return (
+                <span
+                  key={mes}
+                  className={`px-1 py-1.5 rounded-md text-center text-[11px] font-semibold ${
+                    isScenario
+                      ? 'bg-[#e5a93c] text-[#142019] border-2 border-[#142019]'
+                      : inDefeso
+                        ? 'bg-[#f9e1dc] text-[#7a1f16]'
+                        : 'bg-[#fbf7ee] text-[#5b4d3e]'
+                  }`}
+                >
+                  {mes.slice(0, 3)}
+                </span>
+              );
+            })}
+          </div>
+          <div className="text-xs text-[#5b4d3e]">
+            Mês dourado: o do cenário. Meses rosas: defeso, tempo de reproduzir.
+          </div>
+        </div>
+
+        {step === 'decidir' && (
+          <div className="space-y-3">
+            <p className="text-base text-[#2d241b]">
+              A Iara pergunta: <strong>esse peixe volta para o rio ou fica com você?</strong>
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => decide('soltar')}
+                className={`${bigButton} bg-[#143329] text-[#f6efe2] hover:bg-[#1e4b3d]`}
+              >
+                Soltar com cuidado
+              </button>
+              <button
+                type="button"
+                onClick={() => decide('ficar')}
+                className={`${bigButton} bg-[#fbf7ee] border-2 border-[#241d15]/25 text-[#1d1710] hover:border-[#1f8a80]`}
+              >
+                Ficar com ele
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 'conta' && (
+          <div className="space-y-3">
+            <div className="p-3.5 rounded-lg bg-[#e6f3ee] border border-[#2a7b58]/30 text-base text-[#173f2e]">
+              {fish.decisionExplanation}
+              {fish.correctDecision === 'soltar' &&
+                ` Soltura recompensada: +R$ ${fish.releaseRewardCoins} e selo de Guardião das Águas.`}
+            </div>
+            <p className="text-base font-semibold text-[#1d1710]">{fish.mathQuestion}</p>
+            <div className="grid grid-cols-3 gap-2.5">
+              {fish.mathOptions.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => answerMath(value)}
+                  className={`${optionButton} bg-[#fbf7ee] border-[#241d15]/20 hover:border-[#1f8a80] text-[#1d1710]`}
+                >
+                  {value} cm
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {feedback && (
+          <div className="p-3.5 rounded-lg bg-[#f9e1dc] border border-[#c93b2b]/40 text-sm text-[#7a1f16]">
+            {feedback}
+          </div>
+        )}
+
+        {step === 'explicacao' && (
+          <div className="space-y-3">
+            <div className="p-4 rounded-xl bg-[#dff5e8] border border-[#66c28e] text-base text-[#145938]">
+              <strong>Conta certa!</strong> {fish.mathExplanation}
+            </div>
+            <button
+              type="button"
+              onClick={next}
+              className={`${bigButton} bg-[#e5a93c] text-[#142019] hover:bg-[#f0ba52]`}
+            >
+              {last ? 'Entendi! Acender o farol' : 'Entendi! Próximo peixe'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function FarolNovoAiraoModal({
+  releasedCount,
+  onContinue,
+  onOpenPage,
+}: {
+  releasedCount: number;
+  onContinue: () => void;
+  onOpenPage: () => void;
+}) {
+  return (
+    <div className={shell} role="dialog" aria-modal="true" aria-label="Farol de Novo Airão aceso">
+      <div className={card}>
+        <div className="text-6xl text-center" aria-hidden="true">
+          🗼✨
+        </div>
+        <h2
+          className="text-2xl font-bold text-center text-[#1d1710]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          O Farol de Novo Airão acendeu!
+        </h2>
+        <p className="text-base leading-relaxed text-[#2d241b]">
+          Você mediu na régua, conferiu o calendário e soltou {releasedCount} peixes para crescer
+          e reproduzir. A Iara cantou baixinho entre as ilhas. Nova página no seu Atlas:{' '}
+          <strong>O Boto-Cor-de-Rosa de Novo Airão</strong>.
+        </p>
+        <div className="p-4 rounded-xl bg-[#e6f3ee] border border-[#2a7b58]/35 text-base text-[#173f2e]">
+          Faróis acesos: <strong>4 de 6</strong> · A cheia vem em <strong>3 dias</strong>.
+          <br />
+          Próximo farol: <strong>Itacoatiara</strong>, rota, relógio e combustível com o Curupira.
         </div>
         <div className="space-y-3">
           <button

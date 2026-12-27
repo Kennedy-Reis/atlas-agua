@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   generateCobraGrandeQuestions,
   generateCurupiraFootprints,
@@ -38,31 +38,26 @@ export function GuardianPuzzleModal({
 }: GuardianPuzzleModalProps) {
   const meta = MUNICIPALITIES[municipality];
 
-  // Cobra Grande state
-  const cobraQuestions = useMemo(
-    () => generateCobraGrandeQuestions(ageProfile, adaptiveLevel),
-    [ageProfile, adaptiveLevel],
+  // Desafios gerados uma vez por abertura: o nível adaptativo muda a cada
+  // tentativa e NÃO pode trocar a pergunta no meio da resolução.
+  const [cobraQuestions] = useState(() =>
+    generateCobraGrandeQuestions(ageProfile, adaptiveLevel),
   );
   const [cobraStage, setCobraStage] = useState(0);
   const [cobraSolved, setCobraSolved] = useState(false);
 
   // Curupira state (Stage 0 = Route planning, Stage 1 = Reversed Footprints)
-  const routeChallenge = useMemo(
-    () => generateCurupiraRoutes(ageProfile, adaptiveLevel),
-    [ageProfile, adaptiveLevel],
+  const [routeChallenge] = useState(() =>
+    generateCurupiraRoutes(ageProfile, adaptiveLevel),
   );
-  const footprintChallenge = useMemo(
-    () => generateCurupiraFootprints(ageProfile, adaptiveLevel),
-    [ageProfile, adaptiveLevel],
+  const [footprintChallenge] = useState(() =>
+    generateCurupiraFootprints(ageProfile, adaptiveLevel),
   );
   const [curupiraStage, setCurupiraStage] = useState<0 | 1>(0);
   const [pickedPath, setPickedPath] = useState<Array<'N' | 'S' | 'L' | 'O'>>([]);
 
   // Iara state (Stage 0 = Harmonic Water Crystals, Stage 1 = 4 Pillars Synthesis)
-  const iaraCrystals = useMemo(
-    () => generateIaraCrystals(ageProfile, adaptiveLevel),
-    [ageProfile, adaptiveLevel],
-  );
+  const [iaraCrystals] = useState(() => generateIaraCrystals(ageProfile, adaptiveLevel));
   const [iaraStage, setIaraStage] = useState<0 | 1>(0);
   const [crystalValues, setCrystalValues] = useState<number[]>(() =>
     iaraCrystals.map(() => 1),
