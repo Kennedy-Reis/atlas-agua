@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { MUNICIPALITIES, WORLD_RIVER_POIS, type RiverPoiSpec } from '../data/worldData';
+import {
+  getPoiDock,
+  MUNICIPALITIES,
+  POI_DOCK_LENGTH,
+  POI_DOCK_WIDTH,
+  WORLD_RIVER_POIS,
+  type RiverPoiSpec,
+} from '../data/worldData';
 import type { MunicipalityId, TimeOfDayPreset } from '../types/game';
 import { boxColliders, type CircleCollider } from './collisionLogic';
 import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
@@ -513,10 +520,11 @@ export function buildEnhancedAmazonProps(
 
   // ── 7. Ambient Friendly Ribeirinho River Boats (Living Open-World Traffic) ─
   const friendlyBoats: EnhancedWorldHandles['friendlyBoats'] = [];
+  // These boats have no collision, so their ellipses must stay on open water.
   const trafficRoutes: Array<{ center: [number, number]; rx: number; rz: number; speed: number; color: number }> = [
-    { center: [0, 0], rx: 72, rz: 64, speed: 0.07, color: 0x2b8c7c },
-    { center: [-70, 45], rx: 100, rz: 72, speed: -0.05, color: 0xd97d34 },
-    { center: [55, -35], rx: 105, rz: 72, speed: 0.055, color: 0x386cb0 },
+    { center: [0, 0], rx: 50, rz: 56, speed: 0.09, color: 0x2b8c7c },
+    { center: [-115, -10], rx: 55, rz: 32, speed: -0.09, color: 0xd97d34 },
+    { center: [80, -45], rx: 45, rz: 35, speed: 0.1, color: 0x386cb0 },
   ];
   trafficRoutes.forEach((tr, idx) => {
     const boat = buildFriendlyBoatModel(tr.color);
@@ -827,6 +835,7 @@ export function buildRiverJourneyPois(
     roughness: 0.92,
   });
   const discs = new THREE.InstancedMesh(discGeo, discMat, WORLD_RIVER_POIS.length);
+  discs.name = 'river_poi_land';
   discs.receiveShadow = true;
   WORLD_RIVER_POIS.forEach((poi, i) => {
     dummy.position.set(poi.pos[0], 0.15, poi.pos[1]);
@@ -875,12 +884,8 @@ export function buildRiverJourneyPois(
       });
     }
     // Small wooden dock pointing toward the nearest port route (toward Manaus)
-    const toManaus = Math.atan2(-cx, -cz);
-    dockSpots.push({
-      x: cx + Math.sin(toManaus) * (poi.radius + 1.6),
-      z: cz + Math.cos(toManaus) * (poi.radius + 1.6),
-      rot: toManaus,
-    });
+    const dock = getPoiDock(poi);
+    dockSpots.push({ x: dock.x, z: dock.z, rot: dock.yaw });
   }
 
   const houseGeo = new THREE.BoxGeometry(2.6, 1.9, 2.2);
@@ -942,7 +947,7 @@ export function buildRiverJourneyPois(
   disposables.push(trunkGeo, trunkMat, crownGeo, crownMat);
 
   // Wooden docks + golden discovery buoys
-  const dockGeo = new THREE.BoxGeometry(2.0, 0.28, 5.2);
+  const dockGeo = new THREE.BoxGeometry(POI_DOCK_WIDTH, 0.28, POI_DOCK_LENGTH);
   const dockMat = new THREE.MeshStandardMaterial({ map: textures.woodPlanks, roughness: 0.85 });
   const docks = new THREE.InstancedMesh(dockGeo, dockMat, dockSpots.length);
   dockSpots.forEach((d, i) => {

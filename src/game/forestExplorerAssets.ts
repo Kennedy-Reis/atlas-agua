@@ -204,6 +204,7 @@ export function buildForestPeninsulasAndWildlife(
       roughness: 0.92,
     });
     const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+    rimMesh.name = `forest_rim_${id}`;
     rimMesh.position.set(fx, -0.14, fz);
     rimMesh.receiveShadow = true;
 
@@ -213,6 +214,7 @@ export function buildForestPeninsulasAndWildlife(
     const neckH = Math.max(0.75, getIslandHeightAt(neckX, neckZ).height);
     const neckGeo = new THREE.CylinderGeometry(9.5, 11.2, neckH + 0.4, 20);
     const neckMesh = new THREE.Mesh(neckGeo, lobeMat);
+    neckMesh.name = `forest_neck_${id}`;
     neckMesh.position.set(neckX, (neckH - 0.4) * 0.5, neckZ);
     neckMesh.receiveShadow = true;
 

@@ -66,9 +66,10 @@ import {
 import { buildTradeAndFishingWorld, type TradeWorldHandles } from './tradeWorldAssets';
 import { FishingSceneController } from './fishingSceneController';
 import { FollowCameraRig } from './cameraLogic';
+import { moveBoat, settleBoat, turnBoat, type BoatPlacement } from './boatHullLogic';
+import { getBoatPose, waterHeightAt } from './waterSurface';
 import {
   applyContactDrag,
-  blockedFraction,
   moveWithCollisions,
   resolvePoint,
   type CircleCollider,
@@ -76,7 +77,6 @@ import {
 } from './collisionLogic';
 import { PointerDragTracker } from './pointerDragLogic';
 import {
-  BOAT_MAX_STEP,
   createBoatWorld,
   getWalkZones,
   PLAYER_MAX_STEP,
@@ -326,7 +326,7 @@ export class AmazonWorldEngine {
 
   // Collision worlds: solid props on land, shores on the river
   private propColliders: CircleCollider[] = [];
-  private boatWorld: CollisionWorld = createBoatWorld();
+  private boatWorld: CollisionWorld;
 
   // Camera rig with manual orbit (yaw + pitch)
   private camPos = new THREE.Vector3(0, 24, 58);
@@ -463,6 +463,7 @@ export class AmazonWorldEngine {
       ...this.forestWorld.colliders,
       ...this.tradeWorld.colliders,
     ];
+    this.boatWorld = createBoatWorld(this.rainforest.riverbanks);
     this.fishingController = new FishingSceneController(this.scene);
 
     // Denis & Boat (+ Flashlight & Sucuri Grapple Coil VFX)
@@ -741,6 +742,9 @@ export class AmazonWorldEngine {
       } else if (phase === 'fase4_comboio') {
         p.pos.set(-96 + idx * 36, 0, -128 + idx * 20);
       }
+      // Some patrol points sit on a river islet: start on the water beside it.
+      const spot = settleBoat({ x: p.pos.x, z: p.pos.z, yaw: p.yaw }, this.boatWorld);
+      if (spot) p.pos.set(spot.x, 0, spot.z);
       p.group.position.copy(p.pos);
     });
 
@@ -990,12 +994,11 @@ export class AmazonWorldEngine {
         const pushX = pursuer.pos.x - this.boatPos.x;
         const pushZ = pursuer.pos.z - this.boatPos.z;
         const len = Math.max(0.1, Math.hypot(pushX, pushZ));
-        const pushed = moveWithCollisions(
-          pursuer.pos,
-          { x: pursuer.pos.x + (pushX / len) * 6.5, z: pursuer.pos.z + (pushZ / len) * 6.5 },
-          0,
+        const pushed = moveBoat(
+          { x: pursuer.pos.x, z: pursuer.pos.z, yaw: pursuer.yaw },
+          (pushX / len) * 6.5,
+          (pushZ / len) * 6.5,
           this.boatWorld,
-          BOAT_MAX_STEP,
         );
         pursuer.pos.x = pushed.x;
         pursuer.pos.z = pushed.z;
@@ -1060,13 +1063,18 @@ export class AmazonWorldEngine {
     this.isBoosting = false;
     if (state.mode === 'boat') {
       this.mode = 'boat';
-      const spot = resolvePoint({ x, z }, 0, this.boatWorld);
-      this.boatPos.set(spot.x, 0, spot.z);
-      this.boatYaw = yaw;
+      // Older saves may overlap a shore or a pier; without free water nearby, use the Manaus dock.
+      const { boatDockPosition: dock, boatDockHeading } = MUNICIPALITIES.manaus;
+      const spot = settleBoat({ x, z, yaw }, this.boatWorld) ?? {
+        x: dock[0],
+        z: dock[1],
+        yaw: boatDockHeading,
+      };
+      this.placeBoat(spot);
       this.boat.group.position.copy(this.boatPos);
-      this.boat.group.rotation.set(0, yaw, 0);
+      this.boat.group.rotation.set(0, this.boatYaw, 0);
       this.playerPos.set(spot.x, 1.2, spot.z);
-      this.playerYaw = yaw;
+      this.playerYaw = this.boatYaw;
       if (this.missionTimerSec !== null) this.missionTimerActive = true;
     } else {
       // Dock the boat at the nearest port so boarding stays coherent.
@@ -1495,14 +1503,46 @@ export class AmazonWorldEngine {
     }
   }
 
+  private getBoatPlacement(): BoatPlacement {
+    return { x: this.boatPos.x, z: this.boatPos.z, yaw: this.boatYaw };
+  }
+
+  private placeBoat(boat: BoatPlacement): void {
+    this.boatPos.set(boat.x, 0, boat.z);
+    this.boatYaw = boat.yaw;
+  }
+
   /** Moves the boat along the shores; returns how much of the push was blocked (0..1). */
   private moveBoatBy(dx: number, dz: number): number {
-    const from = { x: this.boatPos.x, z: this.boatPos.z };
-    const intended = { x: from.x + dx, z: from.z + dz };
-    const actual = moveWithCollisions(from, intended, 0, this.boatWorld, BOAT_MAX_STEP);
-    this.boatPos.x = actual.x;
-    this.boatPos.z = actual.z;
-    return blockedFraction(from, intended, actual);
+    const moved = moveBoat(this.getBoatPlacement(), dx, dz, this.boatWorld);
+    this.placeBoat(moved);
+    return moved.blocked;
+  }
+
+  /** Turns the boat without swinging the hull over a shore or pier. */
+  private turnBoatBy(angle: number): void {
+    this.placeBoat(turnBoat(this.getBoatPlacement(), angle, this.boatWorld));
+  }
+
+  /** Sets the boat, and the player when aboard, on the current waves. */
+  private floatBoat(): void {
+    const aboard = this.mode === 'boat';
+    const pose = getBoatPose(
+      {
+        ...this.getBoatPlacement(),
+        speed: aboard ? this.boatSpeed : 0,
+        turnTilt: aboard ? this.boatTurnTilt : 0,
+      },
+      this.elapsed,
+    );
+    const { group, seatAnchor } = this.boat;
+    group.position.set(this.boatPos.x, pose.y, this.boatPos.z);
+    group.rotation.set(pose.pitch, this.boatYaw, pose.roll);
+    if (!aboard) return;
+    this.playerPos.copy(seatAnchor).applyEuler(group.rotation).add(group.position);
+    this.playerYaw = this.boatYaw;
+    this.denis.group.position.copy(this.playerPos);
+    this.denis.group.rotation.copy(group.rotation);
   }
 
   /** Solid props, uncut vines and walkable land around the docked municipality. */
@@ -1762,6 +1802,7 @@ export class AmazonWorldEngine {
 
     // Title screen cinematic golden-hour orbit flyover
     if (this.syncState.screen === 'title') {
+      this.floatBoat();
       const orbitAngle = this.elapsed * 0.11;
       _camGoal.set(
         Math.sin(orbitAngle) * 64,
@@ -1822,20 +1863,9 @@ export class AmazonWorldEngine {
       }
     }
 
-    // Gentle boat buoyancy when docked
-    if (this.mode === 'foot') {
-      this.boat.turboFlame.visible = false;
-      this.boat.group.position.set(
-        this.boatPos.x,
-        Math.sin(this.elapsed * 1.8) * 0.1,
-        this.boatPos.z,
-      );
-      this.boat.group.rotation.set(
-        Math.sin(this.elapsed * 1.4) * 0.03,
-        this.boatYaw,
-        Math.cos(this.elapsed * 1.2) * 0.03,
-      );
-    }
+    // The water keeps moving behind dialogs and at the dock, so the boat does too.
+    if (this.mode === 'foot') this.boat.turboFlame.visible = false;
+    this.floatBoat();
 
     if (this.fishingController.active) {
       this.cameraRigSynced = false;
@@ -1913,7 +1943,8 @@ export class AmazonWorldEngine {
       const z = fb.orbitCenter[1] + Math.sin(a) * fb.orbitRadiusZ;
       const dx = -Math.sin(a) * fb.orbitRadiusX * fb.speed;
       const dz = Math.cos(a) * fb.orbitRadiusZ * fb.speed;
-      fb.group.position.set(x, Math.sin(this.elapsed * 2.0 + fb.phase) * 0.1, z);
+      // The model's hull bottom is just above its origin, so sink it into the water.
+      fb.group.position.set(x, waterHeightAt(x, z, this.elapsed) - 0.3, z);
       fb.group.rotation.y = Math.atan2(dx, dz);
     }
 
@@ -2130,22 +2161,15 @@ export class AmazonWorldEngine {
         if (dist > 6.5 && dist < 85) {
           const nx = dx / dist;
           const nz = dz / dist;
-          const nextX = p.pos.x + nx * pursueSpeed * dt;
-          const nextZ = p.pos.z + nz * pursueSpeed * dt;
-          // Avoid overlapping islands
-          let hitsIsland = false;
-          for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
-            const m = MUNICIPALITIES[id];
-            if (Math.hypot(nextX - m.islandCenter[0], nextZ - m.islandCenter[1]) < m.islandRadius + 3.5) {
-              hitsIsland = true;
-              break;
-            }
-          }
-          if (!hitsIsland) {
-            p.pos.x = nextX;
-            p.pos.z = nextZ;
-          }
-          p.yaw = Math.atan2(nx, nz);
+          const turned = turnBoat(
+            { x: p.pos.x, z: p.pos.z, yaw: p.yaw },
+            Math.atan2(nx, nz) - p.yaw,
+            this.boatWorld,
+          );
+          const step = pursueSpeed * dt;
+          const moved = moveBoat(turned, nx * step, nz * step, this.boatWorld);
+          p.pos.set(moved.x, 0, moved.z);
+          p.yaw = moved.yaw;
         }
 
         // Telegraphed ram/shockwave if close
@@ -2191,7 +2215,7 @@ export class AmazonWorldEngine {
           const pull = this.isBoosting ? 2.2 : 6.2;
           const len = Math.max(0.1, dist);
           this.moveBoatBy((dx / len) * pull * dt, (dz / len) * pull * dt);
-          this.boatYaw += dt * 0.9;
+          this.turnBoatBy(dt * 0.9);
           if (dist < 3.4) {
             this.applyHullDamage(12, -dx, -dz);
           }
@@ -2638,7 +2662,7 @@ export class AmazonWorldEngine {
     this.boatSpeed = THREE.MathUtils.damp(this.boatSpeed, targetSpeed, this.isBoosting ? 4.8 : 3.2, dt);
 
     const turnRate = (Math.abs(this.boatSpeed) > 0.5 ? 1.75 : 0.95) * steer;
-    this.boatYaw += turnRate * dt;
+    this.turnBoatBy(turnRate * dt);
     this.boatTurnTilt = THREE.MathUtils.damp(
       this.boatTurnTilt,
       -steer * (this.isBoosting ? 0.22 : 0.15) * (Math.abs(this.boatSpeed) / Math.max(1, maxSpeed)),
@@ -2660,10 +2684,6 @@ export class AmazonWorldEngine {
       }
     }
 
-    const bob = Math.sin(this.elapsed * 2.5 + this.boatPos.x * 0.08) * 0.14;
-    const pitch = Math.cos(this.elapsed * 2.0) * 0.04 - (this.boatSpeed / 28) * 0.09;
-    this.boat.group.position.set(this.boatPos.x, bob, this.boatPos.z);
-    this.boat.group.rotation.set(pitch, this.boatYaw, this.boatTurnTilt);
     this.boat.propeller.rotation.z += dt * (4 + Math.abs(this.boatSpeed) * 1.1);
 
     this.boat.turboFlame.visible = this.isBoosting;
@@ -2672,11 +2692,6 @@ export class AmazonWorldEngine {
       this.boat.turboFlame.scale.set(1, fScale, 1);
     }
 
-    _vec3A.copy(this.boat.seatAnchor).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.boatYaw);
-    this.playerPos.set(this.boatPos.x + _vec3A.x, bob + _vec3A.y, this.boatPos.z + _vec3A.z);
-    this.playerYaw = this.boatYaw;
-    this.denis.group.position.copy(this.playerPos);
-    this.denis.group.rotation.set(pitch, this.boatYaw, this.boatTurnTilt);
     this.denis.leftLeg.rotation.x = 0;
     this.denis.rightLeg.rotation.x = 0;
 
@@ -2686,11 +2701,11 @@ export class AmazonWorldEngine {
         this.wakeSpawnTimer = this.isBoosting ? 0.045 : 0.075;
         for (const w of this.wakeParticles) {
           if (w.life <= 0) {
-            w.pos.set(
-              this.boatPos.x - Math.sin(this.boatYaw) * 2.9 + (Math.random() - 0.5) * 0.85,
-              0.14,
-              this.boatPos.z - Math.cos(this.boatYaw) * 2.9 + (Math.random() - 0.5) * 0.85,
-            );
+            const wakeX =
+              this.boatPos.x - Math.sin(this.boatYaw) * 2.9 + (Math.random() - 0.5) * 0.85;
+            const wakeZ =
+              this.boatPos.z - Math.cos(this.boatYaw) * 2.9 + (Math.random() - 0.5) * 0.85;
+            w.pos.set(wakeX, waterHeightAt(wakeX, wakeZ, this.elapsed) + 0.14, wakeZ);
             w.life = 1.0;
             break;
           }

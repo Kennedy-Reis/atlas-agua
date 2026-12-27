@@ -44,6 +44,46 @@ export function boxColliders(x: number, z: number, halfX: number, halfZ: number)
   });
 }
 
+/**
+ * Covers a capsule with closely spaced circles. The long side is the local Z
+ * axis turned by `yaw`; `halfLength` includes the round ends. An ellipse with
+ * the same half axes fits inside.
+ */
+export function capsuleColliders(
+  x: number,
+  z: number,
+  yaw: number,
+  r: number,
+  halfLength: number,
+): CircleCollider[] {
+  const reach = Math.max(0, halfLength - r);
+  const count = 1 + Math.ceil((8 * reach) / r);
+  return Array.from({ length: count }, (_, i) => {
+    const along = count === 1 ? 0 : -reach + (2 * reach * i) / (count - 1);
+    return { x: x + Math.sin(yaw) * along, z: z + Math.cos(yaw) * along, r };
+  });
+}
+
+/** Covers a turned rectangle, such as a pier deck: a capsule plus its four corners. */
+export function deckColliders(
+  x: number,
+  z: number,
+  yaw: number,
+  halfWidth: number,
+  halfLength: number,
+): CircleCollider[] {
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  const r = halfWidth * 0.3;
+  const colliders = capsuleColliders(x, z, yaw, halfWidth, halfLength);
+  for (const across of [r - halfWidth, halfWidth - r]) {
+    for (const along of [r - halfLength, halfLength - r]) {
+      colliders.push({ x: x + across * cos + along * sin, z: z - across * sin + along * cos, r });
+    }
+  }
+  return colliders;
+}
+
 /** Closest point of the zone to `p` (returns `p` itself when already inside). */
 function closestPointInZone(p: Point2, zone: WalkZone): Point2 {
   const dx = p.x - zone.x;

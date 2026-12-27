@@ -45,7 +45,7 @@ export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
     islandCenter: [0, 0],
     islandRadius: 21,
     pierPosition: [0, 21],
-    boatDockPosition: [0, 26.5],
+    boatDockPosition: [0, 28.3],
     boatDockHeading: 0,
     accentHex: '#E5A93C',
   },
@@ -61,8 +61,8 @@ export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
     islandCenter: [-190, 135],
     islandRadius: 20,
     pierPosition: [-174, 123],
-    boatDockPosition: [-169, 119],
-    boatDockHeading: -2.35,
+    boatDockPosition: [-168.2, 118.2],
+    boatDockHeading: 2.26,
     accentHex: '#26C6B8',
   },
   novo_airao: {
@@ -77,8 +77,8 @@ export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
     islandCenter: [-155, -185],
     islandRadius: 21,
     pierPosition: [-139, -171],
-    boatDockPosition: [-135, -166],
-    boatDockHeading: -0.78,
+    boatDockPosition: [-133.7, -165.6],
+    boatDockHeading: 0.78,
     accentHex: '#4FA85D',
   },
   parintins: {
@@ -93,8 +93,8 @@ export const MUNICIPALITIES: Record<MunicipalityId, MunicipalityMeta> = {
     islandCenter: [200, 50],
     islandRadius: 23,
     pierPosition: [178, 46],
-    boatDockPosition: [172, 45],
-    boatDockHeading: 1.45,
+    boatDockPosition: [169.7, 47],
+    boatDockHeading: -1.45,
     accentHex: '#D45B3E',
   },
 };
@@ -144,8 +144,22 @@ export interface RiverPoiSpec {
   name: string;
   kind: RiverPoiKind;
   pos: [number, number];
-  /** Raio da ilhazinha decorativa (colisão do barco usa radius + margem). */
+  /** Raio da ilhazinha decorativa (a colisão do barco parte dele). */
   radius: number;
+}
+
+/** Deck size shared by every small river dock, in world units. */
+export const POI_DOCK_WIDTH = 2.0;
+export const POI_DOCK_LENGTH = 5.2;
+
+/** Dock of a river point, facing Manaus: used by the visible model and the collision. */
+export function getPoiDock({ pos: [x, z], radius }: RiverPoiSpec): {
+  x: number;
+  z: number;
+  yaw: number;
+} {
+  const yaw = Math.atan2(-x, -z);
+  return { x: x + Math.sin(yaw) * (radius + 1.6), z: z + Math.cos(yaw) * (radius + 1.6), yaw };
 }
 
 /**

@@ -7,8 +7,9 @@ import {
   WORLD_RIVER_POIS,
 } from '../data/worldData';
 import type { MunicipalityId } from '../types/game';
-import { boxColliders, type CircleCollider } from './collisionLogic';
+import { boxColliders, capsuleColliders, type CircleCollider } from './collisionLogic';
 import { MUNICIPALITY_BIOMES } from './survivalLogic';
+import { WATER_HEIGHT_GLSL } from './waterSurface';
 import { keepInteractivePointsClear } from './worldCollision';
 
 export interface ProceduralTexturePack {
@@ -274,10 +275,7 @@ export function createDualRiverWater(isSoftwareGl: boolean): {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
-        float w1 = sin(wp.x * 0.075 + wp.z * 0.03 + uTime * 1.5) * 0.14;
-        float w2 = cos(wp.z * 0.095 - wp.x * 0.04 - uTime * 1.2) * 0.11;
-        float w3 = sin((wp.x * 0.05 - wp.z * 0.06) + uTime * 0.85) * 0.08;
-        transformed.y += w1 + w2 + w3;
+        transformed.y += ${WATER_HEIGHT_GLSL};
         vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       );
 
@@ -485,6 +483,8 @@ export interface BoatRig {
 
 export function buildAmazonBoatModel(textures: ProceduralTexturePack): BoatRig {
   const group = new THREE.Group();
+  // Heading first, so that pitch and roll stay on the hull's own axes.
+  group.rotation.order = 'YXZ';
 
   const hullMat = new THREE.MeshStandardMaterial({
     map: textures.woodPlanks,
@@ -1264,10 +1264,13 @@ export function buildMunicipalityLandmarks(
 
 export function buildRainforestInstances(scene: THREE.Scene): {
   colliders: CircleCollider[];
+  /** Footprints of the hills at the edge of the map, which stop boats. */
+  riverbanks: CircleCollider[];
   dispose: () => void;
 } {
   const disposables: Array<{ dispose: () => void }> = [];
   const colliders: CircleCollider[] = [];
+  const riverbanks: CircleCollider[] = [];
 
   // Stylized Amazonian canopy trees (trunk + layered crown instanced)
   const treeCoords: Array<{ x: number; y: number; z: number; scale: number; tint: number }> = [];
@@ -1325,11 +1328,23 @@ export function buildRainforestInstances(scene: THREE.Scene): {
     const bz = Math.sin(ang) * dist;
     const scaleX = 1.0 + seeded(idx++) * 0.8;
     const scaleZ = 0.8 + seeded(idx++) * 0.7;
+    const scaleY = 0.85 + seeded(idx++) * 0.7;
     dummy.position.set(bx, 0.6, bz);
     dummy.rotation.set(0, ang, 0);
-    dummy.scale.set(scaleX, 0.85 + seeded(idx++) * 0.7, scaleZ);
+    dummy.scale.set(scaleX, scaleY, scaleZ);
     dummy.updateMatrix();
     banks.setMatrixAt(b, dummy.matrix);
+    // Radius of the sloping cylinder 0.2 below the mean water level.
+    const shore = 16 + 7 * (0.5 + 0.8 / (3.8 * scaleY));
+    riverbanks.push(
+      ...capsuleColliders(
+        bx,
+        bz,
+        scaleX > scaleZ ? ang + Math.PI / 2 : ang,
+        shore * Math.min(scaleX, scaleZ),
+        shore * Math.max(scaleX, scaleZ),
+      ),
+    );
 
     // Dense overlapping rainforest cluster atop each perimeter riverbank
     for (let t = 0; t < 5; t++) {
@@ -1344,6 +1359,7 @@ export function buildRainforestInstances(scene: THREE.Scene): {
       });
     }
   }
+  banks.name = 'riverbanks';
   banks.instanceMatrix.needsUpdate = true;
   banks.computeBoundingSphere();
   scene.add(banks);
@@ -1453,6 +1469,7 @@ export function buildRainforestInstances(scene: THREE.Scene): {
 
   return {
     colliders: keepInteractivePointsClear(colliders),
+    riverbanks,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },
