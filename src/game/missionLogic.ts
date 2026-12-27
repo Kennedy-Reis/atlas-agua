@@ -7,7 +7,7 @@ import type {
 
 export interface MissionPhaseMeta {
   id: MissionPhaseId;
-  chapterNumber: number; // 1..5, 0 for free roam
+  chapterNumber: number; // 1..5, 0 outside the campaign
   chapterName: string;
   title: string;
   shortObjective: string;
@@ -161,8 +161,23 @@ export const MISSION_PHASES: Record<MissionPhaseId, MissionPhaseMeta> = {
     targetCount: 1,
     isActionPhase: false,
   },
+  itacoatiara_chase: {
+    id: 'itacoatiara_chase',
+    chapterNumber: 0,
+    chapterName: 'História · Itacoatiara',
+    title: 'Fuga até o Uatumã',
+    shortObjective: 'Cruze os 6 portais em 60 segundos e entregue o remédio no Uatumã',
+    actionHint: 'Use o Turbo nas retas e o Pulso para afastar as lanchas da Veloz',
+    municipality: 'parintins',
+    rewardCoins: 40,
+    rewardRespect: 80,
+    timeLimitSec: 60,
+    targetCount: 6,
+    isActionPhase: true,
+  },
 };
 
+/** Replayable campaign order. The story chase is not here: it runs only inside the story. */
 export const PHASE_SEQUENCE: MissionPhaseId[] = [
   'fase1_porto',
   'fase1_corrida',
@@ -285,6 +300,7 @@ export function computeWantedStars(
 ): 0 | 1 | 2 | 3 {
   if (phase === 'fase4_comboio') return 3;
   if (phase === 'fase5_megadraga') return 3;
+  if (phase === 'itacoatiara_chase') return 2;
   if (phase === 'fase3_bloqueio') return activeHostilesNearby > 0 || recentAlertTimer > 0 ? 2 : 1;
   if (phase === 'fase2_interceptar') return recentAlertTimer > 0 ? 2 : activeHostilesNearby > 0 ? 1 : 0;
   return activeHostilesNearby > 0 && recentAlertTimer > 0 ? 1 : 0;
@@ -334,8 +350,50 @@ export function getMissionWaypoints(phase: MissionPhaseId): Array<[number, numbe
         [128, 22],
         [172, 45],
       ];
+    case 'itacoatiara_chase':
+      // Itacoatiara [82,80] -> around the Uatumã community [132,6], ending at its dock
+      return [
+        [140, 96],
+        [152, 50],
+        [158, 6],
+        [140, -44],
+        [96, -40],
+        [112, 0],
+      ];
     default:
       return [];
+  }
+}
+
+export interface MissionStart {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+/** Starting point of phases that do not begin at a municipality dock. */
+export function getMissionStart(phase: MissionPhaseId): MissionStart | null {
+  // Open water off Itacoatiara, bow at the first gate.
+  return phase === 'itacoatiara_chase' ? { x: 104, z: 84, yaw: 1.25 } : null;
+}
+
+export interface PursuerSetup {
+  /** One starting point per boat; the engine has two. */
+  starts: [[number, number], [number, number]];
+  speed: number;
+}
+
+/** Boats that hunt the player during a phase; null when nobody does. */
+export function getPursuerSetup(phase: MissionPhaseId): PursuerSetup | null {
+  switch (phase) {
+    case 'fase3_bloqueio':
+      return { starts: [[-112, -138], [-86, -168]], speed: 13.8 };
+    case 'fase4_comboio':
+      return { starts: [[-96, -128], [-60, -108]], speed: 16.5 };
+    case 'itacoatiara_chase':
+      return { starts: [[80, 104], [100, 110]], speed: 16.5 };
+    default:
+      return null;
   }
 }
 

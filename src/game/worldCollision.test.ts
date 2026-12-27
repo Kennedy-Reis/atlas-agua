@@ -28,7 +28,13 @@ import {
 } from './boatHullLogic';
 import { isPointFree, moveWithCollisions, type CollisionWorld, type Point2 } from './collisionLogic';
 import { buildForestPeninsulasAndWildlife } from './forestExplorerAssets';
-import { getMissionTargets, getMissionWaypoints } from './missionLogic';
+import {
+  computeBoatStats,
+  getMissionStart,
+  getMissionTargets,
+  getMissionWaypoints,
+  getPursuerSetup,
+} from './missionLogic';
 import {
   buildIslandMesh,
   buildMunicipalityLandmarks,
@@ -429,7 +435,7 @@ test('docks, gates, targets and river crates can be reached by boat', () => {
       ...point(MUNICIPALITIES[id].boatDockPosition),
       range: 8,
     })),
-    ...(['fase1_corrida', 'fase4_comboio'] as const).flatMap((phase) =>
+    ...(['fase1_corrida', 'fase4_comboio', 'itacoatiara_chase'] as const).flatMap((phase) =>
       getMissionWaypoints(phase).map((gate) => ({
         name: `${phase} gate ${gate}`,
         ...point(gate),
@@ -449,6 +455,42 @@ test('docks, gates, targets and river crates can be reached by boat', () => {
       `${goal.name} cannot be reached by boat`,
     );
   }
+});
+
+test('the story chase starts on open water, with the pursuers out of ramming range', () => {
+  const start = getMissionStart('itacoatiara_chase')!;
+  assert.ok(isPointFree(start, HULL_REACH, boatWorld), 'player start');
+  for (const [x, z] of getPursuerSetup('itacoatiara_chase')!.starts) {
+    assert.ok(isPointFree({ x, z }, HULL_REACH, boatWorld), `pursuer at ${x}, ${z}`);
+    assert.ok(Math.hypot(x - start.x, z - start.z) > 20, `pursuer at ${x}, ${z} is too close`);
+  }
+});
+
+test('the basic boat, fully loaded and without turbo, can finish the story chase in time', (t) => {
+  // Same steering and acceleration as updateBoatMovement; the pursuers are not simulated.
+  const dt = 1 / 30;
+  const { maxSpeed } = computeBoatStats({ engineLevel: 1, hullLevel: 1, sonarLevel: 1 }, 1);
+  let boat: BoatPlacement = getMissionStart('itacoatiara_chase')!;
+  let speed = 0;
+  let elapsed = 0;
+  for (const [x, z] of getMissionWaypoints('itacoatiara_chase')) {
+    while (Math.hypot(boat.x - x, boat.z - z) >= 7.8) {
+      const bearing = Math.atan2(x - boat.x, z - boat.z) - boat.yaw;
+      const error = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+      const throttle = Math.abs(error) > 0.6 ? 0.4 : 1;
+      speed = THREE.MathUtils.damp(speed, maxSpeed * throttle, 3.2, dt);
+      boat = turnBoat(boat, Math.max(-1.75 * dt, Math.min(1.75 * dt, error)), boatWorld);
+      const step = speed * dt;
+      boat = moveBoat(boat, Math.sin(boat.yaw) * step, Math.cos(boat.yaw) * step, boatWorld);
+      for (const { pos, radius } of enhanced.whirlpools) {
+        assert.ok(Math.hypot(boat.x - pos.x, boat.z - pos.z) > radius + 3.2, 'whirlpool on the route');
+      }
+      elapsed += dt;
+      assert.ok(elapsed < 60, `out of time before gate ${x}, ${z}`);
+    }
+  }
+  t.diagnostic(`perfect steering finishes in ${elapsed.toFixed(1)}s`);
+  assert.ok(elapsed < 40, `too tight for a child: ${elapsed.toFixed(1)}s with perfect steering`);
 });
 
 test('ambient river traffic never crosses land', () => {
