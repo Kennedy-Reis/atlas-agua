@@ -36,6 +36,12 @@ export function TouchControls({
   const inputRef = useRef<VirtualInput>({ x: 0, y: 0, boost: false });
   const stickRef = useRef<HTMLDivElement | null>(null);
   const activePointer = useRef<number | null>(null);
+  // The parent passes a new callback on every render; the ref keeps effects stable.
+  const onInputRef = useRef(onInput);
+
+  useEffect(() => {
+    onInputRef.current = onInput;
+  }, [onInput]);
 
   useEffect(() => {
     const mq = window.matchMedia('(pointer: coarse)');
@@ -49,20 +55,17 @@ export function TouchControls({
     };
   }, []);
 
-  const emit = useCallback(
-    (patch: Partial<VirtualInput>) => {
-      inputRef.current = { ...inputRef.current, ...patch };
-      onInput(inputRef.current);
-    },
-    [onInput],
-  );
+  const emit = useCallback((patch: Partial<VirtualInput>) => {
+    inputRef.current = { ...inputRef.current, ...patch };
+    onInputRef.current(inputRef.current);
+  }, []);
 
-  // Ao desmontar (modal abre, troca de tela), zera o movimento.
+  // Zero the movement only on unmount (modal opens, screen changes).
   useEffect(
     () => () => {
-      onInput({ x: 0, y: 0, boost: false });
+      onInputRef.current({ x: 0, y: 0, boost: false });
     },
-    [onInput],
+    [],
   );
 
   const handleStick = (clientX: number, clientY: number) => {
@@ -83,7 +86,8 @@ export function TouchControls({
     emit({ x: dx / RADIUS, y: -dy / RADIUS });
   };
 
-  const releaseStick = () => {
+  const releaseStick = (pointerId: number) => {
+    if (activePointer.current !== pointerId) return;
     activePointer.current = null;
     setKnob({ x: 0, y: 0 });
     emit({ x: 0, y: 0 });
@@ -101,6 +105,8 @@ export function TouchControls({
           aria-label={mode === 'boat' ? 'Joystick para navegar' : 'Joystick para andar'}
           className="pointer-events-auto relative w-[128px] h-[128px] rounded-full bg-[#0b1c17]/55 border-2 border-[#f6efe2]/35 touch-none select-none"
           onPointerDown={(e) => {
+            // A second finger on the stick must not take over from the first.
+            if (activePointer.current !== null && activePointer.current !== e.pointerId) return;
             activePointer.current = e.pointerId;
             (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
             handleStick(e.clientX, e.clientY);
@@ -108,8 +114,8 @@ export function TouchControls({
           onPointerMove={(e) => {
             if (activePointer.current === e.pointerId) handleStick(e.clientX, e.clientY);
           }}
-          onPointerUp={releaseStick}
-          onPointerCancel={releaseStick}
+          onPointerUp={(e) => releaseStick(e.pointerId)}
+          onPointerCancel={(e) => releaseStick(e.pointerId)}
         >
           <div
             className="absolute left-1/2 top-1/2 w-[56px] h-[56px] rounded-full bg-[#e5a93c]/90 border-2 border-[#fff0b3] shadow-lg"
