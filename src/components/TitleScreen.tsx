@@ -62,6 +62,7 @@ export function TitleScreen({
   onDelete,
 }: TitleScreenProps) {
   const [confirmingDelete, setConfirmingDelete] = useState<SlotId | null>(null);
+  const newStoryYear = AGE_PROFILES.find((p) => p.id === ageProfile)?.ageRange;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -142,7 +143,10 @@ export function TitleScreen({
                     <div className="text-sm font-semibold text-[#f6efe2]">História {slot.slotId}</div>
                     {slot.status === 'ready' && <SlotSummary save={slot.save} />}
                     {slot.status === 'empty' && (
-                      <div className="text-xs text-[#cfe0d8]/85">Espaço livre</div>
+                      // The year picker may be below the fold, so its value shows where it applies.
+                      <div className="text-xs text-[#cfe0d8]/85">
+                        Espaço livre{newStoryYear ? ` · ${newStoryYear}` : ''}
+                      </div>
                     )}
                     {slot.status === 'unreadable' && (
                       <div className="text-xs text-[#ffcf6b]">
@@ -225,7 +229,7 @@ export function TitleScreen({
           <div className="text-xs font-medium text-[#d7ccb5]">
             Ano escolar para novas histórias (nas histórias salvas, a troca fica na pausa)
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Ano escolar">
+          <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Ano escolar">
             {AGE_PROFILES.map((p) => {
               const active = ageProfile === p.id;
               return (
@@ -247,7 +251,7 @@ export function TitleScreen({
                   <div className="text-xs font-mono tabular-nums text-[#e5a93c] mt-0.5">
                     {p.ageRange}
                   </div>
-                  <div className="text-[11px] text-[#cfe0d8]/85 mt-1 leading-snug">
+                  <div className="hidden sm:block text-[11px] text-[#cfe0d8]/85 mt-1 leading-snug">
                     {p.focus}
                   </div>
                 </button>

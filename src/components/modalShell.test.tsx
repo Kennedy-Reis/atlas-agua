@@ -3,11 +3,37 @@ import { test } from 'node:test';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { formatBRL } from '../data/format';
+import { EXPEDITION_ITEMS } from '../data/worldData';
+import { isMandatoryModal } from '../game/backLogic';
 import { DEFAULT_GEAR, getMarketPrice, TRADE_ITEM_ORDER } from '../game/economyLogic';
-import type { AdaptiveState } from '../types/game';
+import type { AdaptiveState, LiveTelemetry, ModalType } from '../types/game';
+import { AtlasModal } from './AtlasModal';
+import { BoatPrepModal } from './BoatPrepModal';
 import { DialogueModal } from './DialogueModal';
+import { FishingOverlay } from './FishingOverlay';
+import { GuardianPuzzleModal } from './GuardianPuzzleModal';
+import { InventoryModal } from './InventoryModal';
 import { MarketModal } from './MarketModal';
 import { GameOverModal, PauseModal, VictoryModal } from './PauseVictoryModals';
+import {
+  AcelinoCareiroModal,
+  AcelinoModal,
+  AcelinoParintinsModal,
+  FarolCareiroModal,
+  FarolEncontroModal,
+  FarolItacoatiaraModal,
+  FarolNovoAiraoModal,
+  FarolParintinsModal,
+  FeiraJustaModal,
+  FestaParintinsModal,
+  FinalAtlasModal,
+  HoldChallengeModal,
+  IaraDefesoModal,
+  RotaCurupiraModal,
+  StoryIntroModal,
+} from './StoryModals';
+import { TutorialOverlay } from './TutorialOverlay';
+import { WorkshopModal } from './WorkshopModal';
 
 const noop = () => {};
 const ADAPTIVE: AdaptiveState = {
@@ -75,19 +101,282 @@ const dialogue = (
   <DialogueModal speakerId="dona_raimunda" seals={SEALS} onClose={noop} onTriggerAction={noop} />
 );
 
-const CLOSE_BUTTON = /<button[^>]*aria-label="Fechar"[^>]*class="[^"]*\bh-12 w-12 shrink-0\b/;
-/** Everything rendered after the scrollable body starts. */
-const bodyOf = (html: string) => html.slice(html.indexOf('overflow-y-auto'));
+const boatPrep = (selectedIds: string[]) => (
+  <BoatPrepModal
+    ageProfile="cartografo_9_11"
+    adaptiveLevel={1}
+    initialSelectedIds={selectedIds}
+    onClose={noop}
+    onConfirmExpedition={noop}
+  />
+);
+const guardian = (municipality: 'careiro' | 'novo_airao' | 'parintins') => (
+  <GuardianPuzzleModal
+    municipality={municipality}
+    ageProfile="cartografo_9_11"
+    adaptiveLevel={1}
+    seals={SEALS}
+    onRecordAttempt={noop}
+    onCompleteSeal={noop}
+    onClose={noop}
+  />
+);
+const workshop = (coins: number, notice: string | null = null) => (
+  <WorkshopModal
+    coins={coins}
+    respect={10}
+    upgrades={{ engineLevel: 1, hullLevel: 1, sonarLevel: 1 }}
+    cargoRatio={0.2}
+    hullHp={40}
+    maxHullHp={100}
+    fuel={50}
+    maxFuel={100}
+    foodCount={1}
+    antidoteCount={1}
+    notice={notice}
+    onBuyUpgrade={noop}
+    onBuySurvivalSupply={noop}
+    onRepairAndRefuel={noop}
+    onClose={noop}
+  />
+);
+const inventory = (notice: string | null = null) => (
+  <InventoryModal
+    municipality="manaus"
+    timeOfDay="manha"
+    coins={100}
+    currentCargoKg={12}
+    maxCargoKg={30}
+    selectedExpeditionItemIds={['bussola_solar']}
+    inventory={{ fish_jaraqui: 2 }}
+    gear={DEFAULT_GEAR}
+    foodCount={1}
+    antidoteCount={1}
+    baitCount={0}
+    isPoisoned={false}
+    notice={notice}
+    onEatInventoryItem={noop}
+    onUseFood={noop}
+    onUseAntidote={noop}
+    onClose={noop}
+  />
+);
+const atlas = (pageId?: string) => (
+  <AtlasModal
+    initialTab={pageId ? 'pages' : 'missions'}
+    initialPageId={pageId}
+    missionPhase="livre"
+    completedPhases={[]}
+    collectedPageIds={pageId ? [pageId] : []}
+    seals={SEALS}
+    trackedMunicipality="manaus"
+    telemetry={{ playerX: 0, playerZ: 0 } as LiveTelemetry}
+    notice={null}
+    onTrackMunicipality={noop}
+    onSelectReplayPhase={noop}
+    onClose={noop}
+  />
+);
 
-test('every dismissible dialog has a 48px close button outside the scrollable body', () => {
-  const dialogs: Record<string, ReactElement> = { market, pause, victory, dialogue };
-  for (const [name, dialog] of Object.entries(dialogs)) {
-    const html = renderToStaticMarkup(dialog);
+const calculation = {
+  ageProfile: 'cartografo_9_11',
+  onRecordAttempt: noop,
+  onComplete: noop,
+  onClose: noop,
+} as const;
+const lighthouse = { onContinue: noop, onOpenPage: noop };
+const choice = { coins: 100, onResolve: noop };
+
+/**
+ * One of every dialog, so a new modal type does not compile without joining the
+ * rules. Fishing is not one: it is an overlay on the live 3D scene.
+ */
+const DIALOGS: Record<Exclude<ModalType, 'fishing'>, ReactElement> = {
+  market,
+  pause,
+  victory,
+  gameover: gameOver,
+  dialogue,
+  boat_prep: boatPrep([]),
+  guardian_puzzle: guardian('careiro'),
+  workshop: workshop(100),
+  inventory: inventory(),
+  atlas: atlas(),
+  hold_challenge: (
+    <HoldChallengeModal onRecordAttempt={noop} onSolved={noop} onContinue={noop} onClose={noop} />
+  ),
+  feira_justa: <FeiraJustaModal {...calculation} />,
+  iara_defeso: <IaraDefesoModal onRecordAttempt={noop} onComplete={noop} onClose={noop} />,
+  rota_curupira: <RotaCurupiraModal {...calculation} />,
+  festa_parintins: <FestaParintinsModal {...calculation} />,
+  farol_encontro: <FarolEncontroModal {...lighthouse} />,
+  farol_careiro: <FarolCareiroModal {...lighthouse} />,
+  farol_novo_airao: <FarolNovoAiraoModal {...lighthouse} releasedCount={2} />,
+  farol_itacoatiara: <FarolItacoatiaraModal {...lighthouse} />,
+  farol_parintins: <FarolParintinsModal {...lighthouse} />,
+  story_intro: <StoryIntroModal onDone={noop} />,
+  acelino: <AcelinoModal {...choice} />,
+  acelino_careiro: <AcelinoCareiroModal {...choice} />,
+  acelino_parintins: <AcelinoParintinsModal {...choice} />,
+  final_atlas: (
+    <FinalAtlasModal
+      feitos={{ farois: 6, peixesSoltos: 2, escolhasCaminhoDoRio: 3, paginasDoAtlas: 6, respeito: 90 }}
+      onRioLivre={noop}
+    />
+  ),
+};
+
+/** Browse-only panels: each card has its own action, so there is no primary one to pin. */
+const WITHOUT_FOOTER: ReadonlySet<string> = new Set(['market', 'inventory', 'atlas']);
+
+const CLOSE_BUTTON = /<button[^>]*aria-label="Fechar"[^>]*class="[^"]*\bh-12 w-12 shrink-0\b/;
+
+/** Splits a dialog into what stays pinned and what scrolls. */
+function slots(dialog: ReactElement) {
+  // React marks the seams between text nodes with empty comments.
+  const html = renderToStaticMarkup(dialog).replaceAll('<!-- -->', '');
+  const body = html.indexOf('journal-scroll');
+  const feedback = html.indexOf('data-slot="feedback"');
+  const footer = html.indexOf('data-slot="footer"');
+  assert.ok(body > 0 && feedback > body, 'the feedback slot comes after the scrollable body');
+  if (footer !== -1) assert.ok(footer > feedback, 'the feedback is right above the footer');
+  return {
+    html,
+    top: html.slice(0, body),
+    body: html.slice(body, feedback),
+    feedback: html.slice(feedback, footer === -1 ? undefined : footer),
+    footer: footer === -1 ? '' : html.slice(footer),
+  };
+}
+
+test('every dialog uses the shell; only mandatory steps have no close button', () => {
+  for (const [name, dialog] of Object.entries(DIALOGS)) {
+    const { html, top } = slots(dialog);
     assert.match(html, /role="dialog" aria-modal="true"/, name);
-    assert.match(html, CLOSE_BUTTON, name);
-    assert.match(html, /overflow-y-auto/, name);
-    assert.doesNotMatch(bodyOf(html), /aria-label="Fechar"/, name);
+    if (isMandatoryModal(name as ModalType)) {
+      assert.doesNotMatch(html, /aria-label="Fechar"/, name);
+    } else {
+      assert.match(top, CLOSE_BUTTON, name);
+      assert.equal(html.split('aria-label="Fechar"').length, 2, name);
+    }
   }
+});
+
+test('the primary action is pinned in the footer', () => {
+  for (const [name, dialog] of Object.entries(DIALOGS)) {
+    if (!WITHOUT_FOOTER.has(name)) assert.match(slots(dialog).footer, /<button/, name);
+  }
+  assert.match(slots(<TutorialOverlay onDone={noop} />).footer, />Próximo</);
+  assert.match(slots(<TutorialOverlay onDone={noop} />).top, CLOSE_BUTTON);
+  for (const municipality of ['careiro', 'parintins'] as const) {
+    assert.match(slots(guardian(municipality)).footer, /<button/, municipality);
+  }
+});
+
+test('an overloaded clipboard shows totals, reasons and a disabled confirm without scrolling', () => {
+  const { top, feedback, footer } = slots(boatPrep(EXPEDITION_ITEMS.map((i) => i.id)));
+  assert.match(top, /83 \/ 42 kg/);
+  assert.match(top, /passou 41 kg do limite/);
+  assert.match(top, /110 \/ 70/);
+  assert.match(top, /passou 40 moedas do limite/);
+  assert.match(feedback, /data-tone="error"[^>]*>[^<]*sobrecarregado em 41 kg/);
+  assert.match(feedback, /data-tone="error"[^>]*>[^<]*orçamento em 40 moedas/);
+  assert.match(footer, /<button[^>]*disabled=""[^>]*>Confirmar carga/);
+});
+
+test('the clipboard explains what is missing and enables confirm once the load is valid', () => {
+  const empty = slots(boatPrep([]));
+  assert.match(empty.feedback, /data-tone="warning"[^>]*>Faltam instrumentos essenciais/);
+  assert.match(empty.footer, /disabled=""/);
+
+  const essentials = EXPEDITION_ITEMS.filter((i) => i.essential).map((i) => i.id);
+  const noExtra = slots(boatPrep(essentials));
+  assert.match(noExtra.feedback, /data-tone="warning"[^>]*>Inclua pelo menos 1/);
+  assert.match(noExtra.footer, /disabled=""/);
+
+  const valid = slots(boatPrep([...essentials, 'maraca_festiva']));
+  assert.match(valid.top, /31 \/ 42 kg/);
+  assert.match(valid.feedback, /data-tone="success"/);
+  assert.doesNotMatch(valid.footer, /disabled=""/);
+});
+
+test('clipboard cards are toggles without prose; descriptions open on demand', () => {
+  const { body } = slots(boatPrep(['bussola_solar']));
+  assert.equal(body.match(/aria-pressed="true"/g)?.length, 1);
+  assert.equal(body.match(/aria-pressed=/g)?.length, EXPEDITION_ITEMS.length);
+  const [cards, details] = body.split('<details');
+  for (const item of EXPEDITION_ITEMS) {
+    assert.ok(cards.includes(item.name), item.id);
+    assert.ok(!cards.includes(item.description), item.id);
+    assert.ok(details.includes(item.description), item.id);
+  }
+});
+
+test('limits stay pinned above the scrolling choices', () => {
+  assert.match(slots(inventory()).top, /12 \/ 30 kg/);
+  assert.match(slots(market).top, /Carga [^<]*30/);
+  assert.match(slots(workshop(100)).top, /40 \/ 100/);
+  assert.match(slots(DIALOGS.hold_challenge).top, /Limite de peso do porão/);
+});
+
+test('results of an action appear inside the dialog, since it covers the HUD toast', () => {
+  assert.match(slots(workshop(100, 'Melhoria instalada!')).feedback, /Melhoria instalada!/);
+  assert.match(slots(inventory('Vida e Fome já estão cheias!')).feedback, /já estão cheias!/);
+});
+
+test('a purchase out of reach says how much it takes', () => {
+  assert.match(slots(workshop(0)).footer, /disabled=""[^>]*>Reparar Casco \+ Tanque: precisa de R\$ 25/);
+  assert.match(slots(workshop(0)).body, /Precisa de R\$ 20/);
+});
+
+test('an Atlas page opened directly offers the way back to the index', () => {
+  assert.match(slots(atlas('page_curupira')).top, /Todas as páginas/);
+  assert.doesNotMatch(slots(atlas()).top, /Todas as páginas/);
+});
+
+test('the catch card keeps the full-load warning next to the pinned actions', () => {
+  const html = renderToStaticMarkup(
+    <FishingOverlay
+      fishing={{
+        active: true,
+        spotId: 'spot',
+        spotLabel: 'Deck',
+        waterType: 'rio',
+        municipality: 'manaus',
+        phase: 'caught',
+        tension: 0,
+        redZoneRatio: 0,
+        slackRatio: 0,
+        distanceM: 1,
+        startDistanceM: 10,
+        fishPulling: false,
+        isReeling: false,
+        fishJumping: false,
+        escapeReason: null,
+        caughtFishId: 'fish_jaraqui',
+        caughtQty: 1,
+        caughtSizeCm: 30,
+        cleanCaptureBonus: false,
+      }}
+      timeOfDay="manha"
+      gear={DEFAULT_GEAR}
+      baitCount={0}
+      useBait={false}
+      currentCargoKg={30}
+      maxCargoKg={30}
+      onToggleUseBait={noop}
+      onCast={noop}
+      onSetReeling={noop}
+      onKeepFish={noop}
+      onEatFishNow={noop}
+      onRetry={noop}
+      onExit={noop}
+    />,
+  );
+  const pinned = html.slice(html.indexOf('data-slot="footer"'));
+  assert.match(pinned, /Carga cheia/);
+  assert.match(pinned, /data-testid="fishing-eat-btn"/);
+  assert.match(html, /max-h-\[62dvh\]/);
 });
 
 test('game over is a mandatory choice: both actions, no close button', () => {
