@@ -41,6 +41,8 @@ test('mandatory choices and the ending stay open', () => {
     'story_intro',
     'acelino',
     'acelino_careiro',
+    'chase_briefing',
+    'chase_lost',
     'acelino_parintins',
     'farol_parintins',
     'final_atlas',

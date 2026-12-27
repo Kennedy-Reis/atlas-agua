@@ -5,10 +5,12 @@ import {
   canPurchaseUpgrade,
   computeBoatStats,
   computeWantedStars,
+  getMissionStart,
   getMissionTargets,
   getMissionWaypoints,
   getNextMissionPhase,
   getPhaseAfterGuardianSeal,
+  getPursuerSetup,
   getRankTitle,
   MISSION_PHASES,
   PHASE_SEQUENCE,
@@ -80,6 +82,25 @@ test('action phases expose deterministic waypoints and targets matching targetCo
   assert.equal(getMissionTargets('fase2_interceptar').length, MISSION_PHASES.fase2_interceptar.targetCount);
   assert.equal(getMissionTargets('fase3_bloqueio').length, MISSION_PHASES.fase3_bloqueio.targetCount);
   assert.equal(getMissionTargets('fase5_megadraga').length, MISSION_PHASES.fase5_megadraga.targetCount);
+});
+
+test('the story chase has 6 gates, 60 seconds and two boats, outside the replayable campaign', () => {
+  const chase = MISSION_PHASES.itacoatiara_chase;
+  assert.equal(chase.targetCount, 6);
+  assert.equal(chase.timeLimitSec, 60);
+  assert.equal(getMissionWaypoints('itacoatiara_chase').length, chase.targetCount);
+  assert.equal(getPursuerSetup('itacoatiara_chase')?.starts.length, 2);
+  assert.ok(getMissionStart('itacoatiara_chase'));
+  assert.deepEqual([chase.rewardCoins, chase.rewardRespect], [40, 80]);
+  assert.ok(!PHASE_SEQUENCE.includes('itacoatiara_chase'));
+  assert.equal(computeWantedStars('itacoatiara_chase', 0, 0), 2);
+});
+
+test('only the phases with a chase have pursuers', () => {
+  const hunted = (Object.keys(MISSION_PHASES) as Array<keyof typeof MISSION_PHASES>).filter(
+    (phase) => getPursuerSetup(phase) !== null,
+  );
+  assert.deepEqual(hunted, ['fase3_bloqueio', 'fase4_comboio', 'itacoatiara_chase']);
 });
 
 test('rank titles progress smoothly with respect', () => {

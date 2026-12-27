@@ -19,6 +19,8 @@ import {
   AcelinoCareiroModal,
   AcelinoModal,
   AcelinoParintinsModal,
+  ChaseBriefingModal,
+  ChaseLostModal,
   FarolCareiroModal,
   FarolEncontroModal,
   FarolItacoatiaraModal,
@@ -208,6 +210,8 @@ const DIALOGS: Record<Exclude<ModalType, 'fishing'>, ReactElement> = {
   feira_justa: <FeiraJustaModal {...calculation} />,
   iara_defeso: <IaraDefesoModal onRecordAttempt={noop} onComplete={noop} onClose={noop} />,
   rota_curupira: <RotaCurupiraModal {...calculation} />,
+  chase_briefing: <ChaseBriefingModal onStart={noop} />,
+  chase_lost: <ChaseLostModal reason="timer" onRetry={noop} />,
   festa_parintins: <FestaParintinsModal {...calculation} />,
   farol_encontro: <FarolEncontroModal {...lighthouse} />,
   farol_careiro: <FarolCareiroModal {...lighthouse} />,
@@ -384,6 +388,29 @@ test('game over is a mandatory choice: both actions, no close button', () => {
   assert.doesNotMatch(html, /aria-label="Fechar"/);
   assert.match(html, /Melhorar no Estaleiro/);
   assert.match(html, /Voltar ao início da perseguição/);
+});
+
+/** Text of the only paragraph in a dialog body, split into sentences. */
+function sentences(dialog: ReactElement): string[] {
+  const paragraphs = [...slots(dialog).body.matchAll(/<p [^>]*>(.*?)<\/p>/g)];
+  assert.equal(paragraphs.length, 1, 'short dialog: a single paragraph');
+  return paragraphs[0][1].replace(/<[^>]+>/g, '').match(/[^.!?]+[.!?]/g) ?? [];
+}
+
+test('losing the chase is two sentences and one way on, for either reason', () => {
+  for (const reason of ['hull', 'timer'] as const) {
+    const dialog = <ChaseLostModal reason={reason} onRetry={noop} />;
+    const { html, footer } = slots(dialog);
+    assert.equal(sentences(dialog).length, 2, reason);
+    assert.equal(html.match(/<button/g)?.length, 1, reason);
+    assert.match(footer, />Voltar ao início da perseguição</, reason);
+  }
+});
+
+test('the chase briefing is short and states gates and time', () => {
+  assert.ok(sentences(DIALOGS.chase_briefing).length <= 2);
+  assert.match(slots(DIALOGS.chase_briefing).body, /6 portais em 60 segundos/);
+  assert.match(slots(DIALOGS.chase_briefing).footer, />Começar a perseguição</);
 });
 
 test('the market offers a quotes tab above the list and keeps every price in the page', () => {

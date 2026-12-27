@@ -86,8 +86,10 @@ import {
 import {
   computeBoatStats,
   computeWantedStars,
+  getMissionStart,
   getMissionTargets,
   getMissionWaypoints,
+  getPursuerSetup,
   MISSION_PHASES,
 } from './missionLogic';
 import {
@@ -505,7 +507,7 @@ export class AmazonWorldEngine {
     this.sonicRingMesh.visible = false;
     this.scene.add(this.sonicRingMesh);
 
-    // Pre-build 2 pursuer patrol speedboats (activated during Phases 3 & 4 chases)
+    // Pre-build 2 pursuer patrol speedboats (activated by getPursuerSetup)
     for (let i = 0; i < 2; i++) {
       const grp = buildPirateBoatModel();
       grp.visible = false;
@@ -729,19 +731,15 @@ export class AmazonWorldEngine {
       });
     });
 
-    // Activate patrol pursuer speedboats during Phase 3 (Novo Airão siege) and Phase 4 (Convoy chase)
-    const wantPursuers = phase === 'fase3_bloqueio' || phase === 'fase4_comboio';
+    // Activate the pursuer speedboats in the phases that have a chase
+    const pursuit = getPursuerSetup(phase);
     this.pursuers.forEach((p, idx) => {
-      p.active = wantPursuers;
-      p.group.visible = wantPursuers;
+      p.active = pursuit !== null;
+      p.group.visible = pursuit !== null;
       p.stunTimer = 0;
       p.telegraphTimer = 0;
       p.attackCooldown = 3.2 + idx * 1.8;
-      if (phase === 'fase3_bloqueio') {
-        p.pos.set(-112 + idx * 26, 0, -138 - idx * 30);
-      } else if (phase === 'fase4_comboio') {
-        p.pos.set(-96 + idx * 36, 0, -128 + idx * 20);
-      }
+      if (pursuit) p.pos.set(pursuit.starts[idx][0], 0, pursuit.starts[idx][1]);
       // Some patrol points sit on a river islet: start on the water beside it.
       const spot = settleBoat({ x: p.pos.x, z: p.pos.z, yaw: p.yaw }, this.boatWorld);
       if (spot) p.pos.set(spot.x, 0, spot.z);
@@ -941,8 +939,13 @@ export class AmazonWorldEngine {
                 ? 'novo_airao'
                 : 'parintins';
       const m = MUNICIPALITIES[startMunicipality];
-      this.boatPos.set(m.boatDockPosition[0], 0, m.boatDockPosition[1]);
-      this.boatYaw = m.boatDockHeading;
+      this.placeBoat(
+        getMissionStart(phase) ?? {
+          x: m.boatDockPosition[0],
+          z: m.boatDockPosition[1],
+          yaw: m.boatDockHeading,
+        },
+      );
       this.boatSpeed = 0;
       this.mode = 'boat';
       this.cameraRig.resetView();
@@ -2063,6 +2066,8 @@ export class AmazonWorldEngine {
         this.currentWaypointIndex++;
         if (this.currentWaypointIndex >= this.activeWaypoints.length) {
           this.missionTimerActive = false;
+          // Already won: a hit before the next phase is built must not count as a defeat.
+          this.failTriggeredForPhase = true;
           this.checkpointGate.visible = false;
           this.callbacks.onActionPhaseCompleted(this.syncState.missionPhase);
         } else {
@@ -2139,7 +2144,8 @@ export class AmazonWorldEngine {
       }
     }
 
-    // 3. Pursuer Patrol Boats (Chasers during Phases 3 & 4)
+    // 3. Pursuer Patrol Boats
+    const pursueSpeed = getPursuerSetup(this.syncState.missionPhase)?.speed ?? 0;
     for (const p of this.pursuers) {
       if (!p.active) continue;
       const beacon = p.group.getObjectByName('enemyBeacon');
@@ -2157,7 +2163,6 @@ export class AmazonWorldEngine {
         const dx = this.boatPos.x - p.pos.x;
         const dz = this.boatPos.z - p.pos.z;
         const dist = Math.max(0.01, Math.hypot(dx, dz));
-        const pursueSpeed = this.syncState.missionPhase === 'fase4_comboio' ? 16.5 : 13.8;
         if (dist > 6.5 && dist < 85) {
           const nx = dx / dist;
           const nz = dz / dist;

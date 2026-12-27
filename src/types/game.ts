@@ -56,7 +56,9 @@ export type MissionPhaseId =
   | 'fase4_comboio'
   | 'fase5_megadraga'
   | 'fase5_coracao'
-  | 'livre';
+  | 'livre'
+  /** Story chase from Itacoatiara to Uatumã: only while it runs, never saved. */
+  | 'itacoatiara_chase';
 
 export type FishRarity = 'comum' | 'incomum' | 'raro' | 'lendario';
 
@@ -132,12 +134,16 @@ export interface ForageSpotSpec {
 export type StoryPendingStep =
   | 'acelino'
   | 'acelino_careiro'
+  | 'chase_briefing'
   | 'acelino_parintins'
   | 'farol_parintins'
   | 'final_atlas';
 
 export interface StoryState {
-  /** Reopened whenever the player is back in the game with no dialog open. */
+  /**
+   * Reopened whenever the player is back in the game with no dialog open.
+   * The chase briefing stays pending until the chase is won.
+   */
   pendingStep: StoryPendingStep | null;
   introSeen: boolean;
   atlasReceived: boolean;
@@ -168,6 +174,7 @@ export type ActiveModal =
   | { type: 'iara_defeso' }
   | { type: 'farol_novo_airao' }
   | { type: 'rota_curupira' }
+  | { type: 'chase_lost'; reason: 'hull' | 'timer' }
   | { type: 'farol_itacoatiara' }
   | { type: 'festa_parintins' }
   | { type: 'dialogue'; targetId: string }

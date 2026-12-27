@@ -9,9 +9,9 @@ import {
   shouldRecordHoldAttempt,
   solveHold,
 } from '../game/holdLogic';
+import { MISSION_PHASES } from '../game/missionLogic';
 import {
   buildUltimaPagina,
-  direcaoDaPegada,
   FAROIS_DA_ROTA,
   generateFeiraJustaDeals,
   generateFestaChallenges,
@@ -19,6 +19,7 @@ import {
   generatePegadasSequence,
   generateRotaChallenges,
   MESES_DO_ANO,
+  nextFootprintIndex,
   resolveAcelinoCareiroChoice,
   resolveAcelinoChoice,
   resolveAcelinoParintinsChoice,
@@ -1013,7 +1014,7 @@ function useChallengeSteps({
   };
 }
 
-/** Fase C · Itacoatiara: planejar a rota e escapar da Veloz seguindo o Curupira. */
+/** Itacoatiara: plan the route, then read the Curupira's reversed footprints. The chase comes next. */
 export function RotaCurupiraModal({
   ageProfile,
   onRecordAttempt,
@@ -1027,10 +1028,9 @@ export function RotaCurupiraModal({
 }) {
   const challenges = useMemo(() => generateRotaChallenges(ageProfile), [ageProfile]);
   const pegadas = useMemo(() => generatePegadasSequence(), []);
-  const [phase, setPhase] = useState<'contas' | 'perseguicao'>('contas');
+  const [phase, setPhase] = useState<'plan' | 'footprints'>('plan');
   const [pegadaIndex, setPegadaIndex] = useState(0);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [escaped, setEscaped] = useState(false);
+  const [missed, setMissed] = useState(false);
   const { arm, guarded } = useDoubleTapGuard();
   const pegada = pegadas[pegadaIndex];
   const steps = useChallengeSteps({
@@ -1039,28 +1039,22 @@ export function RotaCurupiraModal({
     onRecordAttempt,
     onComplete: () => {
       arm();
-      setPhase('perseguicao');
+      setPhase('footprints');
     },
-    completeLabel: 'Plano pronto! Navegar',
+    completeLabel: 'Plano pronto! Seguir as pegadas',
   });
 
   const chooseDirection = (direction: PegadaDirecao) => {
-    if (direction !== direcaoDaPegada(pegada)) {
+    const next = nextFootprintIndex(pegadas, pegadaIndex, direction);
+    const repeated = next === pegadaIndex;
+    setMissed(repeated);
+    if (repeated) {
       amazonAudio.playWrong();
-      setPegadaIndex(0);
-      setFeedback(
-        'A lancha da Veloz encostou! Você voltou ao início da perseguição. Lembre: os pés do Curupira são virados para trás — a pegada aponta para o lado contrário do caminho.',
-      );
       return;
     }
     amazonAudio.playCorrect();
-    setFeedback(null);
-    if (pegadaIndex === pegadas.length - 1) {
-      arm();
-      setEscaped(true);
-    } else {
-      setPegadaIndex(pegadaIndex + 1);
-    }
+    if (next === pegadas.length) onComplete();
+    else setPegadaIndex(next);
   };
 
   const shell = {
@@ -1069,19 +1063,20 @@ export function RotaCurupiraModal({
     onClose,
   };
 
-  if (phase === 'contas') {
+  if (phase === 'plan') {
     return (
       <StoryDialog
         {...shell}
         headerAside={steps.progress}
-        bodyKey={`contas-${steps.stage}`}
+        bodyKey={`plan-${steps.stage}`}
         feedback={steps.feedback}
         footer={steps.footer}
       >
         {steps.stage === 0 && (
           <p className="text-sm leading-relaxed text-[#2d241b]">
-            Remédio e material escolar para a comunidade, antes da chuva. O Curupira embaralha as
-            pegadas de quem corta caminho: <strong>planeje antes de acelerar</strong>.
+            Remédio e material escolar para a comunidade do Uatumã, antes da chuva. O Curupira
+            embaralha as pegadas de quem corta caminho:{' '}
+            <strong>planeje antes de acelerar</strong>.
           </p>
         )}
         {steps.body}
@@ -1089,34 +1084,14 @@ export function RotaCurupiraModal({
     );
   }
 
-  if (escaped) {
-    return (
-      <StoryDialog
-        {...shell}
-        bodyKey="escaped"
-        footer={
-          <button type="button" onClick={guarded(onComplete)} className={goldButton}>
-            Acender o Farol de Itacoatiara
-          </button>
-        }
-      >
-        <BigEmoji>🌧️🛶</BigEmoji>
-        <FeedbackNote tone="success">
-          Você leu as pegadas invertidas, a lancha da Veloz ficou presa no banco de areia do furo e
-          o remédio chegou antes da chuva. <strong>Planejar venceu a pressa.</strong>
-        </FeedbackNote>
-      </StoryDialog>
-    );
-  }
-
   return (
     <StoryDialog
       {...shell}
-      bodyKey="perseguicao"
+      bodyKey="footprints"
       status={
         <div
           className="relative h-7 rounded-full bg-[#143329]/15 overflow-hidden"
-          aria-label={`Perseguição: ${pegadaIndex} de ${pegadas.length} pegadas`}
+          aria-label={`Trilha do Curupira: ${pegadaIndex} de ${pegadas.length} pegadas`}
         >
           <div
             className="h-full bg-[#2a7b58] transition-all"
@@ -1127,7 +1102,13 @@ export function RotaCurupiraModal({
           </span>
         </div>
       }
-      feedback={feedback && <FeedbackNote tone="error">{feedback}</FeedbackNote>}
+      feedback={
+        missed && (
+          <FeedbackNote tone="error">
+            Por aí não! Olhe a mesma pegada e vire para o lado contrário.
+          </FeedbackNote>
+        )
+      }
       footer={
         <>
           <button
@@ -1155,12 +1136,63 @@ export function RotaCurupiraModal({
           A pegada aponta para a <strong>{pegada}</strong>. Para onde você vira o barco?
         </p>
       </div>
-      <p className="text-sm font-bold text-[#7a1f16]">
-        🚤💨 A lancha da Veloz do Rio vem atrás, querendo te empurrar pelo furo!
-      </p>
       <p className="text-sm text-[#5b4d3e]">
         Siga as pegadas do Curupira. Os pés dele são virados para trás: a pegada aponta para o lado{' '}
         <strong>contrário</strong> do caminho certo.
+      </p>
+    </StoryDialog>
+  );
+}
+
+/** Mandatory: also where a reload in the middle of the chase brings the player back. */
+export function ChaseBriefingModal({ onStart }: { onStart: () => void }) {
+  const { guarded } = useDoubleTapGuard({ armedOnMount: true });
+  const { targetCount, timeLimitSec } = MISSION_PHASES.itacoatiara_chase;
+  return (
+    <StoryDialog
+      title="A Veloz do Rio vem atrás!"
+      eyebrow="Itacoatiara · Farol 5 de 6"
+      footer={
+        <button type="button" onClick={guarded(onStart)} className={goldButton}>
+          Começar a perseguição
+        </button>
+      }
+    >
+      <BigEmoji>🚤💨</BigEmoji>
+      <p className="text-base leading-relaxed text-[#2d241b]">
+        Leve o remédio até a comunidade do Uatumã: são{' '}
+        <strong>
+          {targetCount} portais em {timeLimitSec} segundos
+        </strong>
+        . Duas lanchas querem te parar, e o Pulso Sônico afasta as duas.
+      </p>
+    </StoryDialog>
+  );
+}
+
+/** Mandatory, with a single way on: the chase restarts and the route plan is not asked again. */
+export function ChaseLostModal({
+  reason,
+  onRetry,
+}: {
+  reason: 'hull' | 'timer';
+  onRetry: () => void;
+}) {
+  const { guarded } = useDoubleTapGuard({ armedOnMount: true });
+  return (
+    <StoryDialog
+      title={reason === 'hull' ? 'As lanchas te cercaram' : 'A chuva chegou primeiro'}
+      footer={
+        <button type="button" onClick={guarded(onRetry)} className={goldButton}>
+          Voltar ao início da perseguição
+        </button>
+      }
+    >
+      <BigEmoji>{reason === 'hull' ? '🚤🛶' : '🌧️🛶'}</BigEmoji>
+      <p className="text-base leading-relaxed text-[#2d241b]">
+        {reason === 'hull'
+          ? 'A Veloz do Rio bateu demais no casco, e o Curupira puxou seu barco de volta para Itacoatiara. O casco está consertado e o plano da rota continua valendo.'
+          : 'O tempo acabou antes do Uatumã, e o Curupira guiou seu barco de volta para Itacoatiara. O remédio está seco e o plano da rota continua valendo.'}
       </p>
     </StoryDialog>
   );
@@ -1180,8 +1212,8 @@ export function FarolItacoatiaraModal(props: FarolModalProps) {
         </>
       }
     >
-      Você calculou tempo, fração do tanque e comparou rotas: o mais curto nem sempre é o mais
-      rápido. Nova página no seu Atlas: <strong>O Curupira e as Pegadas Invertidas</strong>.
+      O remédio chegou ao Uatumã antes da chuva: planejar venceu a pressa. Nova página no seu
+      Atlas: <strong>O Curupira e as Pegadas Invertidas</strong>.
     </LighthouseDialog>
   );
 }

@@ -38,6 +38,7 @@ export const DEFAULT_STORY_STATE: StoryState = {
 const PENDING_STEPS: readonly StoryPendingStep[] = [
   'acelino',
   'acelino_careiro',
+  'chase_briefing',
   'acelino_parintins',
   'farol_parintins',
   'final_atlas',
@@ -476,9 +477,9 @@ export function generateIaraFishCases(rng: () => number = Math.random): IaraFish
 // Levar remédio e material escolar a uma comunidade antes da chuva.
 // Três contas que nascem do planejamento: tempo = distância ÷ velocidade,
 // fração do tanque e comparação de rotas (o caminho mais curto, contra a
-// correnteza, pode demorar mais e gastar mais). Depois, a perseguição:
-// a lancha da Veloz do Rio vem atrás e as pegadas invertidas do Curupira
-// mostram a saída — errar a sequência volta ao início da perseguição.
+// correnteza, pode demorar mais e gastar mais).
+// Then the Curupira's reversed footprints show the way out (a wrong one is
+// simply tried again), and the 3D chase to the Uatumã community starts.
 
 export interface RotaChallenge {
   id: 'tempo' | 'tanque' | 'rota';
@@ -560,7 +561,7 @@ export function generateRotaChallenges(
   ];
 }
 
-/** Perseguição das pegadas invertidas: a pegada aponta para um lado, o caminho vai para o outro. */
+/** Reversed footprints: the print points one way and the path goes the other. */
 export type PegadaDirecao = 'esquerda' | 'direita';
 
 export function generatePegadasSequence(
@@ -573,6 +574,15 @@ export function generatePegadasSequence(
 /** A direção certa é o contrário da pegada do Curupira. */
 export function direcaoDaPegada(pegada: PegadaDirecao): PegadaDirecao {
   return pegada === 'esquerda' ? 'direita' : 'esquerda';
+}
+
+/** Footprint to read next: a wrong turn repeats the same one and never loses progress. */
+export function nextFootprintIndex(
+  footprints: PegadaDirecao[],
+  index: number,
+  turn: PegadaDirecao,
+): number {
+  return turn === direcaoDaPegada(footprints[index]) ? index + 1 : index;
 }
 
 // ── Fase C · Parintins: repartir a festa dos dois bois ──────────────────

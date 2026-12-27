@@ -21,6 +21,8 @@ import {
   AcelinoCareiroModal,
   AcelinoModal,
   AcelinoParintinsModal,
+  ChaseBriefingModal,
+  ChaseLostModal,
   FarolCareiroModal,
   FarolEncontroModal,
   FarolItacoatiaraModal,
@@ -192,6 +194,13 @@ export default function App() {
 
   const [screen, setScreen] = useState<GameScreen>(() => (autostart ? 'playing' : 'title'));
   const [modal, setModal] = useState<ActiveModal>(null);
+  /**
+   * Story chase: 0 while it is not running, then the number of the current try.
+   * Never saved, so a reload finds only the pending briefing and starts over.
+   */
+  const [chaseAttempt, setChaseAttempt] = useState(0);
+  const activePhase: MissionPhaseId =
+    chaseAttempt > 0 ? 'itacoatiara_chase' : expedition.missionPhase;
   const compact = useCompactMode();
   // null = untouched: the routes dock follows the compact flag until the player toggles it.
   const [dockOverride, setDockOverride] = useState<boolean | null>(null);
@@ -236,7 +245,7 @@ export default function App() {
         ? 'title'
         : modal?.type === 'pause'
           ? 'paused'
-          : modal?.type === 'gameover' || modal?.type === 'victory'
+          : modal?.type === 'gameover' || modal?.type === 'chase_lost' || modal?.type === 'victory'
             ? 'gameover'
             : 'playing';
     document.body.dataset.state = state;
@@ -350,12 +359,12 @@ export default function App() {
       gear: expedition.gear,
       trackedMunicipality: expedition.trackedMunicipality,
       heartAwakened: expedition.heartAwakened,
-      missionPhase: expedition.missionPhase,
+      missionPhase: activePhase,
       upgrades: expedition.upgrades,
       timeOfDay: expedition.timeOfDay,
       ageProfile: expedition.ageProfile,
     }),
-    [screen, modal, expedition, currentCargoKg, effectiveMaxCargoKg],
+    [screen, modal, expedition, activePhase, currentCargoKg, effectiveMaxCargoKg],
   );
   const engineInputRef = useRef({ sync: engineSyncState, position: expedition.playerPosition });
   engineInputRef.current = { sync: engineSyncState, position: expedition.playerPosition };
@@ -367,10 +376,13 @@ export default function App() {
 
   // A pending story step reopens on its own: after a reload, when resuming the
   // slot, or when closing the Atlas page opened from that step.
+  // The chase briefing waits while the chase itself is running.
   const pendingStep = expedition.story?.pendingStep ?? null;
   useLayoutEffect(() => {
-    if (screen === 'playing' && modal === null && pendingStep) setModal({ type: pendingStep });
-  }, [screen, modal, pendingStep]);
+    if (screen === 'playing' && modal === null && pendingStep && chaseAttempt === 0) {
+      setModal({ type: pendingStep });
+    }
+  }, [screen, modal, pendingStep, chaseAttempt]);
 
   const openStoryStep = (step: StoryPendingStep) => {
     setExpedition((prev) => ({
@@ -469,8 +481,44 @@ export default function App() {
     [showToast, expedition.story],
   );
 
+  /** Starts the story chase, or restarts it from the beginning, always with a full tank. */
+  const startChase = () => {
+    amazonAudio.playClick();
+    setExpedition((prev) => ({ ...prev, fuel: prev.maxFuel }));
+    setChaseAttempt((n) => n + 1);
+    setModal(null);
+  };
+
+  /** The medicine reached Uatumã: the Itacoatiara lighthouse lights up and the route goes on to Parintins. */
+  const handleChaseWon = useCallback(() => {
+    const { rewardCoins, rewardRespect } = MISSION_PHASES.itacoatiara_chase;
+    amazonAudio.playMissionPassed();
+    setChaseAttempt(0);
+    setExpedition((prev) => ({
+      ...prev,
+      coins: prev.coins + rewardCoins,
+      respect: prev.respect + rewardRespect,
+      fuel: prev.maxFuel,
+      trackedMunicipality: 'parintins',
+      story: {
+        ...DEFAULT_STORY_STATE,
+        ...prev.story,
+        farolItacoatiaraAceso: true,
+        pendingStep: null,
+      },
+      collectedPageIds: prev.collectedPageIds.includes('page_curupira')
+        ? prev.collectedPageIds
+        : [...prev.collectedPageIds, 'page_curupira'],
+    }));
+    setModal({ type: 'farol_itacoatiara' });
+  }, []);
+
   const handleActionPhaseCompleted = useCallback(
     (phase: MissionPhaseId) => {
+      if (phase === 'itacoatiara_chase') {
+        handleChaseWon();
+        return;
+      }
       const meta = MISSION_PHASES[phase];
       const nextPhase = getNextMissionPhase(phase);
       const nextMeta = MISSION_PHASES[nextPhase];
@@ -496,11 +544,15 @@ export default function App() {
         rewardRespect: meta.rewardRespect,
       });
     },
-    [showMissionBanner],
+    [showMissionBanner, handleChaseWon],
   );
 
   const handleActionPhaseFailed = useCallback((reason: 'hull' | 'timer', phase: MissionPhaseId) => {
     amazonAudio.playWrong();
+    if (phase === 'itacoatiara_chase') {
+      setModal({ type: 'chase_lost', reason });
+      return;
+    }
     setModal({
       type: 'gameover',
       reason,
@@ -807,13 +859,21 @@ export default function App() {
     }
   }, [engineSyncState]);
 
+  // Runs after the sync above, so the engine already knows it is in the chase.
+  useEffect(() => {
+    if (chaseAttempt === 0) return;
+    engineRef.current?.enterBoat();
+    engineRef.current?.retryCurrentPhase();
+  }, [chaseAttempt]);
+
   // Fase C: chegar navegando a Itacoatiara abre a rota do Curupira.
   // Fechar a tela não reabre na hora: só depois de sair e voltar ao porto.
   const rotaDismissedRef = useRef(false);
   useEffect(() => {
     const story = expedition.story;
     if (screen !== 'playing' || modal !== null) return;
-    if (!story?.farolNovoAiraoAceso || story.farolItacoatiaraAceso) return;
+    // With the briefing pending the plan is already solved, and the chase starts right here.
+    if (!story?.farolNovoAiraoAceso || story.farolItacoatiaraAceso || story.pendingStep) return;
     const dist = Math.hypot(telemetry.playerX - 82, telemetry.playerZ - 80);
     if (dist > 42) {
       rotaDismissedRef.current = false;
@@ -976,6 +1036,7 @@ export default function App() {
     if (slotId !== null) writeActiveSlotId(saveStorage, slotId);
     engineLoadPendingRef.current = true;
     rotaDismissedRef.current = false;
+    setChaseAttempt(0);
 
     // Until the engine reports, effects must not see the previous story's position.
     const position = next.playerPosition;
@@ -1027,6 +1088,7 @@ export default function App() {
   const handleSwitchStory = () => {
     saveBeforeLeaving();
     setActiveSlotId(null);
+    setChaseAttempt(0);
     setModal(null);
     setShowTutorial(false);
     setScreen('title');
@@ -1234,27 +1296,6 @@ export default function App() {
         : [...prev.collectedPageIds, 'page_boto_anavilhanas'],
     }));
     setModal({ type: 'farol_novo_airao' });
-  };
-
-  // Fase C · Itacoatiara: rota planejada e perseguição vencida, farol acende.
-  const handleRotaComplete = () => {
-    amazonAudio.playMissionPassed();
-    setExpedition((prev) => ({
-      ...prev,
-      coins: prev.coins + 40,
-      respect: prev.respect + 80,
-      fuel: prev.maxFuel,
-      trackedMunicipality: 'parintins',
-      story: {
-        ...DEFAULT_STORY_STATE,
-        ...prev.story,
-        farolItacoatiaraAceso: true,
-      },
-      collectedPageIds: prev.collectedPageIds.includes('page_curupira')
-        ? prev.collectedPageIds
-        : [...prev.collectedPageIds, 'page_curupira'],
-    }));
-    setModal({ type: 'farol_itacoatiara' });
   };
 
   // Fase C · Parintins: festa repartida, Acelino fecha o arco, último farol.
@@ -1550,6 +1591,10 @@ export default function App() {
   };
 
   const handleSelectReplayPhase = (phase: MissionPhaseId) => {
+    if (chaseAttempt > 0) {
+      showToast('Termine a perseguição até o Uatumã antes de repetir uma fase.');
+      return;
+    }
     amazonAudio.playClick();
     setExpedition((prev) => ({
       ...prev,
@@ -1708,7 +1753,7 @@ export default function App() {
         <GameHUD
           compact={compact}
           telemetry={telemetry}
-          missionPhase={expedition.missionPhase}
+          missionPhase={activePhase}
           coins={expedition.coins}
           respect={expedition.respect}
           seals={expedition.seals}
@@ -1843,9 +1888,13 @@ export default function App() {
         <RotaCurupiraModal
           ageProfile={expedition.ageProfile}
           onRecordAttempt={handleRecordMathAttempt}
-          onComplete={handleRotaComplete}
+          onComplete={() => openStoryStep('chase_briefing')}
           onClose={closeModal}
         />
+      )}
+      {modal?.type === 'chase_briefing' && <ChaseBriefingModal onStart={startChase} />}
+      {modal?.type === 'chase_lost' && (
+        <ChaseLostModal reason={modal.reason} onRetry={startChase} />
       )}
       {modal?.type === 'farol_itacoatiara' && (
         <FarolItacoatiaraModal

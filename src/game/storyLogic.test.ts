@@ -14,9 +14,11 @@ import {
   generateFestaChallenges,
   generatePegadasSequence,
   generateRotaChallenges,
+  nextFootprintIndex,
   resolveAcelinoCareiroChoice,
   resolveAcelinoChoice,
   resolveAcelinoParintinsChoice,
+  restoreStoryState,
 } from './storyLogic';
 import { evaluateCatchLegality } from './economyLogic';
 
@@ -173,6 +175,23 @@ test('pegadas invertidas: direção certa é o contrário da pegada', () => {
   const seq = generatePegadasSequence(seededRng(3));
   assert.equal(seq.length, 4);
   assert.ok(seq.every((d) => d === 'esquerda' || d === 'direita'));
+});
+
+test('a wrong turn repeats the same footprint; a right one moves on', () => {
+  const footprints = ['esquerda', 'direita', 'esquerda'] as const;
+  assert.equal(nextFootprintIndex([...footprints], 1, 'direita'), 1);
+  assert.equal(nextFootprintIndex([...footprints], 1, 'esquerda'), 2);
+  assert.equal(nextFootprintIndex([...footprints], 2, 'direita'), footprints.length);
+});
+
+test('a save made during the chase reopens its briefing', () => {
+  const story = {
+    ...DEFAULT_STORY_STATE,
+    farolNovoAiraoAceso: true,
+    pendingStep: 'chase_briefing' as const,
+  };
+  const saved = JSON.parse(JSON.stringify({ missionPhase: 'livre', story }));
+  assert.equal(restoreStoryState(saved).pendingStep, 'chase_briefing');
 });
 
 test('festa de Parintins: divisão, área e proporcional com os dois bois', () => {

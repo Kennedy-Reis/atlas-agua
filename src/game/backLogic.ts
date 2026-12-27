@@ -26,6 +26,8 @@ const MANDATORY_MODALS: ReadonlySet<ModalType> = new Set<ModalType>([
   'story_intro',
   'acelino',
   'acelino_careiro',
+  'chase_briefing',
+  'chase_lost',
   'acelino_parintins',
   'farol_parintins',
   'final_atlas',
