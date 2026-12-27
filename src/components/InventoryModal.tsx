@@ -65,8 +65,8 @@ export function InventoryModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/74">
-      <div className="w-full max-w-3xl max-h-[88vh] overflow-hidden flex flex-col bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl">
+    <div className="fixed inset-0 z-30 flex items-center justify-center safe-pad [--pad:1rem] bg-[#071410]/74">
+      <div className="w-full max-w-3xl max-h-[min(88vh,100%)] overflow-hidden flex flex-col bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#241d15]/12 bg-[#efe5d2]">
           <div>

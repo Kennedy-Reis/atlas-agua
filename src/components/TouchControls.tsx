@@ -82,8 +82,7 @@ export function TouchControls({
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-20 pointer-events-none" aria-label="Controles de toque">
-      {/* pb-[92px] keeps the thumbs above the HUD bottom row (radar and quick actions) */}
-      <div className="flex items-end justify-between gap-3 px-3 pb-[92px]">
+      <div className="flex items-end justify-between gap-3 safe-thumbs">
         {/* Joystick */}
         <div
           ref={stickRef}

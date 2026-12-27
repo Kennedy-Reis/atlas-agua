@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Only rect, circle, polygon and polyline with inline colors: scripts/iconPng.ts renders this file to PNG. -->
+  <rect x="0" y="0" width="512" height="512" fill="#0d221c" />
+  <circle cx="256" cy="256" r="168" fill="none" stroke="#e5a93c" stroke-width="9" />
+  <circle cx="256" cy="256" r="128" fill="none" stroke="#26c6b8" stroke-width="6" />
+  <polygon points="256,111 282,230 401,256 282,282 256,401 230,282 111,256 230,230" fill="#e5a93c" />
+  <circle cx="256" cy="256" r="26" fill="#0d221c" stroke="#f6efe2" stroke-width="9" />
+  <polyline points="146,343 160,335 174,331 188,332 202,338 216,346 230,352 244,353 258,349 272,342 286,335 300,331 314,332 328,338 342,344 354,344 366,339" fill="none" stroke="#26c6b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

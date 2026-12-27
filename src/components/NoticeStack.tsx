@@ -12,7 +12,7 @@ export interface Notice {
 export function NoticeStack({ notices }: { notices: Notice[] }) {
   if (notices.length === 0) return null;
   return (
-    <div className="fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2 p-2 pointer-events-none">
+    <div className="fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2 safe-pad [--pad:0.5rem] pointer-events-none">
       {notices.map((notice) => (
         <div
           key={notice.id}

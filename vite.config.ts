@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
+import {PNG_ICONS, renderIconPng} from './scripts/iconPng.ts';
 
 /** Publishes the build id next to index.html. */
 function emitVersionJson(buildId: string): Plugin {
@@ -19,6 +20,20 @@ function emitVersionJson(buildId: string): Plugin {
   };
 }
 
+/** Renders public/icons/icon.svg to the PNG sizes that need a bitmap. */
+function emitPngIcons(): Plugin {
+  return {
+    name: 'emit-png-icons',
+    apply: 'build',
+    generateBundle() {
+      const svg = fs.readFileSync(path.resolve(__dirname, 'public/icons/icon.svg'), 'utf8');
+      for (const {fileName, size} of PNG_ICONS) {
+        this.emitFile({type: 'asset', fileName, source: renderIconPng(svg, size)});
+      }
+    },
+  };
+}
+
 export default defineConfig(() => {
   // Same id in the bundle and in version.json: the running game compares both.
   const buildId = String(Date.now());
@@ -31,6 +46,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       emitVersionJson(buildId),
+      emitPngIcons(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

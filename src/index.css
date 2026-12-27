@@ -30,6 +30,29 @@
   }
 }
 
+@layer components {
+  /*
+   * Edge padding that also clears notches, rounded corners and the home bar.
+   * Set the normal padding with [--pad:…]; screens without insets keep it exactly.
+   */
+  .safe-pad {
+    padding: max(var(--pad), env(safe-area-inset-top, 0px))
+      max(var(--pad), env(safe-area-inset-right, 0px))
+      max(var(--pad), env(safe-area-inset-bottom, 0px))
+      max(var(--pad), env(safe-area-inset-left, 0px));
+  }
+
+  /*
+   * Touch controls sit 92px up, above the HUD bottom row (radar and quick actions).
+   * They rise together with that row, whose compact --pad is 0.5rem.
+   */
+  .safe-thumbs {
+    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+    padding-bottom: calc(92px + max(0px, env(safe-area-inset-bottom, 0px) - 0.5rem));
+    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

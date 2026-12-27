@@ -95,8 +95,8 @@ export function BoatPrepModal({
   const budgetPct = Math.min(100, Math.round((totalCost / rules.budget) * 100));
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/65">
-      <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto journal-scroll bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl p-6 space-y-5">
+    <div className="fixed inset-0 z-30 flex items-center justify-center safe-pad [--pad:1rem] bg-[#071410]/65">
+      <div className="w-full max-w-4xl max-h-[min(90vh,100%)] overflow-y-auto journal-scroll bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl p-6 space-y-5">
         <div className="flex items-start justify-between gap-4 border-b border-[#241d15]/12 pb-4">
           <div>
             <div className="text-xs font-medium text-[#7b5d33]">

@@ -183,7 +183,7 @@ export function GameHUD({
   return (
     <div
       data-compact={compact || undefined}
-      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 wide:p-3.5 wide:md:p-5 overflow-hidden"
+      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between safe-pad [--pad:0.5rem] wide:[--pad:0.875rem] wide:md:[--pad:1.25rem] overflow-hidden"
     >
       {/* Subtle Peripheral Danger / Poison Vignette */}
       {(lowHullDanger || lowLifeDanger) && (
@@ -542,8 +542,9 @@ export function GameHUD({
       {/* ── CENTER NOTIFICATIONS: Wildlife Alert / Mission Banner / Grapple Escape ── */}
       <div
         className={`flex flex-col items-center gap-2 my-auto pointer-events-none ${
-          // In landscape, stay between the joystick and the right-hand buttons
-          compact ? 'sm:mx-auto sm:w-full sm:max-w-[min(28rem,calc(100vw-304px))]' : ''
+          // In landscape, stay between the joystick and the right-hand buttons.
+          // 100% is the width inside the HUD padding, so side insets are already out.
+          compact ? 'sm:mx-auto sm:w-full sm:max-w-[min(28rem,calc(100%-288px))]' : ''
         }`}
       >
         {/* Sucuri Grapple Interactive Escape Overlay */}

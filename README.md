@@ -49,6 +49,8 @@ banco de dados nem chave de API.
 
 ```text
 index.html              página de entrada
+public/                 manifesto de instalação e ícone em SVG
+scripts/                gera os ícones PNG a partir do SVG durante o build
 src/
   main.tsx              ponto de partida do React
   App.tsx               tela principal e fluxo do jogo
@@ -81,9 +83,24 @@ e desbloquear o próximo trecho até despertar os Guardiões.
   o jogo; voltar de novo, sem tocar na tela, sai da página.
 - **Histórias salvas:** são três espaços na tela inicial. Para mudar de um
   para outro, use "Trocar de história" na pausa.
+- **Tela cheia:** botão na tela inicial e na pausa, nos navegadores que
+  permitem.
 
 Regras que o jogo ensina de verdade: pesca com **defeso** e **tamanho
 mínimo** (peixe pequeno e espécie protegida voltam para a água e rendem
 respeito), a conta da feira é exatamente o valor pago ou recebido, e o
 progresso — incluindo onde você parou no rio — fica salvo neste navegador.
 Nenhum dado da criança é coletado ou enviado para fora do aparelho.
+
+## Instalar o jogo
+
+- **Android e computador (Chrome, Edge):** botão "Instalar o jogo" na tela
+  inicial, quando o navegador oferece a instalação.
+- **iPhone e iPad (Safari):** Compartilhar → Adicionar à Tela de Início.
+
+No iPhone e no iPad, o jogo instalado guarda as histórias separadas do Safari:
+as que foram salvas no Safari não aparecem no jogo instalado, e vice-versa. Vale
+instalar antes de começar uma história.
+
+O jogo instalado ainda precisa de internet para abrir: não há service worker, de
+propósito, para que uma versão antiga nunca fique presa no aparelho.

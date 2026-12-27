@@ -51,8 +51,8 @@ export function WorkshopModal({
   const repairCost = 25;
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#071410]/72">
-      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto journal-scroll bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl p-6 space-y-5">
+    <div className="fixed inset-0 z-30 flex items-center justify-center safe-pad [--pad:1rem] bg-[#071410]/72">
+      <div className="w-full max-w-3xl max-h-[min(90vh,100%)] overflow-y-auto journal-scroll bg-[#f6efe2] text-[#241d15] rounded-xl border border-[#c9b796] shadow-2xl p-6 space-y-5">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-[#241d15]/12 pb-3.5">
           <div>

@@ -54,8 +54,8 @@ export function ModalShell({
   return (
     <div
       data-compact={compact || undefined}
-      className={`fixed inset-x-0 top-0 z-30 flex h-dvh justify-center p-2 wide:p-4 ${
-        placement === 'bottom' ? 'items-end wide:md:p-8' : 'items-center'
+      className={`fixed inset-x-0 top-0 z-30 flex h-dvh justify-center safe-pad [--pad:0.5rem] wide:[--pad:1rem] ${
+        placement === 'bottom' ? 'items-end wide:md:[--pad:2rem]' : 'items-center'
       } ${backdropClassName}`}
       onPointerDown={(e) => {
         pressedBackdrop.current = e.target === e.currentTarget;
