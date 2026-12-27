@@ -81,9 +81,9 @@ export function TitleScreen({
         {/* Age-Group Selector */}
         <div className="space-y-2">
           <div className="text-xs font-medium text-[#d7ccb5]">
-            Escolha a faixa etária dos desafios matemáticos adaptativos
+            Ensino fundamental: escolha seu ano para os desafios de matemática do mundo real
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label="Faixa etária">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Ano escolar">
             {AGE_PROFILES.map((p) => {
               const active = ageProfile === p.id;
               return (

@@ -3,14 +3,14 @@
 Jogo educativo em 3D que roda no navegador. A criança navega de barco pelos
 rios do Amazonas, passa por municípios como Manaus, Careiro da Várzea e
 Novo Airão, encontra guardiões do folclore amazônico — Cobra Grande, Iara e
-Curupira — e resolve desafios de matemática adaptados à idade, de 5 a 14 anos.
+Curupira — e resolve desafios de matemática do mundo real para o ensino fundamental, 6º ao 9º ano: volume, área, aritmética, soma e divisão.
 
 Tem missões em capítulos, oficina de melhorias do barco, áudio procedural e
 progresso salvo no navegador.
 
 ## Para quem
 
-Crianças e adolescentes de 5 a 14 anos, em casa ou na escola, que aprendem
+Alunos do ensino fundamental, 6º ao 9º ano, em casa ou na escola, que aprendem
 matemática explorando a Amazônia brasileira: rios, municípios, folclore e
 navegação fluvial.
 

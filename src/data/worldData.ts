@@ -15,24 +15,20 @@ import type {
   PersistedExpeditionState,
 } from '../types/game';
 
+// Alvo definido pelo Japiim: ensino fundamental, 6º ao 9º ano.
+// Os ids antigos ficam por compatibilidade de save; o modo 5 a 8 saiu da tela.
 export const AGE_PROFILES: AgeProfileInfo[] = [
   {
-    id: 'mirim_5_8',
-    label: 'Explorador Mirim',
-    ageRange: '5 a 8 anos',
-    focus: 'Contagem, soma, subtração, peso e padrões visuais',
-  },
-  {
     id: 'cartografo_9_11',
-    label: 'Cartógrafo Jovem',
-    ageRange: '9 a 11 anos',
-    focus: 'Multiplicação, divisão, medidas, rotas e frações',
+    label: 'Cartógrafo do Rio',
+    ageRange: '6º e 7º ano',
+    focus: 'Volume, área, aritmética, soma e divisão no mundo real',
   },
   {
     id: 'naturalista_12_14',
     label: 'Naturalista',
-    ageRange: '12 a 14+ anos',
-    focus: 'Proporções, velocidade fluvial, simetria e razões',
+    ageRange: '8º e 9º ano',
+    focus: 'Proporções, velocidade fluvial, área, volume e razões',
   },
 ];
 

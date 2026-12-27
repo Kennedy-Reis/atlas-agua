@@ -202,7 +202,7 @@ export function GameOverModal({
             onClick={onRetryPhase}
             className="px-6 py-2.5 rounded-lg bg-[#d44034] text-white text-sm font-semibold hover:bg-[#e24e42] cursor-pointer"
           >
-            Tentar Fase Novamente
+            Voltar ao início da perseguição
           </button>
         </div>
       </div>

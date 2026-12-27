@@ -74,7 +74,8 @@ function loadSavedState(): PersistedExpeditionState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PersistedExpeditionState>;
     if (!parsed || !parsed.seals || !parsed.adaptive) return null;
-    const base = createInitialExpeditionState(parsed.ageProfile ?? 'cartografo_9_11');
+    const savedProfile = parsed.ageProfile === 'mirim_5_8' ? 'cartografo_9_11' : parsed.ageProfile;
+    const base = createInitialExpeditionState(savedProfile ?? 'cartografo_9_11');
     return {
       ...base,
       ...parsed,
@@ -91,6 +92,7 @@ function loadSavedState(): PersistedExpeditionState | null {
       baitCount: typeof parsed.baitCount === 'number' ? parsed.baitCount : base.baitCount,
       inventory: { ...base.inventory, ...(parsed.inventory ?? {}) },
       gear: { ...DEFAULT_GEAR, ...(parsed.gear ?? {}) },
+      ageProfile: savedProfile ?? 'cartografo_9_11',
       story: {
         ...DEFAULT_STORY_STATE,
         atlasReceived: Boolean(parsed.boatPrepared),
@@ -112,7 +114,7 @@ export default function App() {
 
   const initialSaved = useMemo(() => loadSavedState(), []);
   const [expedition, setExpedition] = useState<PersistedExpeditionState>(
-    () => initialSaved ?? createInitialExpeditionState('mirim_5_8'),
+    () => initialSaved ?? createInitialExpeditionState('cartografo_9_11'),
   );
   const [hasSavedProgress, setHasSavedProgress] = useState<boolean>(() =>
     Boolean(
