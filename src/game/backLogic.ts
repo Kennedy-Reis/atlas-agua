@@ -43,6 +43,7 @@ const CALCULATION_MODALS: ReadonlySet<ModalType> = new Set<ModalType>([
   'iara_defeso',
   'rota_curupira',
   'festa_parintins',
+  'final_lock',
   'market',
 ]);
 

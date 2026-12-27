@@ -31,6 +31,7 @@ import {
   FeiraJustaModal,
   FestaParintinsModal,
   FinalAtlasModal,
+  FinalLockModal,
   HoldChallengeModal,
   IaraDefesoModal,
   RotaCurupiraModal,
@@ -42,6 +43,7 @@ import {
   resolveBackAction,
   shouldPauseOnFullscreenExit,
 } from './game/backLogic';
+import { canOpenFinalLock } from './game/finalLockLogic';
 import { changeGradeBand } from './game/gradeBand';
 import { shouldOpenHoldChallenge } from './game/holdLogic';
 import {
@@ -60,6 +62,7 @@ import {
   DEFAULT_STORY_STATE,
   escolhasCaminhoDoRio,
   faroisAcesos,
+  getStoryObjective,
   type AcelinoOutcome,
 } from './game/storyLogic';
 import { updateAdaptiveState } from './data/mathEngine';
@@ -88,6 +91,7 @@ import { computeDefeatCargoPenalty } from './game/survivalLogic';
 import type {
   ActiveModal,
   BoatUpgrades,
+  DialogueActionType,
   GameScreen,
   GradeBand,
   GuardianSealId,
@@ -1115,9 +1119,13 @@ export default function App() {
   };
 
   const handleDialogueAction = (
-    actionType: 'boat_prep' | 'guardian_puzzle' | 'refuel' | 'workshop' | 'feira_justa' | 'iara_defeso',
+    actionType: DialogueActionType,
     municipality: GuardianSealId,
   ) => {
+    if (actionType === 'final_lock') {
+      openFinalLock();
+      return;
+    }
     if (actionType === 'feira_justa') {
       setModal({ type: 'feira_justa' });
       return;
@@ -1321,6 +1329,46 @@ export default function App() {
       ],
     }));
     setModal({ type: 'farol_parintins' });
+  };
+
+  /** With a lighthouse still out, as an older save may have, the lock waits and the HUD points to it. */
+  const openFinalLock = () => {
+    const story = expedition.story ?? DEFAULT_STORY_STATE;
+    if (canOpenFinalLock(story)) {
+      setModal({ type: 'final_lock' });
+      return;
+    }
+    setModal(null);
+    showMissionBanner({
+      kind: 'alert',
+      title: 'A trava espera os seis faróis',
+      subtitle: getStoryObjective(story).texto,
+    });
+  };
+
+  // From here on the lock can be left and opened again with Dona Raimunda.
+  const handleReturnToManaus = () => {
+    engineRef.current?.resetToManaus();
+    setExpedition((prev) => ({
+      ...prev,
+      story: { ...DEFAULT_STORY_STATE, ...prev.story, pendingStep: null },
+    }));
+    openFinalLock();
+  };
+
+  // Saved together with the pending ending: leaving now never closes the lock again.
+  const handleFinalLockOpened = () => {
+    amazonAudio.playMissionPassed();
+    setExpedition((prev) => ({
+      ...prev,
+      story: {
+        ...DEFAULT_STORY_STATE,
+        ...prev.story,
+        finalLockOpened: true,
+        pendingStep: 'final_atlas',
+      },
+    }));
+    setModal({ type: 'final_atlas' });
   };
 
   const handleFinalRioLivre = () => {
@@ -1920,13 +1968,18 @@ export default function App() {
       )}
       {modal?.type === 'farol_parintins' && (
         <FarolParintinsModal
-          onContinue={() => {
-            engineRef.current?.resetToManaus();
-            openStoryStep('final_atlas');
-          }}
+          onContinue={handleReturnToManaus}
           onOpenPage={() =>
             setModal({ type: 'atlas', tab: 'pages', pageId: 'page_parintins_festa' })
           }
+        />
+      )}
+      {modal?.type === 'final_lock' && (
+        <FinalLockModal
+          gradeBand={expedition.ageProfile}
+          onRecordAttempt={handleRecordMathAttempt}
+          onOpened={handleFinalLockOpened}
+          onClose={closeModal}
         />
       )}
       {modal?.type === 'final_atlas' && (

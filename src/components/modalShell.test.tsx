@@ -6,7 +6,8 @@ import { formatBRL } from '../data/format';
 import { EXPEDITION_ITEMS } from '../data/worldData';
 import { isMandatoryModal } from '../game/backLogic';
 import { DEFAULT_GEAR, getMarketPrice, TRADE_ITEM_ORDER } from '../game/economyLogic';
-import type { AdaptiveState, LiveTelemetry, ModalType } from '../types/game';
+import { DEFAULT_STORY_STATE } from '../game/storyLogic';
+import type { AdaptiveState, LiveTelemetry, ModalType, StoryState } from '../types/game';
 import { AtlasModal } from './AtlasModal';
 import { BoatPrepModal } from './BoatPrepModal';
 import { DialogueModal } from './DialogueModal';
@@ -29,6 +30,9 @@ import {
   FeiraJustaModal,
   FestaParintinsModal,
   FinalAtlasModal,
+  FinalLockFlooded,
+  FinalLockModal,
+  FinalLockTurns,
   HoldChallengeModal,
   IaraDefesoModal,
   RotaCurupiraModal,
@@ -222,6 +226,9 @@ const DIALOGS: Record<Exclude<ModalType, 'fishing'>, ReactElement> = {
   acelino: <AcelinoModal {...choice} />,
   acelino_careiro: <AcelinoCareiroModal {...choice} />,
   acelino_parintins: <AcelinoParintinsModal {...choice} />,
+  final_lock: (
+    <FinalLockModal gradeBand="cartografo_9_11" onRecordAttempt={noop} onOpened={noop} onClose={noop} />
+  ),
   final_atlas: (
     <FinalAtlasModal
       feitos={{ farois: 6, peixesSoltos: 2, escolhasCaminhoDoRio: 3, paginasDoAtlas: 6, respeito: 90 }}
@@ -444,6 +451,60 @@ test('the chase briefing is short and states gates and time', () => {
   assert.ok(sentences(DIALOGS.chase_briefing).length <= 2);
   assert.match(slots(DIALOGS.chase_briefing).body, /6 portais em 60 segundos/);
   assert.match(slots(DIALOGS.chase_briefing).footer, />Começar a perseguição</);
+});
+
+test('the final lock opens with the rule, and each turn keeps the water and the answers in view', () => {
+  assert.equal(sentences(DIALOGS.final_lock).length, 2);
+  assert.match(slots(DIALOGS.final_lock).body, /3 erros/);
+  for (const gradeBand of ['cartografo_9_11', 'naturalista_12_14'] as const) {
+    const turns = slots(
+      <FinalLockTurns
+        gradeBand={gradeBand}
+        onRecordAttempt={noop}
+        onOpened={noop}
+        onFlooded={noop}
+        onClose={noop}
+      />,
+    );
+    assert.match(turns.top, /Luzes na trava: 0 de 6/, gradeBand);
+    assert.match(turns.top, /Água: 0 de 3 marcas/, gradeBand);
+    assert.match(turns.top, CLOSE_BUTTON, gradeBand);
+    assert.equal(turns.footer.match(/<button/g)?.length, 3, gradeBand);
+  }
+});
+
+test('a flooded lock is short, shows the missed calculation and restarts only the lock', () => {
+  const dialog = <FinalLockFlooded missedExplanation="2 + 2 = 4." onRetry={noop} onClose={noop} />;
+  const { body, feedback, footer } = slots(dialog);
+  assert.equal(sentences(dialog).length, 2);
+  assert.match(body, /faróis continuam acesos/);
+  assert.match(feedback, /2 \+ 2 = 4\./);
+  assert.match(footer, />Voltar ao início da trava</);
+});
+
+test('Dona Raimunda offers the lock only while it waits with six lighthouses lit', () => {
+  const allLit: StoryState = {
+    ...DEFAULT_STORY_STATE,
+    farolManausAceso: true,
+    farolEncontroAceso: true,
+    farolCareiroAceso: true,
+    farolNovoAiraoAceso: true,
+    farolItacoatiaraAceso: true,
+    farolParintinsAceso: true,
+  };
+  const talk = (story: StoryState) =>
+    renderToStaticMarkup(
+      <DialogueModal
+        speakerId="dona_raimunda"
+        seals={{ ...SEALS, manaus: true }}
+        story={story}
+        onClose={noop}
+        onTriggerAction={noop}
+      />,
+    );
+  assert.match(talk(allLit), />Abrir a trava do Atlas</);
+  assert.doesNotMatch(talk({ ...allLit, farolParintinsAceso: false }), /trava/);
+  assert.doesNotMatch(talk({ ...allLit, finalLockOpened: true }), /trava/);
 });
 
 test('the market offers a quotes tab above the list and keeps every price in the page', () => {

@@ -7,7 +7,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test src/game/missionLogic.test.ts src/game/economyLogic.test.ts src/game/fishingFightLogic.test.ts src/game/survivalLogic.test.ts src/game/mathEngine.test.ts src/game/storyLogic.test.ts src/game/holdLogic.test.ts src/game/gradeBand.test.ts src/game/pointerDragLogic.test.ts src/game/cameraLogic.test.ts src/game/collisionLogic.test.ts src/game/worldCollision.test.ts src/game/waterSurface.test.ts src/game/compactLogic.test.ts src/game/terrainDrape.test.ts src/game/backLogic.test.ts src/game/saveSlots.test.ts src/game/versionLogic.test.ts src/game/installLogic.test.ts src/components/titleScreen.test.tsx src/components/compactHud.test.tsx src/components/modalShell.test.tsx src/components/screenOptions.test.tsx scripts/iconPng.test.ts",
+    "test": "tsx --test src/game/missionLogic.test.ts src/game/economyLogic.test.ts src/game/fishingFightLogic.test.ts src/game/survivalLogic.test.ts src/game/mathEngine.test.ts src/game/storyLogic.test.ts src/game/holdLogic.test.ts src/game/gradeBand.test.ts src/game/finalLockLogic.test.ts src/game/pointerDragLogic.test.ts src/game/cameraLogic.test.ts src/game/collisionLogic.test.ts src/game/worldCollision.test.ts src/game/waterSurface.test.ts src/game/compactLogic.test.ts src/game/terrainDrape.test.ts src/game/backLogic.test.ts src/game/saveSlots.test.ts src/game/versionLogic.test.ts src/game/installLogic.test.ts src/components/titleScreen.test.tsx src/components/compactHud.test.tsx src/components/modalShell.test.tsx src/components/screenOptions.test.tsx scripts/iconPng.test.ts",
     "lint": "tsc --noEmit",
     "clean": "rm -rf dist"
   },

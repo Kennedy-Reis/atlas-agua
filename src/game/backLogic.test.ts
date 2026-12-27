@@ -25,6 +25,7 @@ test('back action decision table', () => {
     ['pause resumes', { modalType: 'pause' }, 'close_modal'],
     ['atlas closes', { modalType: 'atlas' }, 'close_modal'],
     ['a calculation can be left, as with its own exit button', { modalType: 'feira_justa' }, 'close_modal'],
+    ['the final lock can be left for later', { modalType: 'final_lock' }, 'close_modal'],
     ['fishing ends', { fishingActive: true }, 'exit_fishing'],
     ['a dialog wins over fishing', { modalType: 'inventory', fishingActive: true }, 'close_modal'],
     ['tutorial closes before pausing', { tutorialOpen: true }, 'close_tutorial'],
@@ -59,6 +60,7 @@ test('shortcuts swap panels but never replace a calculation', () => {
   assert.equal(canOpenPanelByShortcut('atlas'), true);
   assert.equal(canOpenPanelByShortcut('guardian_puzzle'), false);
   assert.equal(canOpenPanelByShortcut('market'), false);
+  assert.equal(canOpenPanelByShortcut('final_lock'), false);
 });
 
 test('the update notice waits for choices, calculations, fishing and attacks', () => {

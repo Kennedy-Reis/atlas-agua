@@ -9,8 +9,9 @@ desafios de matemática do mundo real para o ensino fundamental, 6º ao 9º
 ano, em duas faixas.
 
 Tem história com fases por município, perseguição, oficina de melhorias
-do barco, áudio procedural, progresso salvo no navegador e, depois do
-final, o modo Rio Livre para continuar navegando.
+do barco, áudio procedural, progresso salvo no navegador e, com os seis
+faróis acesos, a trava final do Atlas: três voltas que juntam a matemática
+da viagem. Depois do final, o modo Rio Livre continua a navegação.
 
 ## Para quem
 

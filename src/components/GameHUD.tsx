@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { MUNICIPALITIES, MUNICIPALITY_ORDER, WORLD_FOREST_CENTERS } from '../data/worldData';
 import { getRankTitle, MISSION_PHASES } from '../game/missionLogic';
-import { diasParaCheia, faroisAcesos, getStoryObjective } from '../game/storyLogic';
+import { faroisAcesos, getFloodLabel, getStoryObjective } from '../game/storyLogic';
 import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type {
   GuardianSealId,
@@ -251,12 +251,12 @@ export function GameHUD({
                 {compact ? (
                   <span className="flex flex-wrap gap-x-1 min-w-0 whitespace-normal leading-tight">
                     <span><span aria-hidden="true">🗼</span> Faróis {faroisAcesos(story)}/6</span>
-                    <span>Cheia em {diasParaCheia(story)} dias</span>
+                    <span>{getFloodLabel(story)}</span>
                   </span>
                 ) : (
                   <>
                     <span aria-hidden="true">🗼</span>
-                    Faróis {faroisAcesos(story)}/6 · Cheia em {diasParaCheia(story)} dias
+                    Faróis {faroisAcesos(story)}/6 · {getFloodLabel(story)}
                   </>
                 )}
               </span>

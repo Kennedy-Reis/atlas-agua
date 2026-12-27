@@ -9,6 +9,13 @@ import {
   shouldRecordHoldAttempt,
   solveHold,
 } from '../game/holdLogic';
+import {
+  generateFinalLock,
+  isLockFlooded,
+  LIGHTHOUSES_PER_TURN,
+  LOCK_FLOOD_MARKS,
+  type LockChallenge,
+} from '../game/finalLockLogic';
 import { MISSION_PHASES } from '../game/missionLogic';
 import {
   buildUltimaPagina,
@@ -928,12 +935,16 @@ function useChallengeSteps({
   onRecordAttempt,
   onComplete,
   completeLabel,
+  nextLabel = 'Entendi! Próximo plano',
+  wrongText = 'Quase lá! Confira o plano e tente de novo — errar aqui é barato, no rio é que custa.',
 }: {
-  challenges: Array<RotaChallenge | FestaChallenge>;
+  challenges: Array<RotaChallenge | FestaChallenge | LockChallenge>;
   icons: string[];
   onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
   onComplete: () => void;
   completeLabel: string;
+  nextLabel?: string;
+  wrongText?: string;
 }) {
   const [stage, setStage] = useState(0);
   const [solved, setSolved] = useState(false);
@@ -971,6 +982,7 @@ function useChallengeSteps({
 
   return {
     stage,
+    solved,
     progress: <StageCount current={stage + 1} total={challenges.length} />,
     body: (
       <>
@@ -992,11 +1004,7 @@ function useChallengeSteps({
       </FeedbackNote>
     ) : (
       <>
-        {wrong > 0 && (
-          <FeedbackNote tone="error">
-            Quase lá! Confira o plano e tente de novo — errar aqui é barato, no rio é que custa.
-          </FeedbackNote>
-        )}
+        {wrong > 0 && <FeedbackNote tone="error">{wrongText}</FeedbackNote>}
         {showHint && (
           <FeedbackNote tone="hint">
             <strong>Dica:</strong> {challenge.hint}
@@ -1006,7 +1014,7 @@ function useChallengeSteps({
     ),
     footer: solved ? (
       <button type="button" onClick={guarded(next)} className={goldButton}>
-        {last ? completeLabel : 'Entendi! Próximo plano'}
+        {last ? completeLabel : nextLabel}
       </button>
     ) : (
       <AnswerOptions
@@ -1311,7 +1319,7 @@ export function FarolParintinsModal(props: FarolModalProps) {
         <>
           Faróis acesos: <strong>6 de 6</strong> · A cheia chegou e as comunidades estão prontas.
           <br />
-          Agora volte a <strong>Manaus</strong> e entregue o Atlas ao avô.
+          Falta abrir a <strong>trava do Atlas</strong>, em Manaus.
         </>
       }
     >
@@ -1319,6 +1327,158 @@ export function FarolParintinsModal(props: FarolModalProps) {
       mediu a área e repartiu na proporção: igual e justo nem sempre são a mesma conta. Nova página
       no seu Atlas: <strong>Parintins e a Ilha Tupinambarana</strong>.
     </LighthouseDialog>
+  );
+}
+
+const LOCK_TITLE = 'A trava do Atlas';
+const LOCK_EYEBROW = 'Manaus · Seis faróis acesos';
+
+interface FinalLockTurnsProps {
+  gradeBand: GradeBand;
+  onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
+  onOpened: () => void;
+  onFlooded: (missedExplanation: string) => void;
+  onClose: () => void;
+}
+
+/** Manaus, after the sixth lighthouse: the last calculation before the ending. */
+export function FinalLockModal(props: Omit<FinalLockTurnsProps, 'onFlooded'>) {
+  const [phase, setPhase] = useState<'intro' | 'turning' | 'flooded'>('intro');
+  const [missedExplanation, setMissedExplanation] = useState('');
+  const { guarded } = useDoubleTapGuard({ armedOnMount: true });
+
+  if (phase === 'turning') {
+    // Mounted again on every try: back to the first turn, with new numbers.
+    return (
+      <FinalLockTurns
+        {...props}
+        onFlooded={(explanation) => {
+          setMissedExplanation(explanation);
+          setPhase('flooded');
+        }}
+      />
+    );
+  }
+  if (phase === 'flooded') {
+    return (
+      <FinalLockFlooded
+        missedExplanation={missedExplanation}
+        onRetry={() => setPhase('turning')}
+        onClose={props.onClose}
+      />
+    );
+  }
+  return (
+    <StoryDialog
+      title={LOCK_TITLE}
+      eyebrow={LOCK_EYEBROW}
+      onClose={props.onClose}
+      footer={
+        <button
+          type="button"
+          onClick={guarded(() => {
+            amazonAudio.playClick();
+            setPhase('turning');
+          })}
+          className={goldButton}
+        >
+          Girar a trava
+        </button>
+      }
+    >
+      <BigEmoji>🔒📖</BigEmoji>
+      <p className="text-base leading-relaxed text-[#2d241b]">
+        A última página abre com três voltas, e cada volta junta o que dois faróis ensinaram. A água
+        está subindo: com <strong>{LOCK_FLOOD_MARKS} erros</strong>, a trava volta ao início.
+      </p>
+    </StoryDialog>
+  );
+}
+
+/** One try at the lock: three turns, and the water rises with every mistake. */
+export function FinalLockTurns({
+  gradeBand,
+  onRecordAttempt,
+  onOpened,
+  onFlooded,
+  onClose,
+}: FinalLockTurnsProps) {
+  const challenges = useMemo(() => generateFinalLock(gradeBand), [gradeBand]);
+  const [mistakes, setMistakes] = useState(0);
+  const steps = useChallengeSteps({
+    challenges,
+    icons: ['📦', '🐟', '⛽'],
+    onRecordAttempt: (wasCorrect, usedHint) => {
+      onRecordAttempt(wasCorrect, usedHint);
+      if (wasCorrect) return;
+      setMistakes(mistakes + 1);
+      if (isLockFlooded(mistakes + 1)) onFlooded(challenges[steps.stage].explanation);
+    },
+    onComplete: onOpened,
+    completeLabel: 'Abrir a última página',
+    nextLabel: 'Entendi! Próxima volta',
+    wrongText: 'A água subiu uma marca. Releia os dados com calma e tente de novo.',
+  });
+  const lit = (steps.stage + (steps.solved ? 1 : 0)) * LIGHTHOUSES_PER_TURN;
+
+  return (
+    <StoryDialog
+      title={LOCK_TITLE}
+      eyebrow={LOCK_EYEBROW}
+      headerAside={steps.progress}
+      bodyKey={String(steps.stage)}
+      onClose={onClose}
+      status={
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm font-semibold text-[#2d241b]">
+          <span role="img" aria-label={`Luzes na trava: ${lit} de ${FAROIS_DA_ROTA.length}`}>
+            {FAROIS_DA_ROTA.map((_, i) => (i < lit ? '🗼' : '🔒')).join(' ')}
+          </span>
+          <span>
+            <span aria-hidden="true">🌊 </span>Água: {mistakes} de {LOCK_FLOOD_MARKS} marcas
+          </span>
+        </div>
+      }
+      feedback={steps.feedback}
+      footer={steps.footer}
+    >
+      {steps.body}
+    </StoryDialog>
+  );
+}
+
+/** The water reached the lock: only the lock restarts, never the lighthouses. */
+export function FinalLockFlooded({
+  missedExplanation,
+  onRetry,
+  onClose,
+}: {
+  missedExplanation: string;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const { guarded } = useDoubleTapGuard({ armedOnMount: true });
+  return (
+    <StoryDialog
+      title="A água alcançou a trava"
+      eyebrow={LOCK_EYEBROW}
+      onClose={onClose}
+      feedback={
+        <FeedbackNote tone="hint">
+          <strong>A conta era assim:</strong> {missedExplanation}
+        </FeedbackNote>
+      }
+      footer={
+        <button type="button" onClick={guarded(onRetry)} className={goldButton}>
+          Voltar ao início da trava
+        </button>
+      }
+    >
+      <BigEmoji>🌊🔒</BigEmoji>
+      <p className="text-base leading-relaxed text-[#2d241b]">
+        A trava voltou à primeira volta, com números novos. Os seis faróis continuam acesos, e
+        nenhuma conta deles se repete.
+      </p>
+    </StoryDialog>
   );
 }
 
@@ -1344,7 +1504,7 @@ export function FinalAtlasModal({
       <LighthouseList iconFor={() => '🗼✨'} />
       <div className="p-3 wide:p-4 rounded-xl bg-[#fbf7ee] border-2 border-[#e5a93c] space-y-2">
         <div className="text-xs font-semibold text-[#7b5d33]">
-          A última página do Atlas, escrita por Denis
+          A trava abriu: a última página do Atlas, escrita por Denis
         </div>
         {pagina.map((linha) => (
           <p key={linha} className="text-base leading-relaxed text-[#2d241b]">
