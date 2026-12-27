@@ -119,7 +119,7 @@ test('adaptive math engine generates valid challenges and adapts level', () => {
   const fp = generateCurupiraFootprints('naturalista_12_14', 3);
   assert.equal(fp.footprintSequence.length, fp.correctRealSequence.length);
 
-  const crystals = generateIaraCrystals('mirim_5_8', 1);
+  const crystals = generateIaraCrystals('cartografo_9_11', 1);
   assert.equal(crystals.length, 3);
 
   const next = updateAdaptiveState(

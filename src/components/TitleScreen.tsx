@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
-import { AGE_PROFILES } from '../data/worldData';
+import { getGradeBandInfo, GRADE_BANDS } from '../game/gradeBand';
 import { MISSION_PHASES } from '../game/missionLogic';
 import type { SaveSlot, SlotId, SlotView } from '../game/saveSlots';
 import { DEFAULT_STORY_STATE, FAROIS_DA_ROTA, faroisAcesos } from '../game/storyLogic';
-import type { AgeProfile } from '../types/game';
+import type { GradeBand } from '../types/game';
 import { FullscreenButton, InstallOption } from './ScreenOptions';
 
 interface TitleScreenProps {
-  /** School year used by new stories; saved stories keep their own. */
-  ageProfile: AgeProfile;
+  /** Grade band used by new stories; saved stories keep their own. */
+  gradeBand: GradeBand;
   slots: SlotView[];
   /** Highlighted slot, also started by Enter and Space. */
   suggestedSlotId: SlotId | null;
-  onSelectAgeProfile: (profile: AgeProfile) => void;
+  onSelectGradeBand: (band: GradeBand) => void;
   onStartNew: (slotId: SlotId) => void;
   onResume: (slotId: SlotId) => void;
   onDelete: (slotId: SlotId) => void;
@@ -35,12 +35,11 @@ function formatUpdatedAt(updatedAt: number): string {
 function SlotSummary({ save }: { save: SaveSlot }) {
   const { expedition, updatedAt } = save;
   const lit = faroisAcesos(expedition.story ?? DEFAULT_STORY_STATE);
-  const year = AGE_PROFILES.find((p) => p.id === expedition.ageProfile)?.label;
   return (
     <>
       <div className="text-xs text-[#e8dec9]">
-        Faróis {lit}/{FAROIS_DA_ROTA.length} · R$ {expedition.coins}
-        {year ? ` · ${year}` : ''}
+        Faróis {lit}/{FAROIS_DA_ROTA.length} · R$ {expedition.coins} ·{' '}
+        {getGradeBandInfo(expedition.ageProfile).label}
       </div>
       <div className="text-[11px] text-[#cfe0d8]/85">
         {expedition.story?.historiaCompleta
@@ -53,16 +52,15 @@ function SlotSummary({ save }: { save: SaveSlot }) {
 }
 
 export function TitleScreen({
-  ageProfile,
+  gradeBand,
   slots,
   suggestedSlotId,
-  onSelectAgeProfile,
+  onSelectGradeBand,
   onStartNew,
   onResume,
   onDelete,
 }: TitleScreenProps) {
   const [confirmingDelete, setConfirmingDelete] = useState<SlotId | null>(null);
-  const newStoryYear = AGE_PROFILES.find((p) => p.id === ageProfile)?.ageRange;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -145,7 +143,7 @@ export function TitleScreen({
                     {slot.status === 'empty' && (
                       // The year picker may be below the fold, so its value shows where it applies.
                       <div className="text-xs text-[#cfe0d8]/85">
-                        Espaço livre{newStoryYear ? ` · ${newStoryYear}` : ''}
+                        Espaço livre · {getGradeBandInfo(gradeBand).label}
                       </div>
                     )}
                     {slot.status === 'unreadable' && (
@@ -224,21 +222,21 @@ export function TitleScreen({
           <InstallOption className={`px-4 rounded-lg text-sm ${secondaryButton}`} />
         </div>
 
-        {/* Age-Group Selector */}
+        {/* Grade band for new stories */}
         <div className="space-y-2">
           <div className="text-xs font-medium text-[#d7ccb5]">
             Ano escolar para novas histórias (nas histórias salvas, a troca fica na pausa)
           </div>
           <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Ano escolar">
-            {AGE_PROFILES.map((p) => {
-              const active = ageProfile === p.id;
+            {GRADE_BANDS.map((p) => {
+              const active = gradeBand === p.id;
               return (
                 <button
                   key={p.id}
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => onSelectAgeProfile(p.id)}
+                  onClick={() => onSelectGradeBand(p.id)}
                   className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#17382d] border-[#e5a93c] text-[#f6efe2]'
@@ -248,9 +246,7 @@ export function TitleScreen({
                   <div className="text-sm font-semibold text-[#f6efe2] whitespace-nowrap">
                     {p.label}
                   </div>
-                  <div className="text-xs font-mono tabular-nums text-[#e5a93c] mt-0.5">
-                    {p.ageRange}
-                  </div>
+                  <div className="text-xs text-[#e5a93c] mt-0.5">{p.nickname}</div>
                   <div className="hidden sm:block text-[11px] text-[#cfe0d8]/85 mt-1 leading-snug">
                     {p.focus}
                   </div>

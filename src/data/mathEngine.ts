@@ -1,4 +1,4 @@
-import type { AdaptiveState, AgeProfile } from '../types/game';
+import type { AdaptiveState, GradeBand } from '../types/game';
 import { formatDecimalBR } from './format';
 
 /**
@@ -8,6 +8,10 @@ import { formatDecimalBR } from './format';
  * fixa decorável: repetir o desafio traz números novos e a alternativa
  * correta muda de posição. Cada gerador aceita um `rng` opcional injetável
  * (retorna [0,1)) para testes determinísticos; o padrão é Math.random.
+ *
+ * The grade band changes the kind of maths, and the adaptive level only the
+ * numbers: 6th-7th works with proportion, fractions and percentages; 8th-9th
+ * has to write and solve equations, systems, functions and trade-offs.
  */
 export type Rng = () => number;
 
@@ -33,6 +37,8 @@ export interface BoatPrepRules {
   maxCargoKg: number;
   requiredIds: string[];
   minOptionalCount: number;
+  /** Fuel bonus the chosen load must reach; 0 when there is no such goal. */
+  minFuelBonus: number;
   guidance: string;
 }
 
@@ -60,6 +66,17 @@ export interface RouteOption {
   note: string;
 }
 
+export interface CurupiraRouteChallenge {
+  prompt: string;
+  goalLabel: string;
+  /** Latest arrival allowed; null when one route wins on both time and fuel. */
+  timeLimitHours: number | null;
+  routes: RouteOption[];
+  bestRouteId: string;
+  hintLevel1: string;
+  hintLevel2: string;
+}
+
 export interface CurupiraStepChallenge {
   prompt: string;
   footprintSequence: Array<'N' | 'S' | 'L' | 'O'>;
@@ -79,19 +96,11 @@ export interface IaraCrystalTarget {
   hint: string;
 }
 
-/**
- * Nível adaptativo inicial por faixa etária: quem tem 5–8 anos começa no
- * nível 1 (não no 2, como os mais velhos). Quem cria o estado inicial deve
- * usar `createInitialAdaptiveState` (App/worldData integram chamando isto).
- */
-export function getInitialAdaptiveLevel(profile: AgeProfile): 1 | 2 | 3 {
-  return profile === 'mirim_5_8' ? 1 : 2;
-}
-
-export function createInitialAdaptiveState(profile: AgeProfile): AdaptiveState {
+/** Both bands start in the middle, so the level can move either way. */
+export function createInitialAdaptiveState(gradeBand: GradeBand): AdaptiveState {
   return {
-    profile,
-    level: getInitialAdaptiveLevel(profile),
+    profile: gradeBand,
+    level: 2,
     streak: 0,
     mistakes: 0,
     hintsUsed: 0,
@@ -145,34 +154,43 @@ export function updateAdaptiveState(
   return { ...prev, streak: 0, mistakes };
 }
 
-export function getBoatPrepRules(profile: AgeProfile, level: 1 | 2 | 3): BoatPrepRules {
-  if (profile === 'mirim_5_8') {
-    return {
-      budget: 75,
-      maxCargoKg: 46,
-      requiredIds: ['bussola_solar', 'sonda_fluvial', 'lanterna_igapo'],
-      minOptionalCount: 1,
-      guidance:
-        'Escolha os 3 instrumentos essenciais de Samuel e mais pelo menos 1 item extra, mantendo o peso até 46 kg e gastando até 75 moedas.',
-    };
-  }
-  if (profile === 'cartografo_9_11') {
+const ESSENTIAL_ITEM_IDS = ['bussola_solar', 'sonda_fluvial', 'lanterna_igapo'];
+
+export function getBoatPrepRules(gradeBand: GradeBand, level: 1 | 2 | 3): BoatPrepRules {
+  if (gradeBand === 'cartografo_9_11') {
     return {
       budget: level === 3 ? 65 : 70,
       maxCargoKg: level === 3 ? 40 : 42,
-      requiredIds: ['bussola_solar', 'sonda_fluvial', 'lanterna_igapo'],
+      requiredIds: ESSENTIAL_ITEM_IDS,
       minOptionalCount: 1,
+      minFuelBonus: 0,
       guidance:
         'Inclua os 3 instrumentos essenciais e pelo menos 1 provisão extra sem ultrapassar o limite de peso (kg) nem o orçamento de Manaus.',
     };
   }
+  // Two constraints and a goal: the lightest pair of extras is not the best one.
   return {
-    budget: level === 1 ? 70 : 65,
-    maxCargoKg: level === 1 ? 42 : 40,
-    requiredIds: ['bussola_solar', 'sonda_fluvial', 'lanterna_igapo'],
-    minOptionalCount: 1,
+    budget: 75,
+    maxCargoKg: 52,
+    requiredIds: ESSENTIAL_ITEM_IDS,
+    minOptionalCount: 2,
+    minFuelBonus: 40,
     guidance:
-      'Otimize o carregamento do barco "Esperança do Negro": leve os 3 instrumentos essenciais e ao menos 1 suprimento respeitando orçamento e linha d\'água.',
+      'Peso ≤ 52 kg e custo ≤ 75 moedas. Leve os 3 essenciais, 2 extras e a maior autonomia de combustível que couber.',
+  };
+}
+
+/** Shuffles ready-made labels, so the right one can be in any position. */
+function buildLabelOptions(
+  rng: Rng,
+  correct: string,
+  wrong: string[],
+): { options: MathChoiceQuestion['options']; correctOptionId: string } {
+  const ids = ['a', 'b', 'c'];
+  const ordered = shuffle(rng, [correct, ...wrong]);
+  return {
+    options: ordered.map((label, idx) => ({ id: ids[idx], label })),
+    correctOptionId: ids[ordered.indexOf(correct)],
   };
 }
 
@@ -196,232 +214,173 @@ function buildShuffledOptions(
     if (!values.has(correct + bump)) values.add(correct + bump);
     bump += 1;
   }
-  const ordered = shuffle(rng, Array.from(values));
-  const ids = ['a', 'b', 'c'];
-  let correctOptionId = 'a';
-  const options = ordered.map((value, idx) => {
-    if (value === correct) correctOptionId = ids[idx];
-    return { id: ids[idx], label: format(value) };
-  });
-  return { options, correctOptionId };
+  const [, ...wrong] = values;
+  return buildLabelOptions(rng, format(correct), wrong.map(format));
 }
 
-export function generateCobraGrandeQuestions(
-  profile: AgeProfile,
-  level: 1 | 2 | 3,
-  rng: Rng = Math.random,
-): MathChoiceQuestion[] {
-  if (profile === 'mirim_5_8') {
-    const step = level === 1 ? randInt(rng, 2, 3) : level === 2 ? randInt(rng, 2, 5) : randInt(rng, 3, 6);
-    const start = level === 1 ? randInt(rng, 2, 6) : randInt(rng, 3, 12);
-    const third = start + step * 2;
-    const ans1 = third + step;
-    const tempNegro = randInt(rng, 27, 29);
-    const diffTemp = randInt(rng, 3, level === 1 ? 5 : 8);
-    const tempSolimoes = tempNegro - diffTemp;
-    const ringA = randInt(rng, 3, level === 1 ? 7 : 12);
-    const ringB = randInt(rng, 2, level === 1 ? 7 : 11);
-    const sumRings = ringA + ringB;
+/** 6th-7th: proportion, fraction of a whole and percentage increase. */
+function generateProportionalRiverQuestions(level: 1 | 2 | 3, rng: Rng): MathChoiceQuestion[] {
+  const baseMin = pick(rng, [20, 30]);
+  const baseKm = level === 3 ? 2 : pick(rng, [2, 3]);
+  const factor = pick(rng, level === 1 ? [2, 3] : level === 2 ? [3, 4, 5] : [1.5, 2.5, 3.5]);
+  const targetMin = baseMin * factor;
+  const targetKm = baseKm * factor;
 
-    const q1 = buildShuffledOptions(rng, ans1, [ans1 - step, ans1 + step, ans1 + 1, ans1 - 1, ans1 + 2], (v) => `${v} m`);
-    const q2 = buildShuffledOptions(rng, diffTemp, [diffTemp + 1, diffTemp + 2, diffTemp - 1, diffTemp + 3], (v) => `${v} °C`);
-    const q3 = buildShuffledOptions(rng, sumRings, [sumRings - 1, sumRings + 1, sumRings + 2, Math.abs(ringA - ringB)], (v) => `${v} metros`);
+  const [num, den] = pick<readonly [number, number]>(
+    rng,
+    level === 1 ? [[1, 4], [3, 4], [2, 3]] : [[3, 4], [2, 5], [3, 8], [5, 6]],
+  );
+  const partM = randInt(rng, 3, level === 1 ? 6 : 12);
+  const totalM = den * partM;
+  const litM = num * partM;
+  const darkM = totalM - litM;
 
-    return [
-      {
-        id: 'cg_1',
-        stageTitle: 'Anel 1 · Padrão das Escamas da Boiúna',
-        folklorePrompt:
-          'Os pilares luminosos da Cobra Grande acendem seguindo um ritmo regular nas águas do Careiro, a sudeste de Manaus.',
-        dataCard: [
-          { label: 'Pilar 1', value: `${start} m` },
-          { label: 'Pilar 2', value: `${start + step} m` },
-          { label: 'Pilar 3', value: `${third} m` },
-          { label: 'Pilar 4', value: '? m' },
-        ],
-        question: 'Qual é a medida do 4º pilar para completar a sequência da Boiúna?',
-        options: q1.options,
-        correctOptionId: q1.correctOptionId,
-        hintLevel1: `Observe quanto aumenta de um pilar para o outro: de ${start} para ${start + step}.`,
-        // Dica 2 é caminho guiado: monta a conta, mas quem calcula é a criança.
-        hintLevel2: `A cada pilar somamos o mesmo tanto. Pegue o 3º pilar (${third}) e some esse tanto mais uma vez, contando nos dedos se precisar.`,
-        successNote: 'O primeiro anel da Cobra Grande acendeu sobre o Encontro das Águas!',
-      },
-      {
-        id: 'cg_2',
-        stageTitle: 'Anel 2 · Temperatura dos Dois Rios',
-        folklorePrompt:
-          'A sonda do Professor Samuel mediu as águas escuras do Rio Negro e as águas barrentas do Rio Solimões.',
-        dataCard: [
-          { label: 'Rio Negro (escuro)', value: `${tempNegro} °C` },
-          { label: 'Rio Solimões (barrento)', value: `${tempSolimoes} °C` },
-        ],
-        question: 'Quantos graus o Rio Negro é mais quente que o Rio Solimões?',
-        options: q2.options,
-        correctOptionId: q2.correctOptionId,
-        hintLevel1: `Conte quantos números faltam para ir de ${tempSolimoes} até chegar em ${tempNegro}.`,
-        hintLevel2: `Monte a subtração ${tempNegro} − ${tempSolimoes} e conte para trás a partir de ${tempNegro}, um dedo para cada grau.`,
-        successNote: 'A diferença de temperatura ajuda a explicar por que os dois rios não se misturam logo!',
-      },
-      {
-        id: 'cg_3',
-        stageTitle: 'Anel 3 · Altura Total do Arco Fluvial',
-        folklorePrompt:
-          'Para liberar a correnteza em Careiro da Várzea, precisamos somar os dois blocos do arco da Boiúna.',
-        dataCard: [
-          { label: 'Base na Várzea', value: `${ringA} metros` },
-          { label: 'Crista da Serpente', value: `${ringB} metros` },
-        ],
-        question: 'Qual é a altura total do arco somando a base e a crista?',
-        options: q3.options,
-        correctOptionId: q3.correctOptionId,
-        hintLevel1: `Junte os ${ringA} metros da base com os ${ringB} metros da crista.`,
-        hintLevel2: `Comece do número maior e conte para frente: a partir de ${Math.max(ringA, ringB)}, avance ${Math.min(ringA, ringB)} passos.`,
-        successNote: 'Todos os anéis da Cobra Grande brilham! O Selo de Careiro da Várzea é seu!',
-      },
-    ];
-  }
+  const flowBase = pick(rng, [80, 100, 120, 140, 160, 180, 200]);
+  const pct = pick(rng, level === 1 ? [10, 20, 50] : level === 2 ? [10, 20, 25, 30] : [15, 25, 35, 45]);
+  const increase = (flowBase * pct) / 100;
+  const flood = flowBase + increase;
 
-  if (profile === 'cartografo_9_11') {
-    const negroVel = pick(rng, [2, 2, 3] as const);
-    const ratio = randInt(rng, 2, level === 1 ? 3 : 4);
-    const solimoesVel = negroVel * ratio;
-    const baseSeq = randInt(rng, 2, level === 1 ? 4 : 7);
-    const seq3 = baseSeq * 4;
-    const seq4 = baseSeq * 8;
-    const speed = randInt(rng, 3, level === 1 ? 6 : 9);
-    const hours = randInt(rng, 2, level === 1 ? 4 : 6);
-    const ansDist = speed * hours;
-
-    const q1 = buildShuffledOptions(rng, ratio, [ratio + 1, ratio - 1, ratio + 2, solimoesVel - negroVel], (v) => `${v} vezes mais rápida`);
-    const q2 = buildShuffledOptions(rng, seq4, [baseSeq * 6, seq4 + baseSeq, seq3 + baseSeq * 2, seq4 - baseSeq], (v) => `${v} m`);
-    const q3 = buildShuffledOptions(rng, ansDist, [ansDist - speed, ansDist + speed, speed + hours, ansDist + hours], (v) => `${v} km`);
-
-    return [
-      {
-        id: 'cg_1',
-        stageTitle: 'Anel 1 · Velocidade do Encontro das Águas',
-        folklorePrompt:
-          'A sonda de Samuel registrou que a correnteza do Solimões em Careiro corre muito mais depressa que a do Rio Negro.',
-        dataCard: [
-          { label: 'Rio Negro', value: `${negroVel} km/h` },
-          { label: 'Rio Solimões', value: `${solimoesVel} km/h` },
-        ],
-        question: 'Quantas vezes a correnteza do Rio Solimões é mais rápida que a do Rio Negro?',
-        options: q1.options,
-        correctOptionId: q1.correctOptionId,
-        hintLevel1: `Veja quantas vezes o número ${negroVel} cabe dentro de ${solimoesVel}.`,
-        hintLevel2: `Monte a divisão ${solimoesVel} ÷ ${negroVel}: conte de ${negroVel} em ${negroVel} até chegar em ${solimoesVel} e veja quantos saltos foram.`,
-        successNote: 'Perfeito! A diferença de velocidade impede a mistura imediata dos rios.',
-      },
-      {
-        id: 'cg_2',
-        stageTitle: 'Anel 2 · Padrão Geométrico da Boiúna',
-        folklorePrompt:
-          'Cada anel da Cobra Grande dobra o comprimento do anel anterior ao longo do canal fluvial.',
-        dataCard: [
-          { label: 'Anel 1', value: `${baseSeq} m` },
-          { label: 'Anel 2', value: `${baseSeq * 2} m` },
-          { label: 'Anel 3', value: `${seq3} m` },
-          { label: 'Anel 4', value: '? m' },
-        ],
-        question: 'Seguindo o padrão de dobrar a cada anel, quanto mede o 4º anel?',
-        options: q2.options,
-        correctOptionId: q2.correctOptionId,
-        hintLevel1: `Dobrar é somar o número com ele mesmo: o 3º anel mede ${seq3} m.`,
-        hintLevel2: `Some ${seq3} + ${seq3} (ou multiplique ${seq3} × 2) e confira se o resultado é o dobro do anel anterior.`,
-        successNote: 'O segundo anel da Cobra Grande ecoou pelas águas barrentas!',
-      },
-      {
-        id: 'cg_3',
-        stageTitle: 'Anel 3 · Travessia na Correnteza',
-        folklorePrompt:
-          'Uma folha de vitória-régia desliza pela correnteza constante do Solimões a partir de Careiro da Várzea.',
-        dataCard: [
-          { label: 'Velocidade da correnteza', value: `${speed} km/h` },
-          { label: 'Tempo de observação', value: `${hours} horas` },
-        ],
-        question: 'Quantos quilômetros a folha percorre ao todo nesse tempo?',
-        options: q3.options,
-        correctOptionId: q3.correctOptionId,
-        hintLevel1: `A cada 1 hora ela anda ${speed} km. São ${hours} horas de viagem.`,
-        hintLevel2: `Some ${speed} repetido ${hours} vezes (uma para cada hora) — ou monte a multiplicação ${speed} × ${hours}.`,
-        successNote: 'A Cobra Grande despertou em plena harmonia com o Encontro das Águas!',
-      },
-    ];
-  }
-
-  // Naturalista 12-14+
-  const vSolimoes = pick(rng, [4, 5, 6, 8] as const);
-  const vNegro = randInt(rng, 2, 3);
-  const timeHours = pick(rng, level === 1 ? [0.5, 1, 1.5] : [0.5, 1, 1.5, 2] as const);
-  const distMeet = vSolimoes * timeHours;
-  const timeSolMin = timeHours * 60;
-  const avgDepth = randInt(rng, 18, level === 1 ? 32 : 48);
-  const depthSpread = randInt(rng, 3, 12);
-  const depthA = avgDepth - depthSpread;
-  const depthB = avgDepth + depthSpread;
-  const flowBase = pick(rng, [80, 100, 120, 140, 150, 160, 180, 200] as const);
-  const flowIncreasePct = pick(rng, level === 1 ? [10, 20] : [10, 20, 25, 50] as const);
-  const flowIncrease = (flowBase * flowIncreasePct) / 100;
-  const flowFlood = flowBase + flowIncrease;
-
-  const q1 = buildShuffledOptions(rng, timeSolMin, [timeSolMin + 30, timeSolMin / 2, timeSolMin + 15, Math.round((distMeet / vNegro) * 60)], (v) => `${v} minutos`);
-  const q2 = buildShuffledOptions(rng, avgDepth, [avgDepth - 3, avgDepth + 4, depthA, depthB], (v) => `${v} m`);
-  const q3 = buildShuffledOptions(rng, flowFlood, [flowBase + flowIncreasePct, flowFlood + 15, flowBase + flowIncrease / 2, flowFlood - 10], (v) => `${formatDecimalBR(v)} mil m³/s`);
+  const q1 = buildShuffledOptions(rng, targetKm, [baseKm + targetMin - baseMin, targetKm + baseKm, targetKm - 1], (v) => `${formatDecimalBR(v)} km`);
+  const q2 = buildShuffledOptions(rng, darkM, [litM, partM, totalM - num], (v) => `${v} m`);
+  const q3 = buildShuffledOptions(rng, flood, [flowBase + pct, flowBase + increase / 2, increase], (v) => `${formatDecimalBR(v)} mil m³/s`);
 
   return [
     {
       id: 'cg_1',
-      stageTitle: 'Anel 1 · Tempo no Trecho do Encontro das Águas',
-      folklorePrompt:
-        'Os dois rios correm paralelos por um trecho de observação marcado pelas boias do Professor Samuel.',
+      stageTitle: 'Anel 1 · O ritmo da correnteza',
+      folklorePrompt: 'Uma folha de vitória-régia desce o Solimões sempre no mesmo ritmo.',
       dataCard: [
-        { label: 'Extensão monitorada', value: `${formatDecimalBR(distMeet)} km` },
-        { label: 'Velocidade Solimões', value: `${vSolimoes} km/h` },
-        { label: 'Velocidade Negro', value: `${vNegro} km/h` },
+        { label: `Em ${baseMin} min`, value: `${baseKm} km` },
+        { label: `Em ${formatDecimalBR(targetMin)} min`, value: '? km' },
       ],
-      question:
-        'Em quantos minutos uma partícula de sedimento no Rio Solimões cruza esse trecho monitorado?',
+      question: `No mesmo ritmo, quantos quilômetros a folha desce em ${formatDecimalBR(targetMin)} minutos?`,
       options: q1.options,
       correctOptionId: q1.correctOptionId,
-      hintLevel1: `Use tempo = distância ÷ velocidade, com a velocidade do Solimões (${vSolimoes} km/h), e depois converta horas para minutos (× 60).`,
-      hintLevel2: `Primeiro calcule ${formatDecimalBR(distMeet)} ÷ ${vSolimoes} para achar o tempo em horas; depois multiplique esse resultado por 60.`,
-      successNote: 'Cálculo hidrométrico exato! O primeiro anel da Boiúna ilumina o canal.',
+      hintLevel1: `Quantas vezes ${baseMin} minutos cabem em ${formatDecimalBR(targetMin)} minutos?`,
+      hintLevel2: `Tempo e distância crescem juntos: multiplique os ${baseKm} km pelo mesmo número que leva ${baseMin} até ${formatDecimalBR(targetMin)}.`,
+      successNote: 'Mesmo ritmo, mesma proporção: o tempo e a distância foram multiplicados pelo mesmo número.',
     },
     {
       id: 'cg_2',
-      stageTitle: 'Anel 2 · Profundidade Média do Canal',
-      folklorePrompt:
-        'A sonda registrou duas profundidades distintas nas margens de Careiro da Várzea.',
+      stageTitle: 'Anel 2 · As escamas acesas',
+      folklorePrompt: `A Boiúna mede ${totalM} m, e ${num}/${den} do corpo dela já brilham.`,
       dataCard: [
-        { label: 'Margem do Negro', value: `${depthA} m` },
-        { label: 'Calha do Solimões', value: `${depthB} m` },
+        { label: 'Corpo inteiro', value: `${totalM} m` },
+        { label: 'Parte acesa', value: `${num}/${den}` },
       ],
-      question: 'Qual é a profundidade média entre as duas medições do canal?',
+      question: 'Quantos metros do corpo ainda estão apagados?',
       options: q2.options,
       correctOptionId: q2.correctOptionId,
-      hintLevel1: `A média fica bem no meio do caminho entre ${depthA} m e ${depthB} m.`,
-      hintLevel2: `Some as duas profundidades (${depthA} + ${depthB}) e divida o total por 2.`,
-      successNote: 'A batimetria do canal foi mapeada no Atlas do Professor Samuel!',
+      hintLevel1: `Divida ${totalM} m em ${den} partes iguais.`,
+      hintLevel2: `Se ${num} das ${den} partes brilham, conte quantas faltam e junte os metros delas.`,
+      successNote: 'A fração apagada é o que falta para completar o corpo inteiro.',
     },
     {
       id: 'cg_3',
-      stageTitle: 'Anel 3 · Vazão na Cheia Amazônica',
-      folklorePrompt:
-        `Durante a cheia, a vazão local registrada nos sensores da Boiúna sobe ${flowIncreasePct}% em relação à média.`,
+      stageTitle: 'Anel 3 · Vazão na cheia',
+      folklorePrompt: `Na cheia, a vazão medida pela Boiúna sobe ${pct}% em relação à média.`,
       dataCard: [
         { label: 'Vazão média', value: `${flowBase} mil m³/s` },
-        { label: 'Aumento na cheia', value: `+${flowIncreasePct}%` },
+        { label: 'Aumento na cheia', value: `+${pct}%` },
       ],
-      question: 'Qual será a vazão total durante o pico da cheia?',
+      question: 'Qual é a vazão no pico da cheia?',
       options: q3.options,
       correctOptionId: q3.correctOptionId,
-      hintLevel1: `Primeiro ache quanto é ${flowIncreasePct}% de ${flowBase}; 10% é só dividir por 10.`,
-      hintLevel2: `Calcule o aumento (${flowIncreasePct}% de ${flowBase}) e depois some esse aumento à vazão média de ${flowBase}.`,
-      successNote: 'Os três anéis da Cobra Grande ressoam! O Selo Ecológico é seu!',
+      hintLevel1: `Primeiro ache quanto é ${pct}% de ${flowBase}; 10% é só dividir por 10.`,
+      hintLevel2: `Calcule o aumento (${pct}% de ${flowBase}) e depois some esse aumento à vazão média de ${flowBase}.`,
+      successNote: 'Os três anéis da Cobra Grande brilham: a porcentagem foi calculada sobre a vazão média.',
     },
   ];
+}
+
+/** 8th-9th: choose the function, find where two functions meet and solve a system. */
+function generateAlgebraicRiverQuestions(level: 1 | 2 | 3, rng: Rng): MathChoiceQuestion[] {
+  const rising = level === 1 || rng() < 0.5;
+  const start = pick(rng, [90, 120, 150, 180]);
+  const rate = randInt(rng, 3, 9);
+  const [sign, wrongSign] = rising ? ['+', '−'] : ['−', '+'];
+  const q1 = buildLabelOptions(rng, `h = ${start} ${sign} ${rate}t`, [
+    `h = ${rate} ${sign} ${start}t`,
+    `h = ${start} ${wrongSign} ${rate}t`,
+  ]);
+
+  const days = pick(rng, level === 1 ? [3, 4, 5] : level === 2 ? [6, 7, 8] : [9, 12, 15]);
+  const slowRate = randInt(rng, 2, 4);
+  const rateGap = randInt(rng, 2, level === 1 ? 3 : 5);
+  const fastRate = slowRate + rateGap;
+  const lowStart = pick(rng, [20, 30, 40, 50]);
+  const startGap = rateGap * days;
+  const highStart = lowStart + startGap;
+  const q2 = buildShuffledOptions(
+    rng,
+    days,
+    [Math.round(startGap / fastRate), days + 2, Math.round(startGap / (fastRate + slowRate))],
+    (v) => `${v} ${v === 1 ? 'dia' : 'dias'}`,
+  );
+
+  const current = randInt(rng, 2, level === 1 ? 3 : 5);
+  const boat = pick(rng, level === 1 ? [10, 12] : [12, 14, 15, 17]);
+  const downstream = boat + current;
+  const upstream = boat - current;
+  const q3 = buildShuffledOptions(rng, current, [current * 2, boat, current + 1], (v) => `${v} km/h`);
+
+  return [
+    {
+      id: 'cg_1',
+      stageTitle: 'Anel 1 · A régua vira função',
+      folklorePrompt: 'Samuel anotou a altura da água e quanto ela muda por dia, sempre igual.',
+      dataCard: [
+        { label: 'Hoje', value: `${start} cm` },
+        { label: 'Por dia', value: `${rising ? 'sobe' : 'desce'} ${rate} cm` },
+      ],
+      question: 'Qual função dá a altura h, em cm, depois de t dias?',
+      options: q1.options,
+      correctOptionId: q1.correctOptionId,
+      hintLevel1: 'Teste t = 0: a função precisa dar a altura de hoje.',
+      hintLevel2: `O valor de hoje fica sozinho. O que muda por dia (${rate} cm) é que multiplica t. A água ${rising ? 'sobe' : 'desce'}: soma ou subtrai?`,
+      successNote: 'Valor inicial fixo e variação multiplicando o tempo: isso é uma função afim.',
+    },
+    {
+      id: 'cg_2',
+      stageTitle: 'Anel 2 · Quando as réguas se igualam',
+      folklorePrompt: 'As duas réguas sobem em ritmos diferentes, e a Boiúna espera elas se igualarem.',
+      dataCard: [
+        { label: 'Régua do Negro', value: `${highStart} cm, +${slowRate}/dia` },
+        { label: 'Régua do Solimões', value: `${lowStart} cm, +${fastRate}/dia` },
+      ],
+      question: 'Em quantos dias as duas réguas marcam a mesma altura?',
+      options: q2.options,
+      correctOptionId: q2.correctOptionId,
+      hintLevel1: 'Escreva a altura de cada régua depois de t dias e iguale as duas.',
+      hintLevel2: `Resolva ${highStart} + ${slowRate}t = ${lowStart} + ${fastRate}t, juntando os termos com t de um lado só.`,
+      successNote: 'Igualar as duas funções mostra o dia em que as retas se cruzam.',
+    },
+    {
+      id: 'cg_3',
+      stageTitle: 'Anel 3 · A força da correnteza',
+      folklorePrompt: 'Com o motor igual, o barco desce o rio mais depressa do que sobe.',
+      dataCard: [
+        { label: 'Descendo o rio', value: `${downstream} km/h` },
+        { label: 'Subindo o rio', value: `${upstream} km/h` },
+      ],
+      question: 'Qual é a velocidade da correnteza?',
+      options: q3.options,
+      correctOptionId: q3.correctOptionId,
+      hintLevel1: 'Chame o barco de b e a correnteza de c. Descendo elas somam; subindo, a correnteza atrapalha.',
+      hintLevel2: `Monte o sistema b + c = ${downstream} e b − c = ${upstream}. Subtraia uma equação da outra para sobrar só c.`,
+      successNote: 'Duas medidas, duas incógnitas: o sistema separou o barco da correnteza.',
+    },
+  ];
+}
+
+export function generateCobraGrandeQuestions(
+  gradeBand: GradeBand,
+  level: 1 | 2 | 3,
+  rng: Rng = Math.random,
+): MathChoiceQuestion[] {
+  return gradeBand === 'cartografo_9_11'
+    ? generateProportionalRiverQuestions(level, rng)
+    : generateAlgebraicRiverQuestions(level, rng);
 }
 
 const ROUTE_NAMES = [
@@ -430,101 +389,95 @@ const ROUTE_NAMES = [
   { id: 'rota_raiz', name: 'Curva das Samaúmas' },
 ] as const;
 
+type RouteSpec = Pick<RouteOption, 'distanceKm' | 'speedKmH' | 'fuelPerKm' | 'note'>;
+
+/**
+ * The first spec is the best route. Names are drawn and the order shuffled, so
+ * neither the position nor the name gives the answer away.
+ */
+function buildRoutes(specs: RouteSpec[], rng: Rng): { routes: RouteOption[]; bestRouteId: string } {
+  const names = shuffle(rng, [...ROUTE_NAMES]);
+  const routes = specs.map((spec, i) => ({
+    ...names[i],
+    ...spec,
+    timeHours: spec.distanceKm / spec.speedKmH,
+    fuelCost: spec.distanceKm * spec.fuelPerKm,
+  }));
+  return { routes: shuffle(rng, routes), bestRouteId: names[0].id };
+}
+
+/** Best, fastest and cheapest routes as [km, km/h, L/km]; only the first two arrive in time. */
+const TRADE_OFF_ROUTES = [
+  { limitHours: 2.5, best: [30, 15, 1], fastest: [24, 16, 2], cheapest: [24, 8, 1] },
+  { limitHours: 2.5, best: [36, 18, 1], fastest: [30, 20, 2], cheapest: [30, 10, 1] },
+  { limitHours: 3.5, best: [45, 15, 1], fastest: [40, 20, 2], cheapest: [40, 10, 1] },
+  { limitHours: 3.5, best: [48, 16, 1.5], fastest: [45, 18, 2], cheapest: [40, 10, 1.5] },
+] as const;
+
 export function generateCurupiraRoutes(
-  profile: AgeProfile,
+  gradeBand: GradeBand,
   level: 1 | 2 | 3,
   rng: Rng = Math.random,
-): {
-  prompt: string;
-  goalLabel: string;
-  routes: RouteOption[];
-  bestRouteId: string;
-  hintLevel1: string;
-  hintLevel2: string;
-} {
-  // Nomes sorteados para os papéis (melhor/pior) e ordem embaralhada:
-  // a rota ótima NÃO fica sempre no meio nem sempre com o mesmo nome.
-  const names = shuffle(rng, [...ROUTE_NAMES]);
-
-  if (profile === 'mirim_5_8') {
-    const bestDist = pick(rng, [6, 8, 10, 12] as const);
-    const specs = [
-      { distanceKm: bestDist, note: 'Água calma e caminho direto entre as ilhas.' },
-      { distanceKm: bestDist + pick(rng, [4, 6] as const), note: 'Desvio contornando um banco de areia.' },
-      { distanceKm: bestDist + pick(rng, [8, 10, 12] as const), note: 'Volta longa contornando as ilhas.' },
-    ];
-    const routes: RouteOption[] = specs.map((spec, i) => ({
-      id: names[i].id,
-      name: names[i].name,
-      distanceKm: spec.distanceKm,
-      speedKmH: 4,
-      fuelPerKm: 1,
-      timeHours: spec.distanceKm / 4,
-      fuelCost: spec.distanceKm,
-      note: spec.note,
-    }));
-    const shuffled = shuffle(rng, routes);
+): CurupiraRouteChallenge {
+  if (gradeBand === 'naturalista_12_14') {
+    const scenario = pick(rng, level === 1 ? TRADE_OFF_ROUTES.slice(0, 2) : TRADE_OFF_ROUTES);
+    const limit = formatDecimalBR(scenario.limitHours);
+    const spec = (
+      [distanceKm, speedKmH, fuelPerKm]: readonly [number, number, number],
+      note: string,
+    ): RouteSpec => ({ distanceKm, speedKmH, fuelPerKm, note });
     return {
-      prompt:
-        'Em Novo Airão, no Baixo Rio Negro, o arquipélago de Anavilhanas tem centenas de ilhas! Escolha a rota que gasta MENOS combustível e chega mais rápido ao Altar do Curupira.',
-      goalLabel: 'Menor distância e menor gasto de combustível',
-      routes: shuffled,
-      bestRouteId: names[0].id,
-      hintLevel1: 'Compare o número de quilômetros de cada canal: o menor caminho gasta menos.',
-      hintLevel2: 'Coloque as três distâncias em ordem, da menor para a maior, e escolha a primeira da fila.',
+      prompt: `A névoa fecha Anavilhanas em ${limit} h. Entre as rotas que chegam a tempo, escolha a que gasta menos combustível.`,
+      goalLabel: `Tempo = km ÷ km/h ≤ ${limit} h · Gasto = km × L/km, o menor possível`,
+      timeLimitHours: scenario.limitHours,
+      ...buildRoutes(
+        [
+          spec(scenario.best, 'Canal aberto, com motor em ritmo econômico.'),
+          spec(scenario.fastest, 'Motor forçado o caminho todo.'),
+          spec(scenario.cheapest, 'Canal estreito, com raízes que seguram o barco.'),
+        ],
+        rng,
+      ),
+      hintLevel1: `São dois passos: primeiro corte quem passa de ${limit} h, depois compare os litros.`,
+      hintLevel2:
+        'A rota mais rápida pode gastar demais, e a mais econômica pode chegar tarde. Calcule tempo e litros das três.',
     };
   }
 
-  const bestDist = pick(rng, level === 1 ? [18, 24] : [24, 30, 36] as const);
-  const bestSpeed = pick(rng, [10, 12] as const);
-  const bestTime = bestDist / bestSpeed;
-  const bestFuel = bestDist; // 1 L/km
+  const bestDist = pick(rng, level === 1 ? [18, 24] : [24, 30, 36]);
+  const bestSpeed = pick(rng, [10, 12]);
   // Rota curta mas lenta e gastona; rota longa e segura. Ambas perdem nos
   // dois critérios (tempo E combustível) para a melhor rota.
-  const slowDist = Math.max(10, bestDist - pick(rng, [3, 6] as const));
-  const longDist = bestDist + pick(rng, [10, 14, 18] as const);
-  const specs = [
-    {
-      distanceKm: bestDist,
-      speedKmH: bestSpeed,
-      fuelPerKm: 1,
-      note: `Correnteza favorável (${bestSpeed} km/h) e baixo consumo (1 L/km).`,
-    },
-    {
-      distanceKm: slowDist,
-      speedKmH: 5,
-      fuelPerKm: 2,
-      note: 'Curto no mapa, mas com raízes que deixam o barco lento (5 km/h) e gastão (2 L/km).',
-    },
-    {
-      distanceKm: longDist,
-      speedKmH: 10,
-      fuelPerKm: 1,
-      note: 'Largo e seguro, mas é uma volta bem mais longa.',
-    },
-  ];
-  const routes: RouteOption[] = specs.map((spec, i) => ({
-    id: names[i].id,
-    name: names[i].name,
-    distanceKm: spec.distanceKm,
-    speedKmH: spec.speedKmH,
-    fuelPerKm: spec.fuelPerKm,
-    timeHours: spec.distanceKm / spec.speedKmH,
-    fuelCost: spec.distanceKm * spec.fuelPerKm,
-    note: spec.note,
-  }));
-  // Garantia de construção: a melhor rota vence em tempo e combustível.
-  // (slowDist/5 > bestTime e slowDist*2 > bestFuel para os valores acima;
-  // longDist/10 > bestTime porque longDist > bestDist e bestSpeed >= 10.)
-  void bestTime;
-  void bestFuel;
-  const shuffled = shuffle(rng, routes);
+  const slowDist = Math.max(10, bestDist - pick(rng, [3, 6]));
+  const longDist = bestDist + pick(rng, [10, 14, 18]);
   return {
     prompt:
       'Compare distância, velocidade da embarcação e consumo por km nos canais de Anavilhanas, no Baixo Rio Negro. Qual rota chega em MENOS TEMPO e economiza mais combustível?',
     goalLabel: 'Calcule Tempo = Distância ÷ Velocidade e Combustível = Distância × Consumo',
-    routes: shuffled,
-    bestRouteId: names[0].id,
+    timeLimitHours: null,
+    ...buildRoutes(
+      [
+        {
+          distanceKm: bestDist,
+          speedKmH: bestSpeed,
+          fuelPerKm: 1,
+          note: `Correnteza favorável (${bestSpeed} km/h) e baixo consumo (1 L/km).`,
+        },
+        {
+          distanceKm: slowDist,
+          speedKmH: 5,
+          fuelPerKm: 2,
+          note: 'Curto no mapa, mas com raízes que deixam o barco lento (5 km/h) e gastão (2 L/km).',
+        },
+        {
+          distanceKm: longDist,
+          speedKmH: 10,
+          fuelPerKm: 1,
+          note: 'Largo e seguro, mas é uma volta bem mais longa.',
+        },
+      ],
+      rng,
+    ),
     hintLevel1:
       'Para cada rota, divida a distância pela velocidade (tempo) e multiplique a distância pelo consumo (combustível).',
     hintLevel2:
@@ -547,12 +500,11 @@ const DIR_NAMES: Record<'N' | 'S' | 'L' | 'O', string> = {
 };
 
 export function generateCurupiraFootprints(
-  profile: AgeProfile,
+  gradeBand: GradeBand,
   level: 1 | 2 | 3,
   rng: Rng = Math.random,
 ): CurupiraStepChallenge {
-  const len =
-    profile === 'mirim_5_8' ? 3 : profile === 'cartografo_9_11' ? (level === 3 ? 4 : 3) : level === 1 ? 4 : 5;
+  const len = gradeBand === 'cartografo_9_11' ? (level === 3 ? 4 : 3) : level === 1 ? 4 : 5;
   const dirs: Array<'N' | 'S' | 'L' | 'O'> = ['N', 'S', 'L', 'O'];
   const base: Array<'N' | 'S' | 'L' | 'O'> = [];
   while (base.length < len) {
@@ -595,81 +547,76 @@ const CRYSTAL_SPECS: CrystalSpec[] = [
   },
 ];
 
+type CrystalPuzzle = Pick<IaraCrystalTarget, 'maxLevel' | 'targetLevel' | 'clueLabel' | 'hint'>;
+
+function fractionCrystal(rng: Rng): CrystalPuzzle {
+  const maxLevel = pick(rng, [8, 12]);
+  const fractions: Array<readonly [number, number]> =
+    maxLevel === 8
+      ? [[1, 2], [1, 4], [3, 4], [3, 8], [5, 8]]
+      : [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [5, 12]];
+  const [num, den] = pick(rng, fractions);
+  return {
+    maxLevel,
+    targetLevel: (maxLevel / den) * num,
+    clueLabel: `Fração ${num}/${den} da coluna (de ${maxLevel})`,
+    hint:
+      num === 1
+        ? `Divida a coluna de ${maxLevel} em ${den} partes iguais e suba uma parte.`
+        : `Ache quanto vale 1/${den} de ${maxLevel} e junte ${num} partes dessas.`,
+  };
+}
+
+function percentCrystal(rng: Rng): CrystalPuzzle {
+  const maxLevel = 20;
+  const pct = pick(rng, [20, 25, 40, 60, 75, 80]);
+  return {
+    maxLevel,
+    targetLevel: (maxLevel * pct) / 100,
+    clueLabel: `${pct}% da coluna de ${maxLevel} unidades`,
+    hint:
+      pct % 25 === 0
+        ? `25% é a quarta parte: divida ${maxLevel} por 4${pct === 75 ? ' e junte 3 partes' : ''}.`
+        : `Ache 10% de ${maxLevel} (divida por 10) e monte ${pct}% juntando partes de 10%.`,
+  };
+}
+
+/** The clue is in words: turning it into an equation is part of the challenge. */
+function equationCrystal(level: 1 | 2 | 3, rng: Rng): CrystalPuzzle {
+  const maxLevel = pick(rng, [12, 20]);
+  const x = randInt(rng, 3, maxLevel - 2);
+  const b = randInt(rng, 1, 5);
+  if (level === 3) {
+    const c = 2 * x - b;
+    return {
+      maxLevel,
+      targetLevel: x,
+      clueLabel: `O triplo do nível, menos ${b}, é igual ao nível mais ${c}`,
+      hint: `Chame o nível de x: 3x − ${b} = x + ${c}. Deixe os termos com x de um lado só.`,
+    };
+  }
+  const factor = pick(rng, [2, 3]);
+  const minus = rng() < 0.5;
+  const result = factor * x + (minus ? -b : b);
+  return {
+    maxLevel,
+    targetLevel: x,
+    clueLabel: `O ${factor === 2 ? 'dobro' : 'triplo'} do nível, ${minus ? 'menos' : 'mais'} ${b}, dá ${result}`,
+    hint: `Chame o nível de x: ${factor}x ${minus ? '−' : '+'} ${b} = ${result}. Desfaça uma operação de cada vez.`,
+  };
+}
+
 export function generateIaraCrystals(
-  profile: AgeProfile,
+  gradeBand: GradeBand,
   level: 1 | 2 | 3,
   rng: Rng = Math.random,
 ): IaraCrystalTarget[] {
-  const usedTargets = new Set<number>();
-
-  return CRYSTAL_SPECS.map((spec, index) => {
-    let maxLevel: number;
-    let targetLevel: number;
-    let clueLabel: string;
-    let hint: string;
-
-    if (profile === 'mirim_5_8') {
-      maxLevel = pick(rng, [8, 10] as const);
-      const kind = pick(rng, ['metade', 'soma', 'subtracao'] as const);
-      if (kind === 'metade') {
-        targetLevel = maxLevel / 2;
-        clueLabel = `Metade de ${maxLevel} níveis`;
-        hint = `Divida ${maxLevel} em duas partes iguais e suba só uma das partes.`;
-      } else if (kind === 'soma') {
-        targetLevel = randInt(rng, 3, maxLevel - 2);
-        const a = randInt(rng, 1, targetLevel - 1);
-        clueLabel = `${a} + ${targetLevel - a} níveis`;
-        hint = `Comece em ${a} e conte mais ${targetLevel - a} níveis para cima.`;
-      } else {
-        targetLevel = randInt(rng, 2, maxLevel - 3);
-        clueLabel = `${maxLevel} − ${maxLevel - targetLevel} níveis`;
-        hint = `Comece no topo (${maxLevel}) e desça ${maxLevel - targetLevel} níveis.`;
-      }
-    } else if (profile === 'cartografo_9_11') {
-      maxLevel = pick(rng, [8, 12] as const);
-      const fractions: Array<readonly [number, number]> =
-        maxLevel === 8
-          ? [[1, 2], [1, 4], [3, 4], [3, 8], [5, 8]]
-          : [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [5, 12]];
-      const [num, den] = pick(rng, fractions);
-      targetLevel = (maxLevel / den) * num;
-      clueLabel = `Fração ${num}/${den} da coluna (de ${maxLevel})`;
-      hint =
-        num === 1
-          ? `Divida a coluna de ${maxLevel} em ${den} partes iguais e suba uma parte.`
-          : `Ache quanto vale 1/${den} de ${maxLevel} e junte ${num} partes dessas.`;
-    } else {
-      maxLevel = pick(rng, [12, 20] as const);
-      const percents =
-        maxLevel === 12 ? ([25, 50, 75] as const) : ([20, 40, 50, 60, 80] as const);
-      const pct = pick(rng, level === 1 ? percents.slice(0, 2) : percents);
-      targetLevel = (maxLevel * pct) / 100;
-      clueLabel = `${pct}% da coluna de ${maxLevel} unidades`;
-      hint =
-        pct === 50
-          ? `50% é a metade: divida ${maxLevel} em duas partes iguais.`
-          : `Ache 10% de ${maxLevel} (divida por 10) e monte ${pct}% juntando partes de 10%.`;
-    }
-
-    // Evita três cristais idênticos na mesma rodada quando dá para variar.
-    if (usedTargets.has(targetLevel) && index > 0 && targetLevel < maxLevel - 1 && profile === 'mirim_5_8') {
-      // Mantém a pista coerente: só ajusta se a pista for de soma/subtração,
-      // recalculando o rótulo a partir do novo alvo.
-      targetLevel += 1;
-      clueLabel = `${maxLevel} − ${maxLevel - targetLevel} níveis`;
-      hint = `Comece no topo (${maxLevel}) e desça ${maxLevel - targetLevel} níveis.`;
-    }
-    usedTargets.add(targetLevel);
-
-    return {
-      id: spec.id,
-      name: spec.name,
-      riverTheme: spec.riverTheme,
-      maxLevel,
-      targetLevel,
-      clueLabel,
-      frequencyHz: spec.frequencyHz,
-      hint,
-    };
-  });
+  return CRYSTAL_SPECS.map((spec) => ({
+    ...spec,
+    ...(gradeBand === 'naturalista_12_14'
+      ? equationCrystal(level, rng)
+      : level > 1 && rng() < 0.5
+        ? percentCrystal(rng)
+        : fractionCrystal(rng)),
+  }));
 }

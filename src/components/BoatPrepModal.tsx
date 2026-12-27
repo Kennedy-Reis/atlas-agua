@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { EXPEDITION_ITEMS } from '../data/worldData';
 import { getBoatPrepRules } from '../data/mathEngine';
-import type { AgeProfile } from '../types/game';
+import type { GradeBand } from '../types/game';
 import { amazonAudio } from '../audio/amazonAudio';
 import { FeedbackNote, HintButton, type FeedbackTone } from './DialogParts';
 import { ModalShell } from './ModalShell';
 
 interface BoatPrepModalProps {
-  ageProfile: AgeProfile;
+  gradeBand: GradeBand;
   adaptiveLevel: 1 | 2 | 3;
   initialSelectedIds: string[];
   onClose: () => void;
@@ -62,15 +62,15 @@ function LimitGauge({
 }
 
 export function BoatPrepModal({
-  ageProfile,
+  gradeBand,
   adaptiveLevel,
   initialSelectedIds,
   onClose,
   onConfirmExpedition,
 }: BoatPrepModalProps) {
   const rules = useMemo(
-    () => getBoatPrepRules(ageProfile, adaptiveLevel),
-    [ageProfile, adaptiveLevel],
+    () => getBoatPrepRules(gradeBand, adaptiveLevel),
+    [gradeBand, adaptiveLevel],
   );
   const [selected, setSelected] = useState<string[]>(initialSelectedIds);
   const [showHint, setShowHint] = useState(false);
@@ -106,7 +106,15 @@ export function BoatPrepModal({
   } else if (problems.length === 0 && optionalCount < rules.minOptionalCount) {
     problems.push({
       tone: 'warning',
-      text: 'Inclua pelo menos 1 suprimento ou item cultural extra para a viagem entre os municípios.',
+      text:
+        rules.minOptionalCount === 1
+          ? 'Inclua pelo menos 1 suprimento ou item cultural extra para a viagem entre os municípios.'
+          : `Inclua pelo menos ${rules.minOptionalCount} itens extras para a viagem.`,
+    });
+  } else if (problems.length === 0 && fuelBonus < rules.minFuelBonus) {
+    problems.push({
+      tone: 'warning',
+      text: 'Essa carga cabe, mas ainda dá para levar mais combustível nos mesmos limites. O que você trocaria?',
     });
   }
   const ready = problems.length === 0;

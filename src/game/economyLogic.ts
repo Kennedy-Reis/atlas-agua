@@ -1,7 +1,7 @@
 import type {
-  AgeProfile,
   FishRarity,
   GearState,
+  GradeBand,
   InventoryMap,
   MunicipalityId,
   ShopItemId,
@@ -930,7 +930,7 @@ function buildOptions(
 export interface TradeMathInput {
   mode: 'buy' | 'sell';
   municipality: MunicipalityId;
-  ageProfile: AgeProfile;
+  gradeBand: GradeBand;
   itemName: string;
   quantity: number;
   unitPrice: number;
@@ -940,14 +940,24 @@ export interface TradeMathInput {
   rng?: () => number;
 }
 
-export function generateShopMathChallenge(input: TradeMathInput): ShopMathChallenge {
-  const { mode, municipality, ageProfile, itemName, quantity, unitPrice, totalPrice } = input;
-  const rng = input.rng ?? Math.random;
-  const isMirim = ageProfile === 'mirim_5_8';
-  const isNaturalista = ageProfile === 'naturalista_12_14';
-  const total = totalPrice;
-  const verb = mode === 'buy' ? 'pagar' : 'receber';
-  const distractorsFor = (extra: number[] = []): number[] => [
+/** Topic each port trains, by grade band; also the header of the market dialog. */
+export const MARKET_MATH_TOPIC: Record<GradeBand, Record<MunicipalityId, string>> = {
+  cartografo_9_11: {
+    manaus: 'Manaus · Soma e Troco',
+    careiro: 'Careiro da Várzea · Proporção',
+    novo_airao: 'Novo Airão · Frações',
+    parintins: 'Parintins · Porcentagem',
+  },
+  naturalista_12_14: {
+    manaus: 'Manaus · Equação',
+    careiro: 'Careiro da Várzea · Sistema',
+    novo_airao: 'Novo Airão · Função',
+    parintins: 'Parintins · Porcentagem inversa',
+  },
+};
+
+function tradeDistractors(total: number, extra: number[]): number[] {
+  return [
     total + Math.max(2, Math.round(total * 0.1)),
     Math.max(1, total - Math.max(2, Math.round(total * 0.1))),
     total + Math.max(5, Math.round(total * 0.25)),
@@ -955,10 +965,94 @@ export function generateShopMathChallenge(input: TradeMathInput): ShopMathChalle
     total * 2,
     ...extra,
   ];
+}
+
+/** 8th-9th: the real total is the unknown, so the player has to write the equation. */
+function generateAlgebraicTrade(input: TradeMathInput, rng: () => number): ShopMathChallenge {
+  const { mode, municipality, itemName, totalPrice: total } = input;
+  const buying = mode === 'buy';
+  const question = `Quanto você vai ${buying ? 'pagar' : 'receber'}?`;
+  const closing = `Esse é o valor real que você vai ${buying ? 'pagar' : 'receber'}!`;
+  const topicBadge = MARKET_MATH_TOPIC.naturalista_12_14[municipality];
+
+  if (municipality === 'manaus') {
+    // A freight equal to the answer would give it away.
+    const freights = [6, 8, 10, 12].filter((value) => value !== total);
+    const freight = freights[Math.floor(rng() * freights.length)];
+    const sum = 2 * total + freight;
+    return {
+      topicBadge,
+      vendorLine: buying
+        ? `Você e outro barqueiro compram ${itemName}, cada um pelo mesmo preço. Ele paga também o frete de ${formatBRL(freight)}. A conta dos dois dá ${formatBRL(sum)}.`
+        : `Você e outro barqueiro vendem ${itemName}, cada um pelo mesmo preço. Ele recebe também ${formatBRL(freight)} de frete. Os dois juntos recebem ${formatBRL(sum)}.`,
+      question,
+      ...buildOptions(total, tradeDistractors(total, [sum / 2, total + freight]), rng),
+      hint: `Chame a sua parte de x. A do outro é x + ${freight}, e as duas somam ${sum}.`,
+      explanation: `2x + ${freight} = ${sum}, então x = ${formatBRL(total)}. ${closing}`,
+    };
+  }
+
+  if (municipality === 'careiro') {
+    const other = Math.max(1, Math.round(total * (0.3 + rng() * 0.4)));
+    const sum = total + other;
+    const difference = total - other;
+    return {
+      topicBadge,
+      vendorLine: `${buying ? 'A sua compra' : 'A sua venda'} de ${itemName} e a do vizinho somam ${formatBRL(sum)}. A sua vale ${formatBRL(difference)} a mais que a dele.`,
+      question,
+      ...buildOptions(total, tradeDistractors(total, [other, sum / 2, difference]), rng),
+      hint: `Sua parte x, a do vizinho y: x + y = ${sum} e x − y = ${difference}. Some as duas equações.`,
+      explanation: `2x = ${sum} + ${difference} = ${2 * total}, então x = ${formatBRL(total)}. ${closing}`,
+    };
+  }
+
+  if (municipality === 'novo_airao') {
+    // Two known points of a straight line, then the value at a third distance.
+    const [near, far, target] = total > 5 ? [2, 4, 7] : [1, 2, 3];
+    const maxPerKm = Math.max(1, Math.min(9, Math.floor((total - 1) / (target - near))));
+    const perKm = 1 + Math.floor(rng() * maxPerKm);
+    const priceAt = (km: number) => total - perKm * (target - km);
+    const fixed = priceAt(0);
+    return {
+      topicBadge,
+      vendorLine: `O preço de ${itemName} com entrega sobe sempre igual por km: ${near} km, ${formatBRL(priceAt(near))}; ${far} km, ${formatBRL(priceAt(far))}. A sua entrega é de ${target} km.`,
+      question,
+      ...buildOptions(total, tradeDistractors(total, [priceAt(near) + priceAt(far), total + perKm]), rng),
+      hint: `Ache quanto o preço sobe por km entre ${near} e ${far} km. Depois continue até ${target} km.`,
+      explanation: `São ${formatBRL(perKm)} por km: p(d) = ${fixed === 0 ? '' : `${fixed} + `}${perKm}d. p(${target}) = ${formatBRL(total)}. ${closing}`,
+    };
+  }
+
+  // Parintins: only the value of the percentage is known, not the original price.
+  const percents = buying
+    ? [20, ...(total % 3 === 0 ? [25, 40] : []), ...(total % 9 === 0 ? [10] : [])]
+    : [25, ...(total % 3 === 0 ? [50] : []), ...(total % 6 === 0 ? [20] : [])];
+  const pct = percents[Math.floor(rng() * percents.length)];
+  const base = Math.round((total / (1 + (buying ? -pct : pct) / 100)) * 100) / 100;
+  const part = Math.round(Math.abs(base - total) * 100) / 100;
+  return {
+    topicBadge,
+    vendorLine: buying
+      ? `${itemName} está com ${pct}% de desconto, e isso tira ${formatBRL(part)} do preço.`
+      : `No festival, a sua venda de ${itemName} valorizou ${pct}%, e isso acrescentou ${formatBRL(part)}.`,
+    question,
+    ...buildOptions(total, tradeDistractors(total, [base, part]), rng),
+    hint: `Se ${pct}% do preço antigo valem ${formatBRL(part)}, quanto valem 100%? Depois ${buying ? 'tire o desconto' : 'some o aumento'}.`,
+    explanation: `${pct}% de x = ${formatBRL(part)}, então x = ${formatBRL(base)}. ${formatBRL(base)} ${buying ? '−' : '+'} ${formatBRL(part)} = ${formatBRL(total)}. ${closing}`,
+  };
+}
+
+export function generateShopMathChallenge(input: TradeMathInput): ShopMathChallenge {
+  const { mode, municipality, gradeBand, itemName, quantity, unitPrice, totalPrice } = input;
+  const rng = input.rng ?? Math.random;
+  if (gradeBand === 'naturalista_12_14') return generateAlgebraicTrade(input, rng);
+  const total = totalPrice;
+  const verb = mode === 'buy' ? 'pagar' : 'receber';
+  const distractorsFor = (extra: number[]) => tradeDistractors(total, extra);
 
   // 1. MANAUS: soma de parcelas ou nota − troco, sempre = total real.
   if (municipality === 'manaus') {
-    const useChange = !isMirim && rng() < 0.5;
+    const useChange = rng() < 0.5;
     if (useChange) {
       const bill = [20, 50, 100, 200].find((b) => b > total) ?? total + 50;
       const change = bill - total;
@@ -993,56 +1087,56 @@ export function generateShopMathChallenge(input: TradeMathInput): ShopMathChalle
     };
   }
 
-  // 2. CAREIRO DA VÁRZEA: quantidade × preço unitário = total real.
+  // 2. CAREIRO DA VÁRZEA: the price of another quantity gives the real total.
   if (municipality === 'careiro') {
-    let qty = quantity;
-    let unit = unitPrice;
-    if (qty <= 1 || qty * unit !== total) {
-      // Item único: decompõe o total em parcelas iguais (fatoração), para a
-      // multiplicação continuar sendo a conta real do valor pago/recebido.
-      const divisor = [2, 3, 4, 5, 6].find((d) => total % d === 0);
-      qty = divisor ?? 2;
-      unit = total / qty;
-    }
+    const sameUnitPrice = quantity * unitPrice === total;
+    const qty = sameUnitPrice ? quantity : 1;
+    const unit = sameUnitPrice ? unitPrice : total;
+    const knownQuantities = [2, 3, 4, 5].filter((n) => n !== qty);
+    const knownQty = knownQuantities[Math.floor(rng() * knownQuantities.length)];
+    const knownPrice = knownQty * unit;
     const { options, correctOptionId } = buildOptions(
       total,
-      distractorsFor([qty + unit, (qty + 1) * unit, Math.max(1, (qty - 1) * unit)]),
+      distractorsFor([knownPrice, (qty + 1) * unit, knownPrice + qty - knownQty]),
       rng,
     );
+    const units = `${qty} ${qty === 1 ? 'unidade' : 'unidades'}`;
     return {
-      topicBadge: 'Careiro da Várzea · Multiplicação',
-      vendorLine:
-        mode === 'buy'
-          ? `Na barraca de Careiro, ${itemName} sai em ${qty} partes de ${formatBRL(unit)} cada.`
-          : `Um comprador de Careiro quer ${qty}× ${itemName}, a ${formatBRL(unit)} cada um.`,
-      question: `Quanto você vai ${verb} no total (${qty} × ${formatBRL(unit)})?`,
+      topicBadge: MARKET_MATH_TOPIC.cartografo_9_11.careiro,
+      vendorLine: `Em Careiro, ${knownQty} unidades de ${itemName} saem por ${formatBRL(knownPrice)}.`,
+      question: `Pelo mesmo preço cada, quanto você vai ${verb} por ${units}?`,
       options,
       correctOptionId,
-      hint: `Some ${formatBRL(unit)} repetido ${qty} vezes, uma para cada parte.`,
-      explanation: `${qty} × ${formatBRL(unit)} = ${formatBRL(total)}. Esse é o valor real que você vai ${verb}!`,
+      hint: `Ache primeiro o preço de uma unidade: ${formatBRL(knownPrice)} ÷ ${knownQty}.`,
+      explanation: `${formatBRL(knownPrice)} ÷ ${knownQty} = ${formatBRL(unit)} cada. ${qty} × ${formatBRL(unit)} = ${formatBRL(total)}. Esse é o valor real que você vai ${verb}!`,
     };
   }
 
-  // 3. NOVO AIRÃO: divisão/fração — sua parte do lote é o total real.
+  // 3. NOVO AIRÃO: fração — a sua parte do lote é o total real.
   if (municipality === 'novo_airao') {
-    const divisor = isMirim ? 2 : isNaturalista ? [2, 3, 4, 5][Math.floor(rng() * 4)] : [2, 3, 4][Math.floor(rng() * 3)];
-    const lotTotal = total * divisor;
+    // Only numerators that divide the total keep every part a whole price.
+    const fractions: Array<[number, number]> = [
+      [1, 3],
+      [1, 4],
+      ...(total % 2 === 0 ? ([[2, 3], [2, 5]] as Array<[number, number]>) : []),
+      ...(total % 3 === 0 ? ([[3, 4], [3, 5]] as Array<[number, number]>) : []),
+    ];
+    const [num, den] = fractions[Math.floor(rng() * fractions.length)];
+    const part = total / num;
+    const lotTotal = part * den;
     const { options, correctOptionId } = buildOptions(
       total,
-      distractorsFor([lotTotal, Math.round(lotTotal / (divisor + 1)), total + divisor]),
+      distractorsFor([lotTotal, part, lotTotal - total]),
       rng,
     );
     return {
-      topicBadge: isMirim ? 'Novo Airão · Metade (1/2)' : `Novo Airão · Divisão e Fração (1/${divisor})`,
-      vendorLine:
-        mode === 'buy'
-          ? `Em Novo Airão, ${divisor} barqueiros dividem igualmente um lote de ${itemName} de ${formatBRL(lotTotal)}; a sua parte é o que você paga.`
-          : `Em Novo Airão, uma carga de ${itemName} de ${formatBRL(lotTotal)} é dividida igualmente em ${divisor} partes; a sua parte é o que você recebe.`,
-      question: `Quanto vale a sua parte (${formatBRL(lotTotal)} ÷ ${divisor})?`,
+      topicBadge: MARKET_MATH_TOPIC.cartografo_9_11.novo_airao,
+      vendorLine: `Em Novo Airão, um lote de ${itemName} vale ${formatBRL(lotTotal)}. A sua parte é ${num}/${den} do lote.`,
+      question: `Quanto é ${num}/${den} de ${formatBRL(lotTotal)}?`,
       options,
       correctOptionId,
-      hint: `Reparta ${formatBRL(lotTotal)} em ${divisor} montinhos iguais e conte um montinho só.`,
-      explanation: `${formatBRL(lotTotal)} ÷ ${divisor} = ${formatBRL(total)}. Esse é o valor real que você vai ${verb}!`,
+      hint: `Reparta ${formatBRL(lotTotal)} em ${den} partes iguais e fique com ${num}.`,
+      explanation: `${formatBRL(lotTotal)} ÷ ${den} = ${formatBRL(part)}. ${num} × ${formatBRL(part)} = ${formatBRL(total)}. Esse é o valor real que você vai ${verb}!`,
     };
   }
 
@@ -1052,7 +1146,7 @@ export function generateShopMathChallenge(input: TradeMathInput): ShopMathChalle
     // pct escolhido para a base ser exata em centavos: 20% -> base = total×1,25;
     // 50% -> base = total×2; 10% quando o total permite base inteira.
     const pctOptions = [20, 50, ...(total % 9 === 0 ? [10] : []), ...(total % 3 === 0 ? [25] : [])];
-    const pct = isMirim ? 50 : pctOptions[Math.floor(rng() * pctOptions.length)];
+    const pct = pctOptions[Math.floor(rng() * pctOptions.length)];
     const base = Math.round((total / (1 - pct / 100)) * 100) / 100;
     const discountVal = Math.round((base - total) * 100) / 100;
     const { options, correctOptionId } = buildOptions(total, distractorsFor([base, discountVal]), rng);
@@ -1071,7 +1165,7 @@ export function generateShopMathChallenge(input: TradeMathInput): ShopMathChalle
   }
 
   const pctOptions = [25, 100, ...(total % 11 === 0 ? [10] : []), ...(total % 6 === 0 ? [20] : [])];
-  const pct = isMirim ? 100 : pctOptions[Math.floor(rng() * pctOptions.length)];
+  const pct = pctOptions[Math.floor(rng() * pctOptions.length)];
   const base = Math.round((total / (1 + pct / 100)) * 100) / 100;
   const bonusVal = Math.round((total - base) * 100) / 100;
   const { options, correctOptionId } = buildOptions(total, distractorsFor([base, bonusVal]), rng);

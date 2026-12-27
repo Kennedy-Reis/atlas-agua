@@ -6,7 +6,7 @@ Manaus, Encontro das Águas, Careiro da Várzea, Novo Airão, Itacoatiara e
 Parintins. No caminho encontra guardiões do folclore amazônico — Cobra
 Grande, Iara e Curupira —, foge da pressa da Veloz do Rio e resolve
 desafios de matemática do mundo real para o ensino fundamental, 6º ao 9º
-ano: volume, área, aritmética, soma, divisão, fração e proporção.
+ano, em duas faixas.
 
 Tem história com fases por município, perseguição, oficina de melhorias
 do barco, áudio procedural, progresso salvo no navegador e, depois do
@@ -17,6 +17,13 @@ final, o modo Rio Livre para continuar navegando.
 Alunos do ensino fundamental, 6º ao 9º ano, em casa ou na escola, que aprendem
 matemática explorando a Amazônia brasileira: rios, municípios, folclore e
 navegação fluvial.
+
+O jogador ou o professor escolhe a faixa na tela inicial. Ela fica salva com a
+história e pode ser trocada na pausa, sem perder progresso:
+
+- **6º e 7º ano:** proporção, fração e porcentagem em situações concretas.
+- **8º e 9º ano:** equações, sistemas, funções e a melhor escolha entre limites
+  (preço, prazo, combustível, área).
 
 ## Como rodar
 

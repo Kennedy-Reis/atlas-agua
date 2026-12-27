@@ -131,13 +131,11 @@ test('feedback explains the smaller limit with real numbers in pt-BR', () => {
   assert.match(explainWrongChoice(challenge, 'weight', 11), /88 kg\. Ainda dá/);
 });
 
-test('challenge opens once, before the Manaus lighthouse, for grades 6-9 profiles', () => {
+test('challenge opens once, before the Manaus lighthouse', () => {
   const story = { ...DEFAULT_STORY_STATE, atlasReceived: true };
-  assert.equal(shouldOpenHoldChallenge('cartografo_9_11', story), true);
-  assert.equal(shouldOpenHoldChallenge('naturalista_12_14', story), true);
-  assert.equal(shouldOpenHoldChallenge('mirim_5_8', story), false);
-  assert.equal(shouldOpenHoldChallenge('naturalista_12_14', { ...story, manausHoldSolved: true }), false);
-  assert.equal(shouldOpenHoldChallenge('naturalista_12_14', { ...story, farolManausAceso: true }), false);
+  assert.equal(shouldOpenHoldChallenge(story), true);
+  assert.equal(shouldOpenHoldChallenge({ ...story, manausHoldSolved: true }), false);
+  assert.equal(shouldOpenHoldChallenge({ ...story, farolManausAceso: true }), false);
 });
 
 test('old saves restore with safe defaults and keep their progress', () => {
@@ -146,7 +144,7 @@ test('old saves restore with safe defaults and keep their progress', () => {
   const preStory = restoreStoryState({ boatPrepared: true, seals });
   assert.equal(preStory.manausHoldSolved, false);
   assert.equal(preStory.farolManausAceso, true);
-  assert.equal(shouldOpenHoldChallenge('naturalista_12_14', preStory), false);
+  assert.equal(shouldOpenHoldChallenge(preStory), false);
 
   // Story save written before this challenge: the new field is absent.
   const { manausHoldSolved: _absent, ...oldStory } = {
@@ -157,7 +155,7 @@ test('old saves restore with safe defaults and keep their progress', () => {
   const saved = JSON.parse(JSON.stringify({ boatPrepared: false, story: oldStory }));
   const restored = restoreStoryState(saved);
   assert.deepEqual(restored, { ...oldStory, manausHoldSolved: false });
-  assert.equal(shouldOpenHoldChallenge('naturalista_12_14', restored), true);
+  assert.equal(shouldOpenHoldChallenge(restored), true);
 
   // New saves round-trip.
   const solved = { ...restored, manausHoldSolved: true };

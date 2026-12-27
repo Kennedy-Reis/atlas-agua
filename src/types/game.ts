@@ -1,4 +1,8 @@
+/** `mirim_5_8` is retired: it only scales survival safely when no profile is given. */
 export type AgeProfile = 'mirim_5_8' | 'cartografo_9_11' | 'naturalista_12_14';
+
+/** Selectable bands: 6th-7th grade (`cartografo_9_11`) and 8th-9th grade (`naturalista_12_14`). */
+export type GradeBand = Exclude<AgeProfile, 'mirim_5_8'>;
 
 export type MunicipalityId = 'manaus' | 'careiro' | 'novo_airao' | 'parintins';
 
@@ -204,15 +208,16 @@ export interface BoatUpgrades {
   sonarLevel: 1 | 2 | 3;
 }
 
-export interface AgeProfileInfo {
-  id: AgeProfile;
+export interface GradeBandInfo {
+  id: GradeBand;
+  /** School years, shown first so that a teacher recognises them. */
   label: string;
-  ageRange: string;
+  nickname: string;
   focus: string;
 }
 
 export interface AdaptiveState {
-  profile: AgeProfile;
+  profile: GradeBand;
   level: 1 | 2 | 3;
   streak: number;
   mistakes: number;
@@ -386,7 +391,8 @@ export interface MissionBannerEvent {
 }
 
 export interface PersistedExpeditionState {
-  ageProfile: AgeProfile;
+  /** Grade band of this story; the field keeps its old name so existing saves load. */
+  ageProfile: GradeBand;
   adaptive: AdaptiveState;
   coins: number;
   respect: number;

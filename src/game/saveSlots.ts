@@ -1,6 +1,7 @@
 import { createInitialExpeditionState } from '../data/worldData';
 import type { PersistedExpeditionState } from '../types/game';
 import { DEFAULT_GEAR } from './economyLogic';
+import { normalizeGradeBand } from './gradeBand';
 import { faroisAcesos, restoreStoryState } from './storyLogic';
 
 /**
@@ -73,12 +74,12 @@ export function restoreExpedition(value: unknown): PersistedExpeditionState | nu
   if (typeof value !== 'object' || value === null) return null;
   const parsed = value as Partial<PersistedExpeditionState>;
   if (!parsed.seals || !parsed.adaptive) return null;
-  const profile =
-    !parsed.ageProfile || parsed.ageProfile === 'mirim_5_8' ? 'cartografo_9_11' : parsed.ageProfile;
-  const base = createInitialExpeditionState(profile);
+  const gradeBand = normalizeGradeBand(parsed.ageProfile);
+  const base = createInitialExpeditionState(gradeBand);
   return {
     ...base,
     ...parsed,
+    adaptive: { ...parsed.adaptive, profile: gradeBand },
     upgrades: { ...base.upgrades, ...(parsed.upgrades ?? {}) },
     seals: { ...base.seals, ...parsed.seals },
     collectedPageIds: parsed.collectedPageIds ?? [],
@@ -93,7 +94,7 @@ export function restoreExpedition(value: unknown): PersistedExpeditionState | nu
     baitCount: typeof parsed.baitCount === 'number' ? parsed.baitCount : base.baitCount,
     inventory: { ...base.inventory, ...(parsed.inventory ?? {}) },
     gear: { ...DEFAULT_GEAR, ...(parsed.gear ?? {}) },
-    ageProfile: profile,
+    ageProfile: gradeBand,
     story: restoreStoryState(parsed),
   };
 }

@@ -7,7 +7,7 @@ import {
 } from '../data/mathEngine';
 import { MUNICIPALITIES } from '../data/worldData';
 import { formatDecimalBR } from '../data/format';
-import type { AgeProfile, GuardianSealId, MunicipalityId } from '../types/game';
+import type { GradeBand, GuardianSealId, MunicipalityId } from '../types/game';
 import { amazonAudio } from '../audio/amazonAudio';
 import { FeedbackNote, HintButton } from './DialogParts';
 import { ModalShell } from './ModalShell';
@@ -18,7 +18,7 @@ type Direction = 'N' | 'S' | 'L' | 'O';
 
 interface GuardianPuzzleModalProps {
   municipality: GuardianMunicipality;
-  ageProfile: AgeProfile;
+  gradeBand: GradeBand;
   adaptiveLevel: 1 | 2 | 3;
   seals: Record<GuardianSealId, boolean>;
   onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
@@ -63,7 +63,7 @@ interface StageView {
 
 export function GuardianPuzzleModal({
   municipality,
-  ageProfile,
+  gradeBand,
   adaptiveLevel,
   seals,
   onRecordAttempt,
@@ -75,22 +75,22 @@ export function GuardianPuzzleModal({
   // Desafios gerados uma vez por abertura: o nível adaptativo muda a cada
   // tentativa e NÃO pode trocar a pergunta no meio da resolução.
   const [cobraQuestions] = useState(() =>
-    generateCobraGrandeQuestions(ageProfile, adaptiveLevel),
+    generateCobraGrandeQuestions(gradeBand, adaptiveLevel),
   );
   const [cobraStage, setCobraStage] = useState(0);
 
   // Curupira state (Stage 0 = Route planning, Stage 1 = Reversed Footprints)
   const [routeChallenge] = useState(() =>
-    generateCurupiraRoutes(ageProfile, adaptiveLevel),
+    generateCurupiraRoutes(gradeBand, adaptiveLevel),
   );
   const [footprintChallenge] = useState(() =>
-    generateCurupiraFootprints(ageProfile, adaptiveLevel),
+    generateCurupiraFootprints(gradeBand, adaptiveLevel),
   );
   const [curupiraStage, setCurupiraStage] = useState<0 | 1>(0);
   const [pickedPath, setPickedPath] = useState<Direction[]>([]);
 
   // Iara state (Stage 0 = Harmonic Water Crystals, Stage 1 = 4 Pillars Synthesis)
-  const [iaraCrystals] = useState(() => generateIaraCrystals(ageProfile, adaptiveLevel));
+  const [iaraCrystals] = useState(() => generateIaraCrystals(gradeBand, adaptiveLevel));
   const [iaraStage, setIaraStage] = useState<0 | 1>(0);
   const [crystalValues, setCrystalValues] = useState<number[]>(() =>
     iaraCrystals.map(() => 1),
@@ -234,8 +234,13 @@ export function GuardianPuzzleModal({
                       'Rota ótima traçada pelos canais de Anavilhanas! Agora decifre as pegadas do Curupira.',
                     );
                   } else {
+                    const { timeLimitHours } = routeChallenge;
                     recordWrong(
-                      'Esse canal consome mais tempo ou combustível. Compare novamente as três opções.',
+                      timeLimitHours !== null && r.timeHours > timeLimitHours
+                        ? `Esse canal passa do limite de ${formatDecimalBR(timeLimitHours)} h. Gastar pouco não basta se você chega tarde.`
+                        : timeLimitHours !== null
+                          ? 'Esse canal chega a tempo, mas outro também chega e gasta menos.'
+                          : 'Esse canal consome mais tempo ou combustível. Compare novamente as três opções.',
                     );
                   }
                 })}

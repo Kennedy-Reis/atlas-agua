@@ -6,12 +6,11 @@ import {
   generateCurupiraFootprints,
   generateCurupiraRoutes,
   generateIaraCrystals,
-  getInitialAdaptiveLevel,
   invertDirection,
   updateAdaptiveState,
 } from '../data/mathEngine';
 import { formatBRL, formatKg } from '../data/format';
-import type { AdaptiveState, AgeProfile } from '../types/game';
+import type { AdaptiveState, GradeBand } from '../types/game';
 
 /** RNG determinístico (mulberry32) para testes reproduzíveis. */
 function seededRng(seed: number): () => number {
@@ -25,7 +24,7 @@ function seededRng(seed: number): () => number {
   };
 }
 
-const PROFILES: AgeProfile[] = ['mirim_5_8', 'cartografo_9_11', 'naturalista_12_14'];
+const PROFILES: GradeBand[] = ['cartografo_9_11', 'naturalista_12_14'];
 
 test('questões da Cobra Grande são geradas: 2000 gerações rendem >100 questões únicas e correta nas 3 posições', () => {
   const unique = new Set<string>();
@@ -56,7 +55,7 @@ test('questões da Cobra Grande são geradas: 2000 gerações rendem >100 quest�
   assert.deepEqual([...positions].sort(), ['0', '1', '2'], 'correta aparece nas 3 posições');
 });
 
-test('rotas do Curupira: melhor rota varia de posição e sempre vence em tempo e combustível', () => {
+test('Curupira routes: 6th-7th has one winner; 8th-9th needs the deadline and the fuel', () => {
   const bestPositions = new Set<number>();
   const bestNames = new Set<string>();
   for (const profile of PROFILES) {
@@ -68,10 +67,21 @@ test('rotas do Curupira: melhor rota varia de posição e sempre vence em tempo 
       bestPositions.add(bestIdx);
       bestNames.add(challenge.routes[bestIdx].name);
       const best = challenge.routes[bestIdx];
-      for (const other of challenge.routes) {
-        if (other.id === best.id) continue;
-        assert.ok(best.timeHours < other.timeHours, 'melhor rota é a mais rápida');
-        assert.ok(best.fuelCost < other.fuelCost, 'melhor rota gasta menos');
+      const others = challenge.routes.filter((r) => r.id !== best.id);
+      const limit = challenge.timeLimitHours;
+      assert.equal(limit === null, profile === 'cartografo_9_11');
+      if (limit === null) {
+        for (const other of others) {
+          assert.ok(best.timeHours < other.timeHours, 'melhor rota é a mais rápida');
+          assert.ok(best.fuelCost < other.fuelCost, 'melhor rota gasta menos');
+        }
+      } else {
+        assert.ok(best.timeHours <= limit, 'the best route arrives in time');
+        for (const other of others.filter((r) => r.timeHours <= limit)) {
+          assert.ok(best.fuelCost < other.fuelCost, 'nothing in time burns less');
+        }
+        assert.ok(others.some((r) => r.timeHours < best.timeHours), 'the fastest is not the best');
+        assert.ok(others.some((r) => r.fuelCost < best.fuelCost), 'nor is the cheapest');
       }
       // Números coerentes: tempo e combustível batem com distância/velocidade/consumo.
       for (const r of challenge.routes) {
@@ -104,8 +114,8 @@ test('cristais da Iara: alvos gerados e coerentes com a pista', () => {
   const combos = new Set<string>();
   for (const profile of PROFILES) {
     const rng = seededRng(99 + profile.length);
-    for (let i = 0; i < 300; i++) {
-      const crystals = generateIaraCrystals(profile, 2, rng);
+    for (let i = 0; i < 600; i++) {
+      const crystals = generateIaraCrystals(profile, ((i % 3) + 1) as 1 | 2 | 3, rng);
       combos.add(crystals.map((c) => `${c.targetLevel}/${c.maxLevel}`).join('|'));
       for (const c of crystals) {
         assert.ok(c.targetLevel >= 2 && c.targetLevel < c.maxLevel, 'alvo dentro da coluna');
@@ -113,12 +123,14 @@ test('cristais da Iara: alvos gerados e coerentes com a pista', () => {
         // A pista precisa ser uma expressão que resulta no alvo.
         const clue = c.clueLabel;
         let expected: number | null = null;
-        let m = clue.match(/^Metade de (\d+)/);
-        if (m) expected = Number(m[1]) / 2;
-        m = clue.match(/^(\d+) \+ (\d+)/);
-        if (m) expected = Number(m[1]) + Number(m[2]);
-        m = clue.match(/^(\d+) − (\d+)/);
-        if (m) expected = Number(m[1]) - Number(m[2]);
+        let m = clue.match(/^O (dobro|triplo) do nível, (mais|menos) (\d+), dá (\d+)$/);
+        if (m) {
+          expected =
+            (Number(m[4]) + (m[2] === 'menos' ? 1 : -1) * Number(m[3])) / (m[1] === 'dobro' ? 2 : 3);
+        }
+        m = clue.match(/^O triplo do nível, menos (\d+), é igual ao nível mais (\d+)$/);
+        if (m) expected = (Number(m[1]) + Number(m[2])) / 2;
+        assert.equal(m !== null || expected !== null, profile === 'naturalista_12_14', clue);
         m = clue.match(/Fração (\d+)\/(\d+) da coluna \(de (\d+)\)/);
         if (m) expected = (Number(m[3]) / Number(m[2])) * Number(m[1]);
         m = clue.match(/^(\d+)% da coluna de (\d+)/);
@@ -130,12 +142,11 @@ test('cristais da Iara: alvos gerados e coerentes com a pista', () => {
   assert.ok(combos.size > 30, `combinações únicas: ${combos.size}`);
 });
 
-test('adaptativo: mirim nasce nível 1; sobe/desce zerando contadores; dica vale meio passo', () => {
-  assert.equal(getInitialAdaptiveLevel('mirim_5_8'), 1);
-  assert.equal(createInitialAdaptiveState('mirim_5_8').level, 1);
-  assert.equal(createInitialAdaptiveState('cartografo_9_11').level, 2);
+test('adaptativo: nasce no nível 2; sobe/desce zerando contadores; dica vale meio passo', () => {
+  for (const profile of PROFILES) assert.equal(createInitialAdaptiveState(profile).level, 2);
+  const beginner: AdaptiveState = { ...createInitialAdaptiveState('cartografo_9_11'), level: 1 };
 
-  let state: AdaptiveState = createInitialAdaptiveState('mirim_5_8');
+  let state = beginner;
   // Um erro, depois acerto: erros zeram no acerto.
   state = updateAdaptiveState(state, false, false);
   assert.equal(state.mistakes, 1);
@@ -149,7 +160,7 @@ test('adaptativo: mirim nasce nível 1; sobe/desce zerando contadores; dica vale
   assert.equal(state.mistakes, 0);
 
   // Acerto com dica conta meio passo: 4 com dica sobem um nível.
-  let hinted: AdaptiveState = { ...createInitialAdaptiveState('mirim_5_8') };
+  let hinted = beginner;
   for (let i = 0; i < 3; i++) hinted = updateAdaptiveState(hinted, true, true);
   assert.equal(hinted.level, 1);
   assert.equal(hinted.streak, 1.5);
@@ -158,7 +169,7 @@ test('adaptativo: mirim nasce nível 1; sobe/desce zerando contadores; dica vale
   assert.equal(hinted.streak, 0);
 
   // Combinação: 1 sem dica + 2 com dica = 2 passos, sobe.
-  let mixed: AdaptiveState = { ...createInitialAdaptiveState('mirim_5_8') };
+  let mixed = beginner;
   mixed = updateAdaptiveState(mixed, true, false);
   mixed = updateAdaptiveState(mixed, true, true);
   mixed = updateAdaptiveState(mixed, true, true);
