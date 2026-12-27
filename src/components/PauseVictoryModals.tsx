@@ -3,6 +3,7 @@ import { AGE_PROFILES, ATLAS_PAGES } from '../data/worldData';
 import { getRankTitle } from '../game/missionLogic';
 import type { AdaptiveState, AgeProfile } from '../types/game';
 import { ModalShell } from './ModalShell';
+import { FullscreenButton } from './ScreenOptions';
 
 interface PauseModalProps {
   ageProfile: AgeProfile;
@@ -88,13 +89,16 @@ export function PauseModal({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <button
-            type="button"
-            onClick={onToggleMute}
-            className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#e6dac3] text-[#241d15] text-xs font-semibold hover:bg-[#dacab0] cursor-pointer"
-          >
-            {muted ? 'Ativar Áudio' : 'Silenciar Áudio'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#e6dac3] text-[#241d15] text-xs font-semibold hover:bg-[#dacab0] cursor-pointer"
+            >
+              {muted ? 'Ativar Áudio' : 'Silenciar Áudio'}
+            </button>
+            <FullscreenButton className="px-3.5 py-2 rounded-lg bg-[#e6dac3] text-[#241d15] text-xs font-semibold hover:bg-[#dacab0]" />
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {confirmingReset ? (

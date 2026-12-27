@@ -90,7 +90,7 @@ export function FishingOverlay({
   return (
     <div
       data-testid="fishing-3d-overlay"
-      className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3.5 md:p-5"
+      className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between safe-pad [--pad:0.875rem] md:[--pad:1.25rem]"
     >
       {/* ── TOP COMPACT HEADER STRIP (Leaves 3D viewport wide open) ── */}
       <div className="flex items-start justify-between gap-3">

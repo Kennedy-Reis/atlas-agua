@@ -38,6 +38,7 @@ import {
   canOpenPanelByShortcut,
   canShowUpdateNotice,
   resolveBackAction,
+  shouldPauseOnFullscreenExit,
 } from './game/backLogic';
 import { shouldOpenHoldChallenge } from './game/holdLogic';
 import {
@@ -878,6 +879,30 @@ export default function App() {
   const goBackRef = useRef(goBack);
   goBackRef.current = goBack;
   useBackGuard(screen === 'playing', () => goBack('browser'));
+
+  // Esc and Android's back button leave fullscreen without reaching the page.
+  const pauseOnFullscreenExit = () => {
+    const pause = shouldPauseOnFullscreenExit({
+      screen,
+      modalType: modal?.type ?? null,
+      tutorialOpen: showTutorial,
+      fishingActive: engineRef.current?.isFishingActive() ?? false,
+      detailsOpen,
+    });
+    if (pause) setModal({ type: 'pause' });
+  };
+  const pauseOnFullscreenExitRef = useRef(pauseOnFullscreenExit);
+  pauseOnFullscreenExitRef.current = pauseOnFullscreenExit;
+  useEffect(() => {
+    let wasFullscreen = Boolean(document.fullscreenElement);
+    const onFullscreenChange = () => {
+      const isFullscreen = Boolean(document.fullscreenElement);
+      if (wasFullscreen && !isFullscreen) pauseOnFullscreenExitRef.current();
+      wasFullscreen = isFullscreen;
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
 
   useEffect(() => setBackWarning(null), [screen, modal]);
   useEffect(() => {

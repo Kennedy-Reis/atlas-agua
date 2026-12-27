@@ -35,7 +35,7 @@ export function TutorialOverlay({ onDone }: TutorialOverlayProps) {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-[#081713]/70 p-4"
+      className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-[#081713]/70 safe-pad [--pad:1rem]"
       role="dialog"
       aria-modal="true"
       aria-label="Como jogar"

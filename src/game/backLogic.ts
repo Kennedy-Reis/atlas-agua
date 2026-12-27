@@ -59,6 +59,17 @@ export function resolveBackAction(ctx: BackContext): BackAction {
   return 'open_pause';
 }
 
+/**
+ * Leaving fullscreen during play pauses the game, as Esc would have.
+ * Browsers use Esc (and Android its back button) to leave fullscreen without
+ * telling the page, so the game would keep running. Only a free game pauses:
+ * an open dialog, the tutorial, fishing or the details panel already hold the
+ * player's attention, and the pause's own "Sair da tela cheia" must not close it.
+ */
+export function shouldPauseOnFullscreenExit(ctx: BackContext): boolean {
+  return resolveBackAction(ctx) === 'open_pause';
+}
+
 /** The M, U and I shortcuts may swap these panels, never a choice or a calculation. */
 export function canOpenPanelByShortcut(type: ModalType | null): boolean {
   return type === null || type === 'atlas' || type === 'workshop' || type === 'inventory';

@@ -4,6 +4,7 @@ import { MISSION_PHASES } from '../game/missionLogic';
 import type { SaveSlot, SlotId, SlotView } from '../game/saveSlots';
 import { DEFAULT_STORY_STATE, FAROIS_DA_ROTA, faroisAcesos } from '../game/storyLogic';
 import type { AgeProfile } from '../types/game';
+import { FullscreenButton, InstallOption } from './ScreenOptions';
 
 interface TitleScreenProps {
   /** School year used by new stories; saved stories keep their own. */
@@ -79,7 +80,7 @@ export function TitleScreen({
 
   return (
     // Spread out on tall screens; on short ones the column overflows downwards and scrolls.
-    <div className="fixed inset-x-0 top-0 h-dvh z-20 flex flex-col justify-between gap-5 overflow-x-hidden overflow-y-auto overscroll-contain p-6 md:p-10 bg-gradient-to-r from-[#081713]/92 via-[#081713]/68 to-transparent">
+    <div className="fixed inset-x-0 top-0 h-dvh z-20 flex flex-col justify-between gap-5 overflow-x-hidden overflow-y-auto overscroll-contain safe-pad [--pad:1.5rem] md:[--pad:2.5rem] bg-gradient-to-r from-[#081713]/92 via-[#081713]/68 to-transparent">
       {/* Top quiet dedication line */}
       <div className="flex items-center justify-between text-xs tracking-wide text-[#e8dec9]/85">
         <span>Manaus · Careiro da Várzea · Novo Airão · Parintins</span>
@@ -212,6 +213,12 @@ export function TitleScreen({
             })}
           </ul>
         </section>
+
+        {/* Both options can be unavailable, leaving the row empty */}
+        <div className="flex flex-wrap items-center gap-2.5 empty:hidden">
+          <FullscreenButton className={`px-4 rounded-lg text-sm ${secondaryButton}`} />
+          <InstallOption className={`px-4 rounded-lg text-sm ${secondaryButton}`} />
+        </div>
 
         {/* Age-Group Selector */}
         <div className="space-y-2">

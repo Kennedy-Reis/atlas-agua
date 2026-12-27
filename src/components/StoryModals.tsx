@@ -38,9 +38,9 @@ import type { AgeProfile } from '../types/game';
  */
 
 const shell =
-  'fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-[#081713]/75 p-3 sm:p-4';
+  'fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-[#081713]/75 safe-pad [--pad:0.75rem] sm:[--pad:1rem]';
 const card =
-  'w-full max-w-md max-h-[92dvh] overflow-y-auto journal-scroll rounded-2xl bg-[#f6efe2] text-[#241d15] border-2 border-[#e5a93c] shadow-2xl p-5 sm:p-6 space-y-4';
+  'w-full max-w-md max-h-[min(92dvh,100%)] overflow-y-auto journal-scroll rounded-2xl bg-[#f6efe2] text-[#241d15] border-2 border-[#e5a93c] shadow-2xl p-5 sm:p-6 space-y-4';
 const bigButton =
   'min-h-[52px] w-full px-5 rounded-xl font-bold text-base cursor-pointer transition-colors';
 
