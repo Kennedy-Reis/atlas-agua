@@ -59,6 +59,8 @@ func next() -> void:
 
 func _refresh() -> void:
 	_line.text = flow.current_line()
+	# One way out per state: the last line keeps a single "Fechar".
+	_leave.visible = flow.is_offer() or not flow.is_last()
 	_leave.text = "Agora não" if flow.is_offer() else "Fechar"
 	_next.text = flow.accept_label if flow.is_offer() else ("Fechar" if flow.is_last() else "Continuar")
 

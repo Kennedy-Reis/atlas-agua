@@ -4,11 +4,11 @@ extends Control
 ## Clean-gameplay HUD: coloured pins only, no fixed legend text; the names
 ## live in the accessibility name and tooltip.
 
-const SIZE: Vector2 = Vector2(254, 222)
-const PLOT: Rect2 = Rect2(10, 37, 234, 171)
-const METRE_SCALE: float = 2.0
-const PIN_RADIUS: float = 7.0
-const PIN_SPACING: float = 19.0
+const SIZE: Vector2 = Vector2(190, 166)
+const PLOT: Rect2 = Rect2(8, 28, 174, 130)
+const METRE_SCALE: float = 1.5
+const PIN_RADIUS: float = 6.0
+const PIN_SPACING: float = 16.0
 const WATER: Color = Color("153a46")
 const LAND: Color = Color("365b4c")
 const BUILDING: Color = Color("233e36")
@@ -89,8 +89,8 @@ func _draw() -> void:
 	draw_rect(PLOT, Color(UiKit.HUD_TEXT, 0.28), false, 1.0)
 
 	var font: Font = get_theme_default_font()
-	_arrow(Vector2(21, 19), Vector2.UP, UiKit.HUD_TEXT, 0.65)
-	draw_string(font, Vector2(35, 27), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.SMALL, UiKit.HUD_TEXT)
+	_arrow(Vector2(17, 15), Vector2.UP, UiKit.HUD_TEXT, 0.55)
+	draw_string(font, Vector2(28, 21), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.HUD_TINY, UiKit.HUD_TEXT)
 
 	var keys: Array[String] = landmarks.keys()
 	var drawn: Array[Vector2] = []
@@ -106,7 +106,7 @@ func _draw() -> void:
 			at = _space_rim_marker(at, drawn)
 			drawn.append(at)
 		var color: Color = COLORS[i]
-		var radius: float = 15.0 if at.distance_to(PLOT.get_center()) < 14.0 else PIN_RADIUS
+		var radius: float = 12.0 if at.distance_to(PLOT.get_center()) < 14.0 else PIN_RADIUS
 		draw_circle(at, radius + 2.0, UiKit.HUD_DARK, true, -1.0, true)
 		draw_circle(at, radius, color, true, -1.0, true)
 		if distant:
@@ -115,7 +115,7 @@ func _draw() -> void:
 	if _has_objective:
 		var at: Vector2 = marker_position(_objective, _player)
 		var diamond: PackedVector2Array = PackedVector2Array([
-			at + Vector2(0, -11), at + Vector2(8, 0), at + Vector2(0, 11), at + Vector2(-8, 0),
+			at + Vector2(0, -9), at + Vector2(7, 0), at + Vector2(0, 9), at + Vector2(-7, 0),
 		])
 		draw_colored_polygon(diamond, UiKit.HUD_ACCENT)
 		draw_polyline(

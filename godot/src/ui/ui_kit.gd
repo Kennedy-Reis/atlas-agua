@@ -7,6 +7,8 @@ const TOUCH_HEIGHT: float = 80.0
 const TEXT: int = 27
 const SMALL: int = 23
 const HEADING: int = 34
+const HUD_SMALL: int = 19
+const HUD_TINY: int = 18
 
 const TEXT_COLOR: Color = Color("09241c")
 const PANEL: Color = Color("f8f0dc")
