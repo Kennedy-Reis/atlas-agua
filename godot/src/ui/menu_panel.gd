@@ -65,6 +65,7 @@ func _ready() -> void:
 	last_row.add_child(_diagnostics)
 	_reset = UiKit.button(RESET_TEXT, _on_reset)
 	last_row.add_child(_reset)
+	body.add_child(UiKit.button("Baixar versão de teste", _on_download_test_version))
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 
@@ -91,6 +92,12 @@ func set_ready_to_play(value: bool) -> void:
 
 func _on_diagnostics() -> void:
 	diagnostics_toggled.emit(_diagnostics.button_pressed)
+
+
+func _on_download_test_version() -> void:
+	# In-app updates wait for a stable signing key decision. CI debug keys can change
+	# between runs, and Android rejects updates signed with a different key.
+	OS.shell_open("https://github.com/Kennedy-Reis/atlas-agua/releases/tag/android-test")
 
 
 ## Erasing takes two taps.
