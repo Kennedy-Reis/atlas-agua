@@ -19,9 +19,13 @@ var policy: QualityPolicy = QualityPolicy.new()
 var hud: Hud = Hud.new()
 var dialog: DialogPanel = DialogPanel.new()
 var challenge: ChallengePanel = ChallengePanel.new()
+var title: TitlePanel = TitlePanel.new()
 var menu: MenuPanel = MenuPanel.new()
-var diagnostics: DiagnosticsOverlay = DiagnosticsOverlay.new()
+var diagnostics: DiagnosticsOverlay = hud.diagnostics
 
+var _stories: StorySlots
+var _new_story_band: String = GradeBands.DEFAULT_BAND
+var _entering_story: bool = false
 var _since_save: float = 0.0
 var _action: String = Interactions.NONE
 
@@ -33,28 +37,28 @@ var _action: String = Interactions.NONE
 
 
 func _ready() -> void:
-	state = store.read()
+	_stories = StorySlots.new(store)
+	state = _stories.load_initial()
 	_build_interface()
 	_connect_signals()
 	get_viewport().size_changed.connect(_fit_screen)
 	_fit_screen()
 	streamer.setup(base)
-	policy.choose(state.quality_choice)
-	_apply_quality()
-	diagnostics.visible = state.diagnostics
-	_place_player()
+	_apply_story()
 	_set_mode(Mode.TITLE)
 
 
 func _process(delta: float) -> void:
 	streamer.update_for(player.position.z)
-	var ready_here: bool = streamer.is_ready_at(player.position.z)
-	menu.set_ready_to_play(ready_here)
+	if _entering_story and streamer.is_ready_at(state.position.z):
+		_place_player()
+		_start_walking()
 	if mode != Mode.PAUSED and not streamer.is_building() and policy.add_frame(delta):
 		_apply_quality()
 	if mode == Mode.WALKING:
 		player.touch_input = hud.touch.direction
 		_update_action()
+		hud.expedition_strip.refresh(state.expedition)
 		_since_save += delta
 		if _since_save >= AUTOSAVE_SECONDS:
 			save()
@@ -82,6 +86,8 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			if mode == Mode.TITLE:
+				if title.cancel_delete():
+					return
 				save()
 				get_tree().quit()
 			else:
@@ -95,21 +101,37 @@ func _notification(what: int) -> void:
 
 func save() -> void:
 	_since_save = 0.0
-	if state == null or not is_node_ready():
+	if state == null or not is_node_ready() or _stories.active_id == StorySlots.NO_SLOT:
 		return
-	if player.is_on_floor():
+	if mode != Mode.TITLE and player.is_on_floor():
 		state.position = player.position
 		state.yaw = player.facing_yaw()
-	var error: Error = store.write(state)
-	if error != OK:
-		push_warning("Could not save: %s" % error_string(error))
+	_stories.save(state)
 
 
-func start_walking() -> void:
-	if streamer.is_ready_at(player.position.z):
-		_set_mode(Mode.WALKING)
-		if not state.dialog_done:
-			hud.notify_player("Fale com o feirante na frente do Mercado.", 7.0)
+func _open_story(slot_id: int) -> void:
+	if _entering_story:
+		return
+	var loaded: SaveState = _stories.open(slot_id, _new_story_band, state)
+	if loaded == null:
+		title.open(store.list_slots(), _stories.active_id)
+		return
+	state = loaded
+	_apply_story()
+	if streamer.is_ready_at(state.position.z):
+		_start_walking()
+	else:
+		_entering_story = true
+
+
+func _start_walking() -> void:
+	_entering_story = false
+	hud.clear_notice()
+	_update_action()
+	hud.expedition_strip.refresh(state.expedition)
+	_set_mode(Mode.WALKING)
+	if not state.dialog_done:
+		hud.notify_player("Fale com o feirante na frente do Mercado.", 7.0)
 
 
 ## Runs what the action button offers at this moment.
@@ -125,24 +147,20 @@ func run_action() -> void:
 			_set_aboard(false)
 
 
-func reset_progress() -> void:
-	var kept_choice: int = state.quality_choice
-	var kept_diagnostics: bool = state.diagnostics
-	var error: Error = store.erase()
-	if error != OK:
-		push_warning("Could not erase the save: %s" % error_string(error))
-	state = SaveState.new()
-	# Settings of the device are not progress.
-	state.quality_choice = kept_choice
-	state.diagnostics = kept_diagnostics
-	_place_player()
+func _delete_story(slot_id: int) -> void:
+	var deleting_active: bool = slot_id == _stories.active_id
+	if _entering_story or not _stories.delete(slot_id):
+		return
+	if deleting_active:
+		state = StorySlots.fresh_state(state)
+		_apply_story()
 	_set_mode(Mode.TITLE)
 
 
 func _build_interface() -> void:
 	_screen.theme = UiKit.theme()
 	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for panel: Control in [hud, diagnostics, dialog, challenge, menu]:
+	for panel: Control in [hud, dialog, challenge, title, menu]:
 		_screen.add_child(panel)
 
 
@@ -156,11 +174,14 @@ func _connect_signals() -> void:
 	challenge.attempted.connect(save)
 	challenge.completed.connect(_on_challenge_completed)
 	challenge.closed.connect(_set_mode.bind(Mode.WALKING))
-	menu.play_requested.connect(start_walking)
+	title.play_requested.connect(_open_story)
+	title.delete_requested.connect(_delete_story)
+	title.band_chosen.connect(_on_new_story_band_chosen)
+	menu.play_requested.connect(_set_mode.bind(Mode.WALKING))
 	menu.band_chosen.connect(_on_band_chosen)
 	menu.quality_chosen.connect(_on_quality_chosen)
 	menu.diagnostics_toggled.connect(_set_diagnostics)
-	menu.reset_requested.connect(reset_progress)
+	menu.delete_requested.connect(_delete_story)
 
 
 func _set_mode(new_mode: Mode) -> void:
@@ -171,18 +192,25 @@ func _set_mode(new_mode: Mode) -> void:
 	hud.set_active(walking)
 	dialog.visible = mode == Mode.DIALOG
 	challenge.visible = mode == Mode.CHALLENGE
+	title.hide()
 	menu.hide()
-	if mode == Mode.TITLE or mode == Mode.PAUSED:
-		menu.open(mode == Mode.TITLE, state, FileAccess.file_exists(store.path))
+	if mode == Mode.TITLE:
+		title.open(store.list_slots(), _stories.active_id)
 	if mode == Mode.PAUSED:
+		menu.open(state, _stories.active_id)
 		save()
 
 
 func _go_back() -> void:
 	match mode:
+		Mode.TITLE:
+			title.cancel_delete()
 		Mode.WALKING:
 			_set_mode(Mode.PAUSED)
-		Mode.PAUSED, Mode.CHALLENGE:
+		Mode.PAUSED:
+			if not menu.cancel_delete():
+				_set_mode(Mode.WALKING)
+		Mode.CHALLENGE:
 			_set_mode(Mode.WALKING)
 		Mode.DIALOG:
 			_on_dialog_closed()
@@ -216,7 +244,12 @@ func _on_challenge_completed() -> void:
 
 func _on_band_chosen(band: String) -> void:
 	state.band = GradeBands.normalize(band)
+	state.expedition = GradeBands.change_expedition_band(state.expedition, state.band)
 	save()
+
+
+func _on_new_story_band_chosen(band: String) -> void:
+	_new_story_band = band
 
 
 func _on_quality_chosen(choice: int) -> void:
@@ -230,6 +263,7 @@ func _set_diagnostics(shown: bool) -> void:
 	state.diagnostics = shown
 	diagnostics.visible = shown
 	menu.set_diagnostics(shown)
+	save()
 
 
 func _on_chunks_changed(open_chunks: Array[int]) -> void:
@@ -243,6 +277,14 @@ func _place_player() -> void:
 	crowd.set_open_chunks(streamer.ready_chunks(), player.spot(), true)
 	player.camera.set_aboard(state.aboard)
 	_show_boat_deck()
+
+
+func _apply_story() -> void:
+	_since_save = 0.0
+	policy.choose(state.quality_choice)
+	_apply_quality()
+	diagnostics.visible = state.diagnostics
+	_place_player()
 
 
 func _set_aboard(aboard: bool) -> void:

@@ -10,10 +10,10 @@ const NARROW_WIDTH: float = 800.0
 
 var session: ChallengeSession
 
-var _title: Label = UiKit.label("", UiKit.HEADING, UiKit.ACCENT)
+var _title: Label = UiKit.section_heading("", UiKit.HEADING)
 var _band: Label = UiKit.label("", UiKit.SMALL)
 var _prompt: Label = UiKit.label("", UiKit.SMALL)
-var _data: HBoxContainer = UiKit.row()
+var _data: GridContainer = GridContainer.new()
 var _question: Label = UiKit.label()
 var _options: GridContainer = GridContainer.new()
 var _feedback: Label = UiKit.label("", UiKit.SMALL)
@@ -42,11 +42,16 @@ func _ready() -> void:
 
 	var body: VBoxContainer = UiKit.column(10)
 	body.add_child(_prompt)
+	_data.name = "DataCards"
+	_data.add_theme_constant_override("h_separation", 8)
+	_data.add_theme_constant_override("v_separation", 8)
 	body.add_child(_data)
 	body.add_child(_question)
 	_options.add_theme_constant_override("h_separation", 12)
 	_options.add_theme_constant_override("v_separation", 12)
 	body.add_child(_options)
+	_feedback.accessibility_live = AccessibilityServer.LIVE_POLITE
+	_hints.accessibility_live = AccessibilityServer.LIVE_POLITE
 	body.add_child(_feedback)
 	body.add_child(_hints)
 	layout.add_child(UiKit.scroll(body))
@@ -55,6 +60,7 @@ func _ready() -> void:
 	layout.add_child(footer)
 	_hint_button = UiKit.button("", _open_hint)
 	_next_button = UiKit.primary(UiKit.button("", next))
+	_next_button.name = "Next"
 	footer.add_child(_hint_button)
 	footer.add_child(_next_button)
 	resized.connect(_fit)
@@ -66,6 +72,7 @@ func open(new_session: ChallengeSession) -> void:
 	_show_question()
 	_fit()
 	show()
+	_focus_step()
 
 
 func choose(option_index: int) -> void:
@@ -79,6 +86,7 @@ func choose(option_index: int) -> void:
 		ChallengeSession.Result.IGNORED:
 			return
 	_refresh()
+	_focus_step()
 	attempted.emit()
 
 
@@ -94,6 +102,7 @@ func next() -> void:
 		completed.emit()
 	else:
 		_show_question()
+	_focus_step()
 
 
 func option_buttons() -> Array[Node]:
@@ -107,6 +116,8 @@ func feedback_text() -> String:
 func _open_hint() -> void:
 	session.open_hint()
 	_refresh()
+	if _hint_button.disabled:
+		_focus_step()
 
 
 func _show_question() -> void:
@@ -120,19 +131,16 @@ func _show_question() -> void:
 	_question.text = question.question
 	_clear(_data)
 	for entry: PackedStringArray in question.data_card:
-		var card: PanelContainer = PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.LIGHT, 0.1), 12, 10))
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var lines: VBoxContainer = UiKit.column(0)
-		lines.add_child(UiKit.label(entry[0], UiKit.SMALL, Color(UiKit.LIGHT, 0.8)))
+		lines.add_child(UiKit.label(entry[0], UiKit.SMALL))
 		lines.add_child(UiKit.label(entry[1], UiKit.TEXT, UiKit.HINT))
-		card.add_child(lines)
-		_data.add_child(card)
+		_data.add_child(UiKit.card(lines))
 	_clear(_options)
 	for i: int in question.options.size():
 		_options.add_child(UiKit.button(question.options[i], choose.bind(i)))
-	_say("", UiKit.LIGHT)
+	_say("", UiKit.TEXT_COLOR)
 	_refresh()
+	_fit()
 
 
 func _show_finish() -> void:
@@ -165,8 +173,8 @@ func _refresh() -> void:
 		var button: Button = _options.get_child(i)
 		button.disabled = session.solved or _tried.has(i)
 		if session.solved and i == session.current().correct_index:
-			button.add_theme_stylebox_override("disabled", UiKit.box(Color("2c7a4b"), 14, 14))
-			button.add_theme_color_override("font_disabled_color", UiKit.LIGHT)
+			button.add_theme_stylebox_override("disabled", UiKit.box(UiKit.BUTTON_CORRECT, 14, 14))
+			button.add_theme_color_override("font_disabled_color", UiKit.TEXT_CORRECT)
 
 
 func _say(text: String, color: Color) -> void:
@@ -176,7 +184,19 @@ func _say(text: String, color: Color) -> void:
 
 
 func _fit() -> void:
-	_options.columns = 1 if size.x < NARROW_WIDTH else 3
+	var narrow: bool = size.x < NARROW_WIDTH
+	_options.columns = 1 if narrow else 3
+	_data.columns = 1 if narrow else mini(4, maxi(1, _data.get_child_count()))
+
+
+func _focus_step() -> void:
+	if _next_button.visible:
+		_next_button.grab_focus()
+		return
+	for button: Button in _options.get_children():
+		if not button.disabled:
+			button.grab_focus()
+			return
 
 
 func _clear(container: Container) -> void:

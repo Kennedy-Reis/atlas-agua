@@ -18,17 +18,17 @@ static var landmarks: Dictionary[String, Vector2] = {
 	"Teatro": WorldLayout.THEATRE.get_center(),
 	"Feira": (WorldLayout.STALLS[0].get_center() + WorldLayout.STALLS[3].get_center()) * 0.5,
 }
-const COLORS: Array[Color] = [Color("8cdbf2"), UiKit.HINT, Color("f6b3c3"), UiKit.RIGHT]
+const COLORS: Array[Color] = [Color("8cdbf2"), UiKit.HUD_HINT, Color("f6b3c3"), UiKit.HUD_RIGHT]
 
 var _player: Vector2
 var _yaw: float
-var _panel: StyleBoxFlat = UiKit.box(UiKit.PANEL, 14, 0.0)
+var _panel: StyleBoxFlat = UiKit.box(UiKit.HUD_PANEL, 14, 0.0)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.set_border_width_all(1)
-	_panel.border_color = Color(UiKit.LIGHT, 0.32)
+	_panel.border_color = Color(UiKit.HUD_TEXT, 0.32)
 
 
 func track(player: Vector2, yaw: float) -> void:
@@ -57,7 +57,7 @@ static func marker_position(spot: Vector2, player: Vector2) -> Vector2:
 
 func _draw() -> void:
 	draw_style_box(_panel, Rect2(Vector2.ZERO, size))
-	draw_rect(PLOT, UiKit.DARK)
+	draw_rect(PLOT, UiKit.HUD_DARK)
 	var bank: float = clampf(project(WorldLayout.GROUND.end, _player).y, PLOT.position.y, PLOT.end.y)
 	if bank < PLOT.end.y:
 		draw_rect(Rect2(PLOT.position.x, bank, PLOT.size.x, PLOT.end.y - bank), WATER)
@@ -72,11 +72,11 @@ func _draw() -> void:
 		_patch(building, BUILDING)
 	for stall: Rect2 in WorldLayout.STALLS:
 		_patch(stall, BUILDING)
-	draw_rect(PLOT, Color(UiKit.LIGHT, 0.28), false, 1.0)
+	draw_rect(PLOT, Color(UiKit.HUD_TEXT, 0.28), false, 1.0)
 
 	var font: Font = get_theme_default_font()
-	_arrow(Vector2(21, 19), Vector2.UP, UiKit.LIGHT, 0.65)
-	draw_string(font, Vector2(35, 27), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.SMALL, UiKit.LIGHT)
+	_arrow(Vector2(21, 19), Vector2.UP, UiKit.HUD_TEXT, 0.65)
+	draw_string(font, Vector2(35, 27), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.SMALL, UiKit.HUD_TEXT)
 
 	var keys: Array[String] = landmarks.keys()
 	var drawn: Array[Vector2] = []
@@ -93,16 +93,16 @@ func _draw() -> void:
 			drawn.append(at)
 		var color: Color = COLORS[i]
 		var radius: float = 15.0 if at.distance_to(PLOT.get_center()) < 14.0 else PIN_RADIUS
-		draw_circle(at, radius + 2.0, UiKit.DARK, true, -1.0, true)
+		draw_circle(at, radius + 2.0, UiKit.HUD_DARK, true, -1.0, true)
 		draw_circle(at, radius, color, true, -1.0, true)
 		if distant:
-			draw_circle(at, radius - 3.0, UiKit.DARK, true, -1.0, true)
+			draw_circle(at, radius - 3.0, UiKit.HUD_DARK, true, -1.0, true)
 		var legend: Vector2 = Vector2(19.0 + float(i % 2) * 106.0, 229.0 + floorf(i / 2.0) * 25.0)
 		draw_circle(legend, 5.0, color, true, -1.0, true)
 		draw_string(font, legend + Vector2(11, 7), keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1,
-			UiKit.SMALL, UiKit.LIGHT)
+			UiKit.SMALL, UiKit.HUD_TEXT)
 
-	_arrow(PLOT.get_center(), direction(_yaw), UiKit.LIGHT, 1.0)
+	_arrow(PLOT.get_center(), direction(_yaw), UiKit.HUD_TEXT, 1.0)
 
 
 func _patch(world: Rect2, color: Color) -> void:
@@ -136,4 +136,4 @@ func _arrow(at: Vector2, heading: Vector2, color: Color, scale_factor: float) ->
 	var right: Vector2 = tail + side * 8.0 * scale_factor
 	var notch: Vector2 = at - heading * 4.0 * scale_factor
 	draw_colored_polygon(PackedVector2Array([tip, left, notch, right]), color)
-	draw_polyline(PackedVector2Array([tip, left, notch, right, tip]), UiKit.DARK, 2.0, true)
+	draw_polyline(PackedVector2Array([tip, left, notch, right, tip]), UiKit.HUD_DARK, 2.0, true)

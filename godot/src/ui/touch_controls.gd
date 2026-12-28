@@ -83,11 +83,11 @@ func _draw() -> void:
 	if not _enabled or not _touch_seen:
 		return
 	var held: bool = _stick_finger != NO_FINGER
-	draw_circle(_center, RADIUS, Color(UiKit.DARK, 0.45 if held else 0.3))
-	draw_arc(_center, RADIUS, 0.0, TAU, 48, Color(UiKit.LIGHT, 0.55), 3.0, true)
+	draw_circle(_center, RADIUS, Color(UiKit.HUD_DARK, 0.45 if held else 0.3))
+	draw_arc(_center, RADIUS, 0.0, TAU, 48, Color(UiKit.HUD_TEXT, 0.55), 3.0, true)
 	draw_circle(
 		_center + direction * (RADIUS - KNOB_RADIUS * 0.5), KNOB_RADIUS,
-		Color(UiKit.ACCENT, 0.95 if held else 0.65)
+		Color(UiKit.HUD_TEXT, 0.95 if held else 0.65)
 	)
 
 
