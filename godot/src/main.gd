@@ -2,7 +2,7 @@ class_name Game
 extends Node3D
 ## Connects the rules, the world and the interface.
 
-enum Mode { TITLE, WALKING, PAUSED, DIALOG, CHALLENGE }
+enum Mode { TITLE, WALKING, PAUSED, DIALOG, CHALLENGE, QUESTION }
 
 const AUTOSAVE_SECONDS: float = 4.0
 const LANDSCAPE_BASE: Vector2i = Vector2i(1152, 648)
@@ -19,6 +19,7 @@ var policy: QualityPolicy = QualityPolicy.new()
 var hud: Hud = Hud.new()
 var dialog: DialogPanel = DialogPanel.new()
 var challenge: ChallengePanel = ChallengePanel.new()
+var question: ChapterQuestionPanel = ChapterQuestionPanel.new()
 var title: TitlePanel = TitlePanel.new()
 var menu: MenuPanel = MenuPanel.new()
 var diagnostics: DiagnosticsOverlay = hud.diagnostics
@@ -28,6 +29,10 @@ var _new_story_band: String = GradeBands.DEFAULT_BAND
 var _entering_story: bool = false
 var _since_save: float = 0.0
 var _action: String = Interactions.NONE
+var _dialog_kind: String = ""
+var _question_kind: String = ""
+var _landmark_id: String = ""
+var _landmark_new: bool = false
 
 @onready var player: Player = $Player
 @onready var streamer: ChunkStreamer = $Chunks
@@ -58,7 +63,7 @@ func _process(delta: float) -> void:
 	if mode == Mode.WALKING:
 		player.touch_input = hud.touch.direction
 		_update_action()
-		hud.expedition_strip.refresh(state.expedition)
+		hud.expedition_strip.refresh(state.expedition, state.chapter)
 		_since_save += delta
 		if _since_save >= AUTOSAVE_SECONDS:
 			save()
@@ -128,10 +133,10 @@ func _start_walking() -> void:
 	_entering_story = false
 	hud.clear_notice()
 	_update_action()
-	hud.expedition_strip.refresh(state.expedition)
+	hud.expedition_strip.refresh(state.expedition, state.chapter)
 	_set_mode(Mode.WALKING)
-	if not state.dialog_done:
-		hud.notify_player("Fale com o feirante na frente do Mercado.", 7.0)
+	if state.chapter.step == ManausChapter.STEP_ATLAS:
+		hud.notify_player("Fale com a Dona Raimunda na frente do Mercado.", 7.0)
 
 
 ## Runs what the action button offers at this moment.
@@ -139,12 +144,51 @@ func run_action() -> void:
 	_update_action()
 	match _action:
 		Interactions.TALK:
-			dialog.open(DialogFlow.new(state.challenge_done))
-			_set_mode(Mode.DIALOG)
+			_talk()
+		Interactions.GAUGE:
+			_ask("gauge", "Guarda do Porto", "A régua mede a altura do rio todo dia, no mesmo lugar. Leia as marcas comigo.", ManausChapter.gauge_questions())
+		Interactions.FORECAST:
+			_ask("forecast", "Guarda do Porto", "Anoto a chuva da tarde há dez dias. Vamos olhar a conta e registrar sua previsão.", ManausChapter.forecast_questions())
+		Interactions.HOLD:
+			_ask("hold", "Carregar o porão", ManausChapter.hold_intro(), ManausChapter.hold_questions(func() -> float: return randf()))
 		Interactions.EMBARK:
 			_set_aboard(true)
 		Interactions.DISEMBARK:
 			_set_aboard(false)
+		_:
+			if _action.begins_with(Interactions.LANDMARK_PREFIX):
+				_visit_landmark(_action.trim_prefix(Interactions.LANDMARK_PREFIX))
+
+
+func _talk() -> void:
+	if state.chapter.step == ManausChapter.STEP_ATLAS:
+		_dialog_kind = "atlas"
+		dialog.open(DialogFlow.make(DialogFlow.SPEAKER, ManausChapter.atlas_dialog()))
+	elif not state.chapter.is_done():
+		_dialog_kind = "reminder"
+		dialog.open(DialogFlow.make(DialogFlow.SPEAKER, state.chapter.reminder_dialog()))
+	else:
+		_dialog_kind = "challenge"
+		dialog.open(DialogFlow.new(state.challenge_done))
+	_set_mode(Mode.DIALOG)
+
+
+func _ask(kind: String, panel_title: String, intro: String, questions: Array[Dictionary]) -> void:
+	_question_kind = kind
+	question.open(panel_title, intro, questions)
+	_set_mode(Mode.QUESTION)
+
+
+func _visit_landmark(landmark_id: String) -> void:
+	var entry: Dictionary = ManausChapter.landmark(landmark_id)
+	if entry.is_empty():
+		return
+	_dialog_kind = "landmark"
+	_landmark_id = landmark_id
+	_landmark_new = state.chapter.visit_landmark(landmark_id)
+	dialog.open(DialogFlow.make(str(entry["name"]), [str(entry["info"])]))
+	_set_mode(Mode.DIALOG)
+	save()
 
 
 func _delete_story(slot_id: int) -> void:
@@ -160,7 +204,7 @@ func _delete_story(slot_id: int) -> void:
 func _build_interface() -> void:
 	_screen.theme = UiKit.theme()
 	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for panel: Control in [hud, dialog, challenge, title, menu]:
+	for panel: Control in [hud, dialog, challenge, question, title, menu]:
 		_screen.add_child(panel)
 
 
@@ -174,6 +218,8 @@ func _connect_signals() -> void:
 	challenge.attempted.connect(save)
 	challenge.completed.connect(_on_challenge_completed)
 	challenge.closed.connect(_set_mode.bind(Mode.WALKING))
+	question.completed.connect(_on_question_completed)
+	question.closed.connect(_set_mode.bind(Mode.WALKING))
 	title.play_requested.connect(_open_story)
 	title.delete_requested.connect(_delete_story)
 	title.band_chosen.connect(_on_new_story_band_chosen)
@@ -192,6 +238,7 @@ func _set_mode(new_mode: Mode) -> void:
 	hud.set_active(walking)
 	dialog.visible = mode == Mode.DIALOG
 	challenge.visible = mode == Mode.CHALLENGE
+	question.visible = mode == Mode.QUESTION
 	title.hide()
 	menu.hide()
 	if mode == Mode.TITLE:
@@ -210,17 +257,20 @@ func _go_back() -> void:
 		Mode.PAUSED:
 			if not menu.cancel_delete():
 				_set_mode(Mode.WALKING)
-		Mode.CHALLENGE:
+		Mode.CHALLENGE, Mode.QUESTION:
 			_set_mode(Mode.WALKING)
 		Mode.DIALOG:
 			_on_dialog_closed()
 
 
 func _update_action() -> void:
-	_action = Interactions.available(player.spot(), state.aboard)
+	_action = Interactions.available(player.spot(), state.aboard, state.chapter)
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(player.spot(), state.aboard))
 	hud.minimap.track(player.spot(), player.facing_yaw())
+	hud.minimap.set_objective(
+		state.chapter.objective_spot(player.spot()), not state.chapter.is_done()
+	)
 
 
 func _on_dialog_accepted() -> void:
@@ -232,8 +282,51 @@ func _on_dialog_accepted() -> void:
 
 func _on_dialog_closed() -> void:
 	# Reaching the offer counts as having heard the whole dialog.
-	state.dialog_done = state.dialog_done or dialog.flow.is_offer()
+	if _dialog_kind == "challenge":
+		state.dialog_done = state.dialog_done or dialog.flow.is_offer()
 	_set_mode(Mode.WALKING)
+	if _dialog_kind == "atlas" and state.chapter.receive_atlas(state.expedition):
+		hud.notify_player("Atlas recebido. Leia a régua do rio no porto.", 6.0)
+	elif _dialog_kind == "landmark" and _landmark_new:
+		var entry: Dictionary = ManausChapter.landmark(_landmark_id)
+		if state.chapter.step == ManausChapter.STEP_HOLD:
+			hud.notify_player("Centro conhecido. Carregue o porão no cais.", 6.0)
+		else:
+			hud.notify_player(
+				"Conhecido: %s (%d/%d)" % [
+					entry["name"], state.chapter.visited_count(), ManausChapter.LANDMARKS.size()
+				], 5.0
+			)
+	_dialog_kind = ""
+	_update_action()
+	hud.expedition_strip.refresh(state.expedition, state.chapter)
+	save()
+
+
+func _on_question_completed(choices: Array[int]) -> void:
+	_set_mode(Mode.WALKING)
+	match _question_kind:
+		"gauge":
+			if state.chapter.answer_gauge():
+				hud.notify_player("Régua lida. Registre a previsão de chuva com o guarda.", 6.0)
+		"forecast":
+			var choice: String = ManausChapter.FORECASTS[choices[1]] if choices.size() > 1 else ""
+			if state.chapter.register_forecast(choice):
+				hud.notify_player(
+					"Previsão registrada. Conheça o centro (%d/%d)." % [
+						state.chapter.visited_count(), ManausChapter.LANDMARKS.size()
+					], 6.0
+				)
+		"hold":
+			var granted: bool = state.chapter.complete_hold(state.expedition)
+			_show_boat_deck()
+			hud.notify_player(
+				"O Farol de Manaus está aceso! R$ 80 e 60 de respeito." if granted
+				else "Porão carregado sem passar do limite.", 7.0
+			)
+	_question_kind = ""
+	_update_action()
+	hud.expedition_strip.refresh(state.expedition, state.chapter)
 	save()
 
 
@@ -304,6 +397,7 @@ func _show_boat_deck() -> void:
 	var waterfront: MapChunk = streamer.get_chunk(WorldLayout.CHUNK_WATERFRONT)
 	if waterfront != null:
 		waterfront.set_boat_open(state.aboard)
+		waterfront.set_lighthouse_lit(state.expedition.story.manaus_lit)
 
 
 func _apply_quality() -> void:

@@ -21,6 +21,8 @@ static var landmarks: Dictionary[String, Vector2] = {
 const COLORS: Array[Color] = [Color("8cdbf2"), UiKit.HUD_HINT, Color("f6b3c3"), UiKit.HUD_RIGHT]
 
 var _player: Vector2
+var _objective: Vector2
+var _has_objective: bool = false
 var _yaw: float
 var _panel: StyleBoxFlat = UiKit.box(UiKit.HUD_PANEL, 14, 0.0)
 
@@ -35,6 +37,14 @@ func track(player: Vector2, yaw: float) -> void:
 	if _player != player or _yaw != yaw:
 		_player = player
 		_yaw = yaw
+		queue_redraw()
+
+
+## Gold diamond where the current chapter step happens; hidden when done.
+func set_objective(spot: Vector2, shown: bool) -> void:
+	if _has_objective != shown or (shown and _objective != spot):
+		_objective = spot
+		_has_objective = shown
 		queue_redraw()
 
 
@@ -102,6 +112,16 @@ func _draw() -> void:
 		draw_string(font, legend + Vector2(11, 7), keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1,
 			UiKit.SMALL, UiKit.HUD_TEXT)
 
+	if _has_objective:
+		var at: Vector2 = marker_position(_objective, _player)
+		var diamond: PackedVector2Array = PackedVector2Array([
+			at + Vector2(0, -11), at + Vector2(8, 0), at + Vector2(0, 11), at + Vector2(-8, 0),
+		])
+		draw_colored_polygon(diamond, UiKit.HUD_ACCENT)
+		draw_polyline(
+			PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]),
+			UiKit.HUD_DARK, 2.0, true
+		)
 	_arrow(PLOT.get_center(), direction(_yaw), UiKit.HUD_TEXT, 1.0)
 
 
