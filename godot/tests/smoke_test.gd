@@ -1,3 +1,4 @@
+class_name SmokeTest
 extends SceneTree
 ## Plays the main scene without a screen: title, walk, dialog, challenge in both
 ## bands, chunk boundary, boat, save and reload. Use a fixed frame rate, so that
@@ -21,6 +22,7 @@ func _run() -> void:
 	_clear_saves()
 	await _start_game()
 	await _test_title()
+	await ManausChapterSmoke.run(self)
 	await _test_expedition_hud()
 	await _test_touch()
 	await _test_walls()
@@ -131,6 +133,7 @@ func _test_title() -> void:
 	_expect(before.distance_to(_game.player.position) > 3.0, "the joystick walks")
 
 
+
 func _test_expedition_hud() -> void:
 	print("Expedition HUD")
 	var expedition: ExpeditionState = _game.state.expedition
@@ -141,13 +144,14 @@ func _test_expedition_hud() -> void:
 	expedition.story.encontro_lit = true
 	expedition.adaptive.solved_count = 2
 	expedition.mission_phase = "fase3_santuario"
+	_game.state.chapter.step = ManausChapter.STEP_DONE
 	await _place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
 	var strip: ExpeditionStrip = _game.hud.expedition_strip
 	_expect(_has_label(strip, "R$ 172"), "HUD refreshes coins")
 	_expect(_has_label(strip, "Guardião Cartógrafo · 1/4 Selos"), "HUD refreshes rank and seals")
 	_expect(_has_label(strip, "Faróis 2/6"), "HUD refreshes lit lighthouses")
-	_expect(_has_label(strip, "Fase 3 · Novo Airão — Atraque em Novo Airão e vença o enigma do Altar do Curupira"),
-		"HUD refreshes the chapter and objective")
+	_expect(_has_label(strip, "Organize a feira justa de Careiro — Navegue até Careiro da Várzea e abra a banca da feira com a Dona Raimunda."),
+		"HUD shows the story objective after the chapter")
 	var original: Vector2i = root.size
 	for window_size: Vector2i in [Game.LANDSCAPE_BASE, Game.PORTRAIT_BASE]:
 		root.size = window_size

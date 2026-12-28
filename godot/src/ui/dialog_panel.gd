@@ -40,7 +40,7 @@ func _ready() -> void:
 
 func open(new_flow: DialogFlow) -> void:
 	flow = new_flow
-	_speaker.text = DialogFlow.SPEAKER
+	_speaker.text = flow.speaker
 	accessibility_name = _speaker.text
 	_refresh()
 	show()
@@ -51,14 +51,16 @@ func open(new_flow: DialogFlow) -> void:
 func next() -> void:
 	if flow.advance():
 		_refresh()
-	else:
+	elif flow.is_offer():
 		accepted.emit()
+	else:
+		closed.emit()
 
 
 func _refresh() -> void:
 	_line.text = flow.current_line()
 	_leave.text = "Agora não" if flow.is_offer() else "Fechar"
-	_next.text = "Aceitar o desafio" if flow.is_offer() else "Continuar"
+	_next.text = flow.accept_label if flow.is_offer() else ("Fechar" if flow.is_last() else "Continuar")
 
 
 func _fit() -> void:

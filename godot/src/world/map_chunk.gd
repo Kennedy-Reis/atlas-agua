@@ -47,6 +47,7 @@ func _plan_waterfront() -> void:
 	_plan_mesh("BoatUpper", _single(PortBuilder.superstructure))
 	_steps.append(PortBuilder.boat_name.bind(self))
 	_steps.append(func() -> void: add_child(Vendor.new()))
+	_steps.append(func() -> void: add_child(ChapterProps.new()))
 	_plan_mesh("CustomsHouse", _single(StreetBuilder.customs_house))
 	_plan_streets(WorldLayout.BLOCKS_WATERFRONT)
 
@@ -65,6 +66,13 @@ func _plan_streets(blocks: Array[Rect2]) -> void:
 
 
 ## Shows the lower deck from above while the player is aboard.
+## Lights or darkens the chapter lighthouse when the chunk holds it.
+func set_lighthouse_lit(lit: bool) -> void:
+	var props: ChapterProps = get_node_or_null(^"ChapterProps") as ChapterProps
+	if props != null:
+		props.set_lit(lit)
+
+
 func set_boat_open(open: bool) -> void:
 	var upper: Node3D = get_node_or_null(^"BoatUpper")
 	if upper != null:
