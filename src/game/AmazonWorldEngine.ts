@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   DIALOGUES,
+  getPoiDock,
+  ITACOATIARA_ARRIVAL_RADIUS,
+  ITACOATIARA_POI,
   MUNICIPALITIES,
   WORLD_BOUNDS,
   WORLD_COLLECTIBLE_PAGES,
@@ -21,6 +24,7 @@ import type {
   MunicipalityId,
   PlayerMode,
   RadarBlip,
+  StoryDestination,
   TimeOfDayPreset,
   TradeItemId,
   WildlifeAlertInfo,
@@ -121,6 +125,9 @@ export interface EngineSyncState {
   trackedMunicipality: MunicipalityId;
   heartAwakened: boolean;
   missionPhase: MissionPhaseId;
+  /** Next lighthouse while the river is free (see getStoryDestination). */
+  storyDestination: StoryDestination | null;
+  itacoatiaraLit: boolean;
   upgrades: BoatUpgrades;
   timeOfDay: TimeOfDayPreset;
   ageProfile?: import('../types/game').AgeProfile;
@@ -774,7 +781,11 @@ export class AmazonWorldEngine {
         ? MUNICIPALITIES.novo_airao.boatDockPosition
         : [s.pos.x, s.pos.z];
     }
-    if (phase === 'fase5_coracao') {
+    if (this.syncState.storyDestination === 'itacoatiara') {
+      const dock = getPoiDock(ITACOATIARA_POI);
+      return [dock.x, dock.z];
+    }
+    if (phase === 'fase5_coracao' || this.syncState.storyDestination === 'parintins') {
       const s = this.shrineEntries[2];
       return this.mode === 'boat'
         ? MUNICIPALITIES.parintins.boatDockPosition
@@ -827,11 +838,16 @@ export class AmazonWorldEngine {
 
     if (next.missionPhase !== this.activePhaseBuilt) {
       this.rebuildMissionActors(next.missionPhase);
+    } else if (next.storyDestination !== prev.storyDestination) {
+      this.updateMissionBeaconPlacement();
     }
 
     this.applySyncVisuals();
 
-    // Celebratory bursts on seals or pages
+    // Celebratory bursts on seals, lighthouses or pages
+    if (!prev.itacoatiaraLit && next.itacoatiaraLit) {
+      this.spawnBurst(this.riverPois.itacoatiaraLighthouse.lampPos, 34);
+    }
     if (!prev.seals.careiro && next.seals.careiro) {
       this.spawnBurst(this.shrineEntries[0].pos, 34);
       this.trauma = Math.min(1, this.trauma + 0.55);
@@ -912,6 +928,8 @@ export class AmazonWorldEngine {
       const mat = c.material as THREE.MeshStandardMaterial;
       mat.emissiveIntensity = this.syncState.seals.parintins ? 1.9 : 0.65;
     });
+
+    this.riverPois.itacoatiaraLighthouse.setLit(this.syncState.itacoatiaraLit);
   }
 
   public repairBoatFull(): void {
@@ -2003,6 +2021,8 @@ export class AmazonWorldEngine {
       spot.glowRing.scale.setScalar(p);
     });
 
+    this.riverPois.itacoatiaraLighthouse.update(dt);
+
     // Beacon & checkpoint animations
     if (this.missionBeacon.visible) {
       const dia = this.missionBeacon.getObjectByName('beaconDiamond');
@@ -2827,6 +2847,20 @@ export class AmazonWorldEngine {
             label: `Atracar em ${m.name}`,
             sublabel: 'Reabastece e repara o casco no porto',
             municipality: id,
+          };
+        }
+      }
+      // Arriving opens the route plan by itself; this brings it back after closing it.
+      if (this.syncState.storyDestination === 'itacoatiara') {
+        const [x, z] = ITACOATIARA_POI.pos;
+        const dist = Math.hypot(this.boatPos.x - x, this.boatPos.z - z);
+        if (dist < ITACOATIARA_ARRIVAL_RADIUS && dist < bestDist) {
+          best = {
+            id: 'story_itacoatiara',
+            kind: 'story_port',
+            label: 'Encostar em Itacoatiara',
+            sublabel: 'Planejar a rota com o Curupira',
+            municipality: 'parintins', // same stretch of river as the chase
           };
         }
       }

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { MUNICIPALITIES, MUNICIPALITY_ORDER, WORLD_FOREST_CENTERS } from '../data/worldData';
 import { getRankTitle, MISSION_PHASES } from '../game/missionLogic';
-import { faroisAcesos, getFloodLabel, getStoryObjective } from '../game/storyLogic';
+import { faroisAcesos, getCurrentObjective, getFloodLabel } from '../game/storyLogic';
 import { getDifficultyBadgeColors, MUNICIPALITY_BIOMES } from '../game/survivalLogic';
 import type {
   GuardianSealId,
@@ -162,12 +162,7 @@ export function GameHUD({
     ? worldToRadar(telemetry.activeObjectivePos[0], telemetry.activeObjectivePos[1])
     : null;
   const headingDeg = (-telemetry.headingRad * 180) / Math.PI + 180;
-  const storyObjective =
-    story && (missionPhase === 'livre' || !story.farolEncontroAceso)
-      ? getStoryObjective(story)
-      : null;
-  const objectiveTitle = storyObjective ? storyObjective.titulo : phaseMeta.title;
-  const objectiveText = storyObjective ? storyObjective.texto : phaseMeta.shortObjective;
+  const objective = getCurrentObjective(missionPhase, story);
 
   // During the live 3D fishing scene, FishingOverlay owns the minimal perimeter HUD
   if (telemetry.fishing?.active) {
@@ -215,7 +210,7 @@ export function GameHUD({
                 : 'hidden wide:flex'
             } items-center justify-between gap-3 text-[11px] font-mono tabular-nums`}
           >
-            <span className="hidden wide:inline text-[#e5a93c] font-semibold truncate">{phaseMeta.chapterName}</span>
+            <span className="hidden wide:inline text-[#e5a93c] font-semibold truncate">{objective.chapter}</span>
             <div className="flex items-center gap-2 shrink-0">
               {phaseMeta.targetCount > 1 && (
                 <span className="text-[#45f2e4] font-bold">
@@ -240,10 +235,10 @@ export function GameHUD({
             className="text-[13px] wide:text-base font-bold text-[#f6efe2] leading-tight mt-0.5"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            {objectiveTitle}
+            {objective.title}
           </div>
           <div className="hidden wide:block text-xs text-[#d7e5df] leading-snug mt-0.5">
-            {objectiveText}
+            {objective.text}
           </div>
           <div className="mt-0.5 wide:mt-1.5 flex items-center gap-2">
             {story && (
@@ -442,8 +437,8 @@ export function GameHUD({
       {/* Detalhes recolhidos no celular: tudo que saiu da tela continua aqui */}
       {detailsOpen && (
         <div className="wide:hidden pointer-events-auto bg-[#0b1c17]/96 border border-[#e5a93c]/35 rounded-lg px-3 py-2.5 shadow-xl min-h-0 max-h-[58vh] overflow-y-auto">
-          <div className="text-[10px] font-mono text-[#e5a93c] font-semibold">{phaseMeta.chapterName}</div>
-          <div className="text-xs text-[#d7e5df] leading-snug mt-0.5">{objectiveText}</div>
+          <div className="text-[10px] font-mono text-[#e5a93c] font-semibold">{objective.chapter}</div>
+          <div className="text-xs text-[#d7e5df] leading-snug mt-0.5">{objective.text}</div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] font-mono tabular-nums">
             <span
               className="px-1.5 py-0.5 rounded font-semibold border"

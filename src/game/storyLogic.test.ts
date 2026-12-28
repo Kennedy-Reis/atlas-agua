@@ -7,6 +7,8 @@ import {
   faroisAcesosFaseA,
   generateFeiraJustaDeals,
   generateIaraFishCases,
+  getCurrentObjective,
+  getStoryDestination,
   getStoryObjective,
   buildUltimaPagina,
   direcaoDaPegada,
@@ -162,6 +164,37 @@ test('rota do Curupira: tempo, fração do tanque e comparação fecham inteiros
       }
     }
   }
+});
+
+test('the world points to Itacoatiara and then to Parintins, only while the river is free', () => {
+  const novo = {
+    ...DEFAULT_STORY_STATE, atlasReceived: true, farolManausAceso: true,
+    farolEncontroAceso: true, farolCareiroAceso: true, farolNovoAiraoAceso: true,
+  };
+  assert.equal(getStoryDestination('livre', undefined), null);
+  assert.equal(getStoryDestination('livre', { ...novo, farolNovoAiraoAceso: false }), null);
+  assert.equal(getStoryDestination('livre', novo), 'itacoatiara');
+  assert.equal(getStoryDestination('livre', { ...novo, pendingStep: 'chase_briefing' }), null);
+  assert.equal(getStoryDestination('itacoatiara_chase', novo), null);
+  assert.equal(getStoryDestination('fase1_corrida', novo), null);
+  const lit = { ...novo, farolItacoatiaraAceso: true };
+  assert.equal(getStoryDestination('livre', lit), 'parintins');
+  assert.equal(getStoryDestination('livre', { ...lit, farolParintinsAceso: true }), null);
+});
+
+test('the current objective follows the story on the free river and the phase elsewhere', () => {
+  const novo = {
+    ...DEFAULT_STORY_STATE, atlasReceived: true, farolManausAceso: true,
+    farolEncontroAceso: true, farolCareiroAceso: true, farolNovoAiraoAceso: true,
+  };
+  const free = getCurrentObjective('livre', novo);
+  assert.equal(free.chapter, 'História · Itacoatiara');
+  assert.match(free.title, /Itacoatiara/);
+  assert.doesNotMatch(`${free.title} ${free.text}`, /Careiro/);
+  assert.equal(getCurrentObjective('itacoatiara_chase', novo).title, 'Fuga até o Uatumã');
+  assert.match(getCurrentObjective('livre', { ...novo, farolItacoatiaraAceso: true }).title, /Parintins/);
+  assert.match(getCurrentObjective('livre', { ...novo, historiaCompleta: true }).chapter, /Rio Livre/);
+  assert.match(getCurrentObjective('fase1_porto', DEFAULT_STORY_STATE).title, /Atlas/);
 });
 
 test('pegadas invertidas: direção certa é o contrário da pegada', () => {

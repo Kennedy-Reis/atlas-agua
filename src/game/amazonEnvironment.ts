@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   getPoiDock,
+  ITACOATIARA_POI,
   MUNICIPALITIES,
   POI_DOCK_LENGTH,
   POI_DOCK_WIDTH,
@@ -804,8 +805,90 @@ export function buildTreasureCrateModel(): THREE.Group {
   return g;
 }
 
+/** River islets are flat discs that getIslandHeightAt does not know about. */
+const ISLET_THICKNESS = 1.5;
+const ISLET_CENTER_Y = 0.15;
+
+export interface LighthouseHandle {
+  /** Lamp position, for the celebration burst. */
+  lampPos: THREE.Vector3;
+  setLit: (lit: boolean) => void;
+  /** Turns the light beams; nothing moves while the lamp is out. */
+  update: (dt: number) => void;
+}
+
+/** Striped lighthouse with a dark lamp; `setLit` turns on the lamp and its two beams. */
+function buildLighthouse(
+  scene: THREE.Scene,
+  [x, z]: [number, number],
+  disposables: Array<{ dispose: () => void }>,
+): LighthouseHandle {
+  const towerHeight = 9;
+  const lampHeight = towerHeight + 0.8;
+  const beamLength = 26;
+  const group = new THREE.Group();
+  group.name = 'lighthouse_itacoatiara';
+  group.position.set(x, ISLET_CENTER_Y + ISLET_THICKNESS / 2, z);
+
+  const towerGeo = new THREE.CylinderGeometry(0.85, 1.35, towerHeight, 14);
+  towerGeo.translate(0, towerHeight / 2, 0);
+  const towerMat = new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: 0.75 });
+  const stripeGeo = new THREE.CylinderGeometry(1.08, 1.2, 1.6, 14);
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xc83e3b, roughness: 0.7 });
+  const roofGeo = new THREE.ConeGeometry(1.15, 1.1, 14);
+  const lampGeo = new THREE.CylinderGeometry(0.62, 0.62, 1.4, 12);
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x4a4f4c, roughness: 0.35 });
+
+  const tower = new THREE.Mesh(towerGeo, towerMat);
+  tower.castShadow = true;
+  const stripe = new THREE.Mesh(stripeGeo, trimMat);
+  stripe.position.y = towerHeight * 0.48;
+  const lamp = new THREE.Mesh(lampGeo, lampMat);
+  lamp.position.y = lampHeight;
+  const roof = new THREE.Mesh(roofGeo, trimMat);
+  roof.position.y = lampHeight + 1.2;
+
+  // Narrow at the lamp and wide at the far end, one on each side.
+  const beamGeo = new THREE.CylinderGeometry(2.4, 0.3, beamLength, 12, 1, true);
+  beamGeo.translate(0, beamLength / 2, 0);
+  beamGeo.rotateZ(-Math.PI / 2);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xffdf7a,
+    transparent: true,
+    opacity: 0.2,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beams = new THREE.Group();
+  beams.name = 'lighthouseBeams';
+  beams.position.y = lampHeight;
+  beams.visible = false;
+  const opposite = new THREE.Mesh(beamGeo, beamMat);
+  opposite.rotation.y = Math.PI;
+  beams.add(new THREE.Mesh(beamGeo, beamMat), opposite);
+
+  group.add(tower, stripe, lamp, roof, beams);
+  scene.add(group);
+  disposables.push(towerGeo, towerMat, stripeGeo, trimMat, roofGeo);
+  disposables.push(lampGeo, lampMat, beamGeo, beamMat);
+
+  return {
+    lampPos: new THREE.Vector3(x, group.position.y + lampHeight, z),
+    setLit: (lit) => {
+      beams.visible = lit;
+      lampMat.color.setHex(lit ? 0xffe9a8 : 0x4a4f4c);
+      lampMat.emissive.setHex(lit ? 0xffc53d : 0x000000);
+      lampMat.emissiveIntensity = lit ? 2.2 : 0;
+    },
+    update: (dt) => {
+      if (beams.visible) beams.rotation.y += dt * 0.7;
+    },
+  };
+}
+
 export interface RiverPoiHandles {
   pois: RiverPoiSpec[];
+  itacoatiaraLighthouse: LighthouseHandle;
   dispose: () => void;
 }
 
@@ -828,7 +911,7 @@ export function buildRiverJourneyPois(
   let idx = 3100;
 
   // Sandy-green islet discs
-  const discGeo = new THREE.CylinderGeometry(1, 1.18, 1.5, 18);
+  const discGeo = new THREE.CylinderGeometry(1, 1.18, ISLET_THICKNESS, 18);
   const discMat = new THREE.MeshStandardMaterial({
     map: textures.islandGrass,
     color: 0x9db877,
@@ -838,7 +921,7 @@ export function buildRiverJourneyPois(
   discs.name = 'river_poi_land';
   discs.receiveShadow = true;
   WORLD_RIVER_POIS.forEach((poi, i) => {
-    dummy.position.set(poi.pos[0], 0.15, poi.pos[1]);
+    dummy.position.set(poi.pos[0], ISLET_CENTER_Y, poi.pos[1]);
     dummy.rotation.set(0, seeded(idx++) * Math.PI, 0);
     dummy.scale.set(poi.radius, 1, poi.radius * (0.82 + seeded(idx++) * 0.3));
     dummy.updateMatrix();
@@ -984,6 +1067,8 @@ export function buildRiverJourneyPois(
 
   return {
     pois: WORLD_RIVER_POIS,
+    // In the middle of the islet, where no boat gets.
+    itacoatiaraLighthouse: buildLighthouse(scene, ITACOATIARA_POI.pos, disposables),
     dispose: () => disposables.forEach((d) => d.dispose()),
   };
 }

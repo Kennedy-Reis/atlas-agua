@@ -165,6 +165,12 @@ export const WORLD_RIVER_POIS: RiverPoiSpec[] = [
   { id: 'poi_manaquiri', name: 'Comunidade do Manaquiri', kind: 'comunidade', pos: [-196, -28], radius: 9 },
 ];
 
+/** Fifth lighthouse: a river community, reached by boat and never docked at. */
+export const ITACOATIARA_POI = WORLD_RIVER_POIS.find((poi) => poi.id === 'poi_itacoatiara')!;
+
+/** Distance from the center of Itacoatiara at which the boat has arrived. */
+export const ITACOATIARA_ARRIVAL_RADIUS = 28;
+
 export const EXPEDITION_ITEMS: ExpeditionItem[] = [
   {
     id: 'bussola_solar',

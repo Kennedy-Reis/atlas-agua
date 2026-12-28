@@ -62,6 +62,8 @@ import {
   DEFAULT_STORY_STATE,
   escolhasCaminhoDoRio,
   faroisAcesos,
+  getCurrentObjective,
+  getStoryDestination,
   getStoryObjective,
   type AcelinoOutcome,
 } from './game/storyLogic';
@@ -71,6 +73,8 @@ import {
   createInitialExpeditionState,
   DIALOGUES,
   EXPEDITION_ITEMS,
+  ITACOATIARA_ARRIVAL_RADIUS,
+  ITACOATIARA_POI,
   MUNICIPALITIES,
 } from './data/worldData';
 import { AmazonWorldEngine, type EngineSyncState } from './game/AmazonWorldEngine';
@@ -365,6 +369,8 @@ export default function App() {
       trackedMunicipality: expedition.trackedMunicipality,
       heartAwakened: expedition.heartAwakened,
       missionPhase: activePhase,
+      storyDestination: getStoryDestination(activePhase, expedition.story),
+      itacoatiaraLit: Boolean(expedition.story?.farolItacoatiaraAceso),
       upgrades: expedition.upgrades,
       timeOfDay: expedition.timeOfDay,
       ageProfile: expedition.ageProfile,
@@ -397,8 +403,44 @@ export default function App() {
     setModal({ type: step });
   };
 
+  /** Opens what a shrine holds now. Characters who send the player there use it too. */
+  const openShrine = useCallback(
+    (municipality: Exclude<MunicipalityId, 'manaus'>) => {
+      const story = expedition.story;
+      // Fase C: em Parintins, a festa só abre depois do farol de Itacoatiara.
+      if (municipality === 'parintins' && story?.farolNovoAiraoAceso) {
+        if (!story.farolItacoatiaraAceso) {
+          setModal(null);
+          showToast('Antes da festa, acenda o Farol de Itacoatiara com o Curupira.');
+          return;
+        }
+        if (!story.farolParintinsAceso) {
+          setModal({ type: 'festa_parintins' });
+          return;
+        }
+      }
+      // Fase B: em Novo Airão, com Careiro aceso, o santuário é da Iara.
+      if (
+        municipality === 'novo_airao' &&
+        story?.farolCareiroAceso &&
+        !story.farolNovoAiraoAceso
+      ) {
+        setModal({ type: 'iara_defeso' });
+        return;
+      }
+      setModal({ type: 'guardian_puzzle', municipality });
+    },
+    [showToast, expedition.story],
+  );
+
   const handleWorldInteract = useCallback(
     (hint: InteractableHint) => {
+      if (hint.kind === 'story_port') {
+        amazonAudio.playClick();
+        setModal({ type: 'rota_curupira' });
+        return;
+      }
+
       if (hint.kind === 'fishing' && hint.spotId) {
         engineRef.current?.startFishingAtSpot(hint.spotId);
         return;
@@ -460,30 +502,10 @@ export default function App() {
 
       if (hint.kind === 'shrine' && hint.municipality !== 'manaus') {
         amazonAudio.playClick();
-        // Fase C: em Parintins, a festa só abre depois do farol de Itacoatiara.
-        if (hint.municipality === 'parintins' && expedition.story?.farolNovoAiraoAceso) {
-          if (!expedition.story?.farolItacoatiaraAceso) {
-            showToast('Antes da festa, acenda o Farol de Itacoatiara com o Curupira.');
-            return;
-          }
-          if (!expedition.story?.farolParintinsAceso) {
-            setModal({ type: 'festa_parintins' });
-            return;
-          }
-        }
-        // Fase B: em Novo Airão, com Careiro aceso, o santuário é da Iara.
-        if (
-          hint.municipality === 'novo_airao' &&
-          expedition.story?.farolCareiroAceso &&
-          !expedition.story?.farolNovoAiraoAceso
-        ) {
-          setModal({ type: 'iara_defeso' });
-          return;
-        }
-        setModal({ type: 'guardian_puzzle', municipality: hint.municipality });
+        openShrine(hint.municipality);
       }
     },
-    [showToast, expedition.story],
+    [showToast, expedition.story, openShrine],
   );
 
   /** Starts the story chase, or restarts it from the beginning, always with a full tank. */
@@ -871,20 +893,21 @@ export default function App() {
     engineRef.current?.retryCurrentPhase();
   }, [chaseAttempt]);
 
-  // Fase C: chegar navegando a Itacoatiara abre a rota do Curupira.
-  // Fechar a tela não reabre na hora: só depois de sair e voltar ao porto.
+  // Reaching Itacoatiara by boat opens the arrival and the route plan. Closing it does
+  // not reopen it right away: the interact button does, or leaving and coming back.
   const rotaDismissedRef = useRef(false);
   useEffect(() => {
     const story = expedition.story;
     if (screen !== 'playing' || modal !== null) return;
     // With the briefing pending the plan is already solved, and the chase starts right here.
     if (!story?.farolNovoAiraoAceso || story.farolItacoatiaraAceso || story.pendingStep) return;
-    const dist = Math.hypot(telemetry.playerX - 82, telemetry.playerZ - 80);
-    if (dist > 42) {
+    const [x, z] = ITACOATIARA_POI.pos;
+    const dist = Math.hypot(telemetry.playerX - x, telemetry.playerZ - z);
+    if (dist > ITACOATIARA_ARRIVAL_RADIUS * 1.5) {
       rotaDismissedRef.current = false;
       return;
     }
-    if (dist < 28 && !rotaDismissedRef.current) {
+    if (dist < ITACOATIARA_ARRIVAL_RADIUS && !rotaDismissedRef.current) {
       rotaDismissedRef.current = true;
       setModal({ type: 'rota_curupira' });
     }
@@ -1110,11 +1133,11 @@ export default function App() {
     }
     setModal(null);
     if (saved.story?.pendingStep) return;
-    const meta = MISSION_PHASES[saved.missionPhase];
+    const objective = getCurrentObjective(saved.missionPhase, saved.story);
     showMissionBanner({
       kind: 'started',
-      title: meta.title,
-      subtitle: meta.shortObjective,
+      title: objective.title,
+      subtitle: objective.text,
     });
   };
 
@@ -1152,7 +1175,7 @@ export default function App() {
       return;
     }
     if (actionType === 'guardian_puzzle' && municipality !== 'manaus') {
-      setModal({ type: 'guardian_puzzle', municipality });
+      openShrine(municipality);
     }
   };
 
@@ -1628,7 +1651,7 @@ export default function App() {
       showMissionBanner({
         kind: 'passed',
         title: `${MUNICIPALITIES[municipality].sealTitle}`,
-        subtitle: `Nova Fase: ${MISSION_PHASES[nextP].title}`,
+        subtitle: `Próximo objetivo: ${getCurrentObjective(nextP, expedition.story).title}`,
         rewardCoins: rewardMeta.rewardCoins,
         rewardRespect: rewardMeta.rewardRespect,
       });
@@ -1922,7 +1945,7 @@ export default function App() {
             showMissionBanner({
               kind: 'started',
               title: 'Próximo farol: Itacoatiara',
-              subtitle: 'Rota, relógio e combustível com o Curupira. Explore o rio no caminho.',
+              subtitle: 'Siga o feixe dourado no rio. O Curupira espera com a rota da viagem.',
             });
           }}
           onOpenPage={() =>
@@ -1949,7 +1972,7 @@ export default function App() {
             showMissionBanner({
               kind: 'started',
               title: 'Rumo a Parintins',
-              subtitle: 'Último farol: reparta a festa entre Garantido e Caprichoso.',
+              subtitle: 'Siga o feixe dourado até o último farol: a festa de Garantido e Caprichoso.',
             });
           }}
           onOpenPage={() => setModal({ type: 'atlas', tab: 'pages', pageId: 'page_curupira' })}

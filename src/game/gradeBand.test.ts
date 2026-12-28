@@ -140,11 +140,17 @@ test('6th-7th: fair answers follow from proportion, fraction and percentage', ()
 
 test('6th-7th: route, festival and fish answers follow from their text', () => {
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const [pace, tank] = generateRotaChallenges(LOWER, seededRng(seed));
+    const [pace, tank, routes, pursuit] = generateRotaChallenges(LOWER, seededRng(seed));
     const [hours, km, targetKm] = numbersIn(pace.prompt);
     near(pace.answer, targetKm / (km / hours), `pace ${seed}`);
     const [liters, usedNum, usedDen] = numbersIn(tank.prompt);
     near(tank.answer, liters * (1 - usedNum / usedDen), `tank ${seed}`);
+    const [mainKm, mainSpeed, shortKm, shortSpeed] = numbersIn(routes.prompt);
+    near(routes.answer, shortKm / shortSpeed - mainKm / mainSpeed, `routes ${seed}`);
+    near(shortKm, mainKm / 2, `the explanation says half the distance ${seed}`);
+    assert.doesNotMatch(routes.explanation, /dobro/, 'not true for every pair of routes');
+    const [own, gapKm, chaser] = numbersIn(pursuit.prompt);
+    near(own * pursuit.answer + gapKm, chaser * pursuit.answer, `pursuit ${seed}`);
 
     const [fabric, area] = generateFestaChallenges(LOWER, seededRng(seed));
     const [meters, flagsPct] = numbersIn(fabric.prompt);
