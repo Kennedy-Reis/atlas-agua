@@ -17,6 +17,8 @@ var adaptive: AdaptiveState = AdaptiveState.new()
 var quality_choice: int = QualityPolicy.AUTO
 var diagnostics: bool = false
 var expedition: ExpeditionState = ExpeditionState.new()
+## Godot-only chapter progress; older saves simply do not carry it.
+var chapter: ManausChapter = ManausChapter.new()
 
 
 func to_dict() -> Dictionary[String, Variant]:
@@ -32,6 +34,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		"qualityChoice": quality_choice,
 		"diagnostics": diagnostics,
 		"expedition": expedition.to_dict(),
+		"manausChapter": chapter.to_dict(),
 	}
 
 
@@ -53,6 +56,9 @@ static func from_dict(data: Dictionary) -> SaveState:
 	state.expedition = ExpeditionState.from_dict(JsonRead.dict(data, "expedition"))
 	if version == PREVIOUS_VERSION:
 		state.expedition.age_profile = state.band
+	state.chapter = ManausChapter.restored(
+		JsonRead.dict(data, "manausChapter"), state.expedition.story.manaus_lit
+	)
 	state._read_place(data)
 	return state
 

@@ -7,6 +7,7 @@ extends SceneTree
 ##
 ## Add `-- --slice1` for the minimap and NPC contact views.
 ## Add `-- --ui` for the title, expedition HUD and modal views.
+## Add `-- --manaus` for the Manaus chapter views.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -37,12 +38,18 @@ func _run() -> void:
 	_game.store = SaveStore.new("user://capture_views.json")
 	_clear_saves()
 	var ui_views: bool = OS.get_cmdline_user_args().has("--ui")
-	if ui_views:
+	if ui_views or OS.get_cmdline_user_args().has("--manaus"):
 		root.size = Vector2i(1152, 648)
+	if ui_views:
 		_seed_story()
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
+	if OS.get_cmdline_user_args().has("--manaus"):
+		await _manaus_views()
+		_clear_saves()
+		quit(1 if _failures > 0 else 0)
+		return
 	if ui_views:
 		await _ui_views()
 		_clear_saves()
@@ -171,6 +178,62 @@ func _ui_views() -> void:
 	root.size = Vector2i(1152, 648)
 	await _frames(20)
 	await _shoot("07_pause")
+
+
+func _manaus_views() -> void:
+	_game.title.play_requested.emit(1)
+	await _look(WorldLayout.VENDOR + Vector2(0.4, 3.2), PI, -0.25)
+	if _game.mode != Game.Mode.WALKING:
+		printerr("The chapter story did not start walking")
+		_failures += 1
+		return
+	_show_joystick()
+	await _shoot("01_objective_start")
+	_game.run_action()
+	await _frames(5)
+	await _shoot("02_raimunda_dialog")
+	while _game.mode == Game.Mode.DIALOG:
+		_game.dialog.next()
+	await _look(ManausChapter.GAUGE_SPOT + Vector2(0, -2.2), 0, -0.25)
+	_game.run_action()
+	await _frames(5)
+	await _shoot("03_gauge_question")
+	_game.question.choose(1)
+	_game.question.next()
+	await _frames(5)
+	_game.run_action()
+	await _frames(5)
+	await _shoot("04_forecast_question")
+	_game.question.choose(1)
+	_game.question.next()
+	_game.question.choose(0)
+	_game.question.next()
+	await _look(Vector2(-21, 31.5), PI, -0.25)
+	_game.run_action()
+	await _frames(5)
+	await _shoot("05_landmark_dialog")
+	while _game.mode == Game.Mode.DIALOG:
+		_game.dialog.next()
+	for entry: Dictionary in ManausChapter.LANDMARKS:
+		_game.state.chapter.visit_landmark(str(entry["id"]))
+	await _look(ManausChapter.HOLD_SPOT + Vector2(-2.2, 0), PI / 2.0, -0.25)
+	_game.run_action()
+	await _frames(5)
+	await _shoot("06_hold_panel")
+	for answer: String in ["15 caixas", "12 caixas", "12 caixas"]:
+		for child: Node in _game.question.option_buttons():
+			var button: Button = child as Button
+			if button.text == answer and not button.disabled:
+				button.pressed.emit()
+				break
+		await _frames(3)
+		_game.question.next()
+		await _frames(3)
+	await _look(Vector2(33, 55.8), PI / 2.0, -0.42)
+	await _shoot("07_lighthouse_lit")
+	root.size = Vector2i(430, 932)
+	await _frames(20)
+	await _shoot("08_hud_portrait")
 
 
 func _seed_story() -> void:

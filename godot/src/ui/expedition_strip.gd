@@ -10,7 +10,7 @@ var _last_coins: float = -INF
 var _last_respect: float = -INF
 var _last_seals: int = -1
 var _last_lit: int = -1
-var _last_phase: String
+var _last_objective: String
 
 
 func _ready() -> void:
@@ -30,7 +30,7 @@ func _ready() -> void:
 	add_child(body)
 
 
-func refresh(expedition: ExpeditionState) -> void:
+func refresh(expedition: ExpeditionState, chapter: ManausChapter = null) -> void:
 	if expedition.coins != _last_coins:
 		_last_coins = expedition.coins
 		_coins.text = "R$ " + NumberFormat.plain(_last_coins)
@@ -48,7 +48,12 @@ func refresh(expedition: ExpeditionState) -> void:
 	if lit != _last_lit:
 		_last_lit = lit
 		_lights.text = "Faróis %d/6" % lit
-	if expedition.mission_phase != _last_phase:
-		_last_phase = expedition.mission_phase
-		var phase: Dictionary = Mission.PHASES[_last_phase]
-		_objective.text = "%s — %s" % [phase["chapterName"], phase["shortObjective"]]
+	var objective: String
+	if chapter != null and not chapter.is_done():
+		objective = chapter.objective_text()
+	else:
+		var story_objective: Dictionary = Story.get_story_objective(expedition.story)
+		objective = "%s — %s" % [story_objective["title"], story_objective["text"]]
+	if objective != _last_objective:
+		_last_objective = objective
+		_objective.text = objective
