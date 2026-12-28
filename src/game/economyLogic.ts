@@ -508,7 +508,7 @@ export function getConservationReward(itemId: TradeItemId): ConservationReward {
   };
 }
 
-const FISH_SIZE_RANGE_CM: Partial<Record<TradeItemId, [number, number]>> = {
+export const FISH_SIZE_RANGE_CM: Partial<Record<TradeItemId, [number, number]>> = {
   fish_jaraqui: [15, 32],
   fish_matrinxa: [25, 50],
   fish_tucunare: [18, 45],
@@ -588,7 +588,7 @@ export function evaluateCatchLegality(
 
 // ── Dynamic Market Pricing by Municipality + Time of Day ──
 
-const MUNICIPALITY_PRICE_MULT: Record<MunicipalityId, Partial<Record<TradeItemId, number>>> = {
+export const MUNICIPALITY_PRICE_MULT: Record<MunicipalityId, Partial<Record<TradeItemId, number>>> = {
   manaus: {
     fish_jaraqui: 0.9,
     fish_matrinxa: 1.0,
@@ -643,7 +643,7 @@ const MUNICIPALITY_PRICE_MULT: Record<MunicipalityId, Partial<Record<TradeItemId
   },
 };
 
-const TIME_PRICE_MULT: Record<TimeOfDayPreset, Record<TradeItemMeta['category'], number>> = {
+export const TIME_PRICE_MULT: Record<TimeOfDayPreset, Record<TradeItemMeta['category'], number>> = {
   manha: {
     peixe: 1.2, // Feira do Peixe da Manhã paga mais por peixe fresco!
     fruta: 1.15,
@@ -724,7 +724,7 @@ export interface FishTableEntry {
   weight: number;
 }
 
-const MUNICIPALITY_FISH_POOLS: Record<MunicipalityId, FishTableEntry[]> = {
+export const MUNICIPALITY_FISH_POOLS: Record<MunicipalityId, FishTableEntry[]> = {
   manaus: [
     { fishId: 'fish_jaraqui', weight: 46 },
     { fishId: 'fish_matrinxa', weight: 32 },

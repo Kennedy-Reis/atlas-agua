@@ -365,6 +365,8 @@ func _test_people() -> void:
 
 func _test_reload() -> void:
 	print("Save and reload")
+	_game.state.expedition.coins = 137
+	_game.state.expedition.story.pending_step = "acelino_careiro"
 	await _place(Vector2(27, -45), 1.0)
 	await _stop_game()
 	await _start_game()
@@ -375,6 +377,8 @@ func _test_reload() -> void:
 	_expect(_game.state.adaptive.solved_count == 6, "the adaptive level comes back")
 	_expect(_game.policy.choice == QualityPolicy.HIGH, "the quality choice comes back")
 	_expect(_game.diagnostics.visible, "diagnostics come back")
+	_expect(_game.state.expedition.coins == 137, "v2 expedition comes back")
+	_expect(str(_game.state.expedition.story.pending_step) == "acelino_careiro", "v2 pending story comes back")
 
 
 func _test_reset() -> void:

@@ -3,7 +3,8 @@ extends RefCounted
 ## Everything that survives closing the game. Reading never fails: a damaged or
 ## unknown field falls back to its default.
 
-const VERSION: int = 1
+const VERSION: int = 2
+const PREVIOUS_VERSION: int = 1
 
 var band: String = GradeBands.DEFAULT_BAND
 var position: Vector3 = WorldLayout.SPAWN
@@ -15,6 +16,7 @@ var adaptive: AdaptiveState = AdaptiveState.new()
 ## QualityPolicy.AUTO, or the level chosen by hand.
 var quality_choice: int = QualityPolicy.AUTO
 var diagnostics: bool = false
+var expedition: ExpeditionState = ExpeditionState.new()
 
 
 func to_dict() -> Dictionary[String, Variant]:
@@ -29,12 +31,14 @@ func to_dict() -> Dictionary[String, Variant]:
 		"adaptive": adaptive.to_dict(),
 		"qualityChoice": quality_choice,
 		"diagnostics": diagnostics,
+		"expedition": expedition.to_dict(),
 	}
 
 
 static func from_dict(data: Dictionary) -> SaveState:
 	var state: SaveState = SaveState.new()
-	if JsonRead.integer(data, "version", 0) != VERSION:
+	var version: float = JsonRead.number(data, "version", 0)
+	if version != VERSION and version != PREVIOUS_VERSION:
 		return state
 	state.band = GradeBands.normalize(JsonRead.text(data, "band", ""))
 	state.dialog_done = JsonRead.boolean(data, "dialogDone", false)
@@ -46,6 +50,9 @@ static func from_dict(data: Dictionary) -> SaveState:
 		QualityPolicy.LEVELS.size() - 1
 	)
 	state.diagnostics = JsonRead.boolean(data, "diagnostics", false)
+	state.expedition = ExpeditionState.from_dict(JsonRead.dict(data, "expedition"))
+	if version == PREVIOUS_VERSION:
+		state.expedition.age_profile = state.band
 	state._read_place(data)
 	return state
 

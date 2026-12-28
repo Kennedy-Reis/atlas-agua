@@ -20,3 +20,13 @@ const FOCUS: Dictionary[String, String] = {
 
 static func normalize(band: String) -> String:
 	return band if ALL.has(band) else DEFAULT_BAND
+
+
+## Changing the expedition band keeps its progress and all adaptive counters.
+static func change_expedition_band(expedition: ExpeditionState, band: String) -> ExpeditionState:
+	var selected: String = normalize(band)
+	if expedition.age_profile == selected:
+		return expedition
+	var changed: ExpeditionState = expedition.copy()
+	changed.age_profile = selected
+	return changed
