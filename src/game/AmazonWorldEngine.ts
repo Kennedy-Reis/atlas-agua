@@ -68,6 +68,12 @@ import {
   type ForestWorldHandles,
 } from './forestExplorerAssets';
 import { buildTradeAndFishingWorld, type TradeWorldHandles } from './tradeWorldAssets';
+import { findLandmarkInReach } from './landmarkLogic';
+import {
+  buildManausLandmarks,
+  createLandmarkSignTexture,
+  type ManausLandmarkHandles,
+} from './manausLandmarkAssets';
 import { FishingSceneController } from './fishingSceneController';
 import { FollowCameraRig } from './cameraLogic';
 import { moveBoat, settleBoat, turnBoat, type BoatPlacement } from './boatHullLogic';
@@ -237,6 +243,7 @@ export class AmazonWorldEngine {
   private forestWorld: ForestWorldHandles;
   private tradeWorld: TradeWorldHandles;
   private riverPois: RiverPoiHandles;
+  private landmarks: ManausLandmarkHandles;
   private discoveredPoiIds = new Set<string>();
   private flashlightBeam: THREE.Group;
   private grappleCoil: THREE.Group;
@@ -465,12 +472,14 @@ export class AmazonWorldEngine {
     this.forestWorld = buildForestPeninsulasAndWildlife(this.scene, this.textures);
     this.tradeWorld = buildTradeAndFishingWorld(this.scene, this.textures);
     this.riverPois = buildRiverJourneyPois(this.scene, this.textures);
+    this.landmarks = buildManausLandmarks(this.scene, createLandmarkSignTexture());
     this.propColliders = [
       ...this.monuments.colliders,
       ...this.rainforest.colliders,
       ...this.enhanced.colliders,
       ...this.forestWorld.colliders,
       ...this.tradeWorld.colliders,
+      ...this.landmarks.colliders,
     ];
     this.boatWorld = createBoatWorld(this.rainforest.riverbanks);
     this.fishingController = new FishingSceneController(this.scene);
@@ -3020,6 +3029,21 @@ export class AmazonWorldEngine {
       };
     }
 
+    // Landmarks come last: they never take the button from the story or a pickup.
+    if (!best) {
+      const landmark = findLandmarkInReach(this.playerPos);
+      if (landmark) {
+        best = {
+          id: `landmark_${landmark.id}`,
+          kind: 'landmark',
+          label: `Conhecer: ${landmark.name}`,
+          sublabel: 'Lugares de Manaus',
+          municipality: 'manaus',
+          landmarkId: landmark.id,
+        };
+      }
+    }
+
     this.currentInteractable = best;
   }
 
@@ -3181,6 +3205,7 @@ export class AmazonWorldEngine {
     this.forestWorld.dispose();
     this.tradeWorld.dispose();
     this.riverPois.dispose();
+    this.landmarks.dispose();
     this.fishingController.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {

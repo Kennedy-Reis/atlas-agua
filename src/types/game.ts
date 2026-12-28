@@ -1,3 +1,5 @@
+import type { LandmarkId } from '../data/manausLandmarks';
+
 /** `mirim_5_8` is retired: it only scales survival safely when no profile is given. */
 export type AgeProfile = 'mirim_5_8' | 'cartografo_9_11' | 'naturalista_12_14';
 
@@ -189,6 +191,7 @@ export type ActiveModal =
   | { type: 'festa_parintins' }
   | { type: 'final_lock' }
   | { type: 'dialogue'; targetId: string }
+  | { type: 'landmark'; landmarkId: LandmarkId }
   | { type: 'hold_challenge' }
   | { type: 'boat_prep' }
   | { type: 'workshop'; returnTo?: GameOverModalState }
@@ -309,7 +312,8 @@ export interface InteractableHint {
     | 'fishing'
     | 'market'
     | 'forage'
-    | 'blocked_trail';
+    | 'blocked_trail'
+    | 'landmark';
   label: string;
   sublabel?: string;
   municipality: MunicipalityId;
@@ -320,6 +324,7 @@ export interface InteractableHint {
   spotId?: string;
   trailId?: string;
   forageId?: string;
+  landmarkId?: LandmarkId;
 }
 
 export interface RadarBlip {

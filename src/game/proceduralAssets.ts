@@ -8,9 +8,13 @@ import {
 } from '../data/worldData';
 import type { MunicipalityId } from '../types/game';
 import { boxColliders, capsuleColliders, type CircleCollider } from './collisionLogic';
+import { isNearLandmark } from './landmarkLogic';
 import { MUNICIPALITY_BIOMES } from './survivalLogic';
 import { WATER_HEIGHT_GLSL } from './waterSurface';
 import { keepInteractivePointsClear } from './worldCollision';
+
+/** Keeps tree crowns off the landmarks. */
+export const LANDMARK_TREE_MARGIN = 2.8;
 
 export interface ProceduralTexturePack {
   woodPlanks: THREE.CanvasTexture;
@@ -889,7 +893,8 @@ export function buildMunicipalityLandmarks(
 
   const colliders: CircleCollider[] = [];
 
-  // ── 1. MANAUS: Professor Samuel's Palafita Atelier + Feira Flutuante + Teatro Dome Homage
+  // ── 1. MANAUS: Professor Samuel's Palafita Atelier + Dona Raimunda's stall
+  // (the real places of the city are in manausLandmarkAssets)
   const manaus = new THREE.Group();
   manaus.position.set(MUNICIPALITIES.manaus.islandCenter[0], 0, MUNICIPALITIES.manaus.islandCenter[1]);
   const houseH = getIslandHeightAt(0, -6).height;
@@ -946,36 +951,14 @@ export function buildMunicipalityLandmarks(
   }
   stall.add(counter, awning);
 
-  // Iconic Teatro Amazonas golden-mosaic dome landmark on Manaus crest
-  const domeBaseH = getIslandHeightAt(-9, -11).height;
-  const teatroHomage = new THREE.Group();
-  teatroHomage.position.set(-9, domeBaseH, -11);
-  const drum = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.3, 2.6, 3.2, 16),
-    new THREE.MeshStandardMaterial({ color: 0xe8b5a2, roughness: 0.65 }),
-  );
-  drum.position.y = 1.6;
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(2.35, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xe5a93c, roughness: 0.3, metalness: 0.65 }),
-  );
-  dome.position.y = 3.2;
-  const spire = new THREE.Mesh(
-    new THREE.ConeGeometry(0.35, 1.4, 8),
-    new THREE.MeshStandardMaterial({ color: 0x2a7b58, roughness: 0.35, metalness: 0.4 }),
-  );
-  spire.position.y = 6.0;
-  teatroHomage.add(drum, dome, spire);
-
   // Manaus Pier
   const manausPier = buildMunicipalityPier('manaus', textures, 0xe5a93c);
-  manaus.add(palafita, stall, teatroHomage, manausPier);
+  manaus.add(palafita, stall, manausPier);
   scene.add(manaus);
   // Manaus is centered on the origin, so local and world coordinates match.
   colliders.push(
     ...boxColliders(0, -6, 3.8, 3.1), // palafita porch
     ...boxColliders(6, 7, 1.6, 0.7), // stall counter
-    { x: -9, z: -11, r: 2.6 }, // theater drum
   );
 
   // ── 2. CAREIRO DA VÁRZEA: Encontro das Águas & Cobra Grande (Boiúna)
@@ -1303,12 +1286,15 @@ export function buildRainforestInstances(scene: THREE.Scene): {
       }
       const h = getIslandHeightAt(x, z).height;
       const scale = 0.8 + seeded(idx++) * 0.48;
+      const tint = seeded(idx++);
+      // Checked after drawing the numbers, so the rest of the world keeps its layout.
+      if (isNearLandmark(x, z, LANDMARK_TREE_MARGIN)) continue;
       treeCoords.push({
         x,
         y: h - 0.15,
         z,
         scale,
-        tint: seeded(idx++),
+        tint,
       });
       colliders.push({ x, z, r: 0.5 * scale }); // trunk at body height
     }

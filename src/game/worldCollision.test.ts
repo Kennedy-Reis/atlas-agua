@@ -44,6 +44,7 @@ import {
   buildRainforestInstances,
   type ProceduralTexturePack,
 } from './proceduralAssets';
+import { buildManausLandmarks } from './manausLandmarkAssets';
 import { MUNICIPALITY_BIOMES } from './survivalLogic';
 import { buildTradeAndFishingWorld } from './tradeWorldAssets';
 import {
@@ -74,6 +75,7 @@ const props = [
   ...enhanced.colliders,
   ...buildForestPeninsulasAndWildlife(scene, textures).colliders,
   ...buildTradeAndFishingWorld(scene, textures).colliders,
+  ...buildManausLandmarks(scene, texture).colliders,
 ];
 const riverPois = buildRiverJourneyPois(scene, textures);
 
