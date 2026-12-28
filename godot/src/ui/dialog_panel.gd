@@ -5,9 +5,11 @@ extends PanelContainer
 signal accepted
 signal closed
 
+const MAX_WIDTH: float = 860.0
+
 var flow: DialogFlow
 
-var _speaker: Label = UiKit.label("", UiKit.SMALL, UiKit.ACCENT)
+var _speaker: Label = UiKit.section_heading("")
 var _line: Label = UiKit.label()
 var _leave: Button
 var _next: Button
@@ -22,21 +24,27 @@ func _ready() -> void:
 	add_child(column)
 	column.add_child(_speaker)
 	_line.custom_minimum_size.y = 80
+	_line.accessibility_live = AccessibilityServer.LIVE_POLITE
 	column.add_child(_line)
 	var buttons: HBoxContainer = UiKit.row()
 	column.add_child(buttons)
 	_leave = UiKit.button("", closed.emit)
 	_next = UiKit.primary(UiKit.button("", next))
+	_next.name = "Next"
 	buttons.add_child(_leave)
 	buttons.add_child(_next)
+	get_parent_control().resized.connect(_fit)
+	_fit()
 	hide()
 
 
 func open(new_flow: DialogFlow) -> void:
 	flow = new_flow
 	_speaker.text = DialogFlow.SPEAKER
+	accessibility_name = _speaker.text
 	_refresh()
 	show()
+	_next.grab_focus()
 
 
 ## Next line, or accepts the offer on the last one.
@@ -51,3 +59,7 @@ func _refresh() -> void:
 	_line.text = flow.current_line()
 	_leave.text = "Agora não" if flow.is_offer() else "Fechar"
 	_next.text = "Aceitar o desafio" if flow.is_offer() else "Continuar"
+
+
+func _fit() -> void:
+	UiKit.fit_panel(self, MAX_WIDTH, 24.0)

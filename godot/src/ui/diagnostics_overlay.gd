@@ -16,10 +16,9 @@ var _worst_ms: float = 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_theme_stylebox_override("panel", UiKit.box(Color(0, 0, 0, 0.62), 8, 10))
+	add_theme_stylebox_override("panel", UiKit.box(UiKit.PANEL, 8, 10))
 	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	add_child(_label)
-	position = Vector2(18, 86)
 	hide()
 
 
