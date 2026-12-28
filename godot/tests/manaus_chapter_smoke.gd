@@ -15,7 +15,7 @@ static func run(host: SmokeTest) -> void:
 		_game.dialog.next()
 	host._expect(_game.state.chapter.step == ManausChapter.STEP_GAUGE, "Atlas received, gauge is next")
 	host._expect(_game.state.expedition.story.atlas_received, "Atlas flag is set")
-	host._expect(host._has_label(_game.hud.expedition_strip, "História · Manaus — Leia a régua do rio no porto"),
+	host._expect(host._has_label(_game.hud.expedition_strip, "Leia a régua do rio no porto"),
 		"objective points at the gauge")
 	await host._place(ManausChapter.GAUGE_SPOT, 0.0)
 	host._expect(_game.hud.action_text().begins_with("Ler a régua"), "gauge offers its reading")
@@ -70,7 +70,7 @@ static func run(host: SmokeTest) -> void:
 	var props: ChapterProps = waterfront.get_node_or_null(^"ChapterProps") as ChapterProps
 	host._expect(props != null and props.is_lit(), "lighthouse lamp is on")
 	host._expect(host._has_label(_game.hud.expedition_strip,
-		"Meça o rio com a Cobra Grande — Navegue até o Encontro das Águas e acenda o farol de lá."),
+		"Meça o rio com a Cobra Grande"),
 		"objective moves to the next lighthouse")
 	_game.run_action()
 	await _answer_hold(host, _game, false)

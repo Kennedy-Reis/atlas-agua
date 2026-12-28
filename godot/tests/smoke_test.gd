@@ -147,11 +147,16 @@ func _test_expedition_hud() -> void:
 	_game.state.chapter.step = ManausChapter.STEP_DONE
 	await _place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
 	var strip: ExpeditionStrip = _game.hud.expedition_strip
-	_expect(_has_label(strip, "R$ 172"), "HUD refreshes coins")
-	_expect(_has_label(strip, "Guardião Cartógrafo · 1/4 Selos"), "HUD refreshes rank and seals")
-	_expect(_has_label(strip, "Faróis 2/6"), "HUD refreshes lit lighthouses")
-	_expect(_has_label(strip, "Organize a feira justa de Careiro — Navegue até Careiro da Várzea e abra a banca da feira com a Dona Raimunda."),
-		"HUD shows the story objective after the chapter")
+	_expect(_has_label(strip, "172") and _has_label(strip, "1/4"), "HUD: coin and seal numbers")
+	_expect(_has_label(strip, "2/6") and _has_label(strip, "Organize a feira justa de Careiro"), "collapsed HUD: lighthouse number, short objective")
+	_expect(not strip.is_expanded(), "mission panel starts collapsed")
+	var toggle: TouchButton = _button(strip, "MissionToggle") as TouchButton
+	_expect(toggle != null and toggle.size.y >= UiKit.TOUCH_HEIGHT, "toggle keeps touch minimum")
+	toggle.activated.emit(); await _frames(4)
+	_expect(strip.is_expanded(), "mission toggle expands the panel")
+	_expect(_has_label(strip, "Organize a feira justa de Careiro\nNavegue até Careiro da Várzea e abra a banca da feira com a Dona Raimunda.\nGuardião Cartógrafo · Selos 1/4 · Faróis 2/6 · R$ 172"), "expanded panel: full mission text")
+	toggle.activated.emit(); await _frames(4)
+	_expect(not strip.is_expanded(), "mission toggle collapses the panel")
 	var original: Vector2i = root.size
 	for window_size: Vector2i in [Game.LANDSCAPE_BASE, Game.PORTRAIT_BASE]:
 		root.size = window_size
@@ -162,7 +167,8 @@ func _test_expedition_hud() -> void:
 		_expect(not rect.intersects(_game.hud.notice_panel.get_global_rect()), "HUD clears the notice")
 		for child: Node in _game.hud.find_children("*", "TouchButton", true, false):
 			var touch_button: TouchButton = child as TouchButton
-			_expect(not rect.intersects(touch_button.get_global_rect()), "HUD clears the touch button")
+			if not strip.is_ancestor_of(touch_button):
+				_expect(not rect.intersects(touch_button.get_global_rect()), "HUD clears touch buttons")
 	root.size = original
 	await _frames(8)
 

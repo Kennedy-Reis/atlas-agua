@@ -1,8 +1,10 @@
 class_name Minimap
 extends Control
 ## A north-up view of the shared layout. Distant landmarks stay on the rim.
+## Clean-gameplay HUD: coloured pins only, no fixed legend text; the names
+## live in the accessibility name and tooltip.
 
-const SIZE: Vector2 = Vector2(254, 270)
+const SIZE: Vector2 = Vector2(254, 222)
 const PLOT: Rect2 = Rect2(10, 37, 234, 171)
 const METRE_SCALE: float = 2.0
 const PIN_RADIUS: float = 7.0
@@ -29,6 +31,8 @@ var _panel: StyleBoxFlat = UiKit.box(UiKit.HUD_PANEL, 14, 0.0)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tooltip_text = "Mapa: Porto, Mercado, Teatro, Feira"
+	accessibility_name = tooltip_text
 	_panel.set_border_width_all(1)
 	_panel.border_color = Color(UiKit.HUD_TEXT, 0.32)
 
@@ -107,10 +111,6 @@ func _draw() -> void:
 		draw_circle(at, radius, color, true, -1.0, true)
 		if distant:
 			draw_circle(at, radius - 3.0, UiKit.HUD_DARK, true, -1.0, true)
-		var legend: Vector2 = Vector2(19.0 + float(i % 2) * 106.0, 229.0 + floorf(i / 2.0) * 25.0)
-		draw_circle(legend, 5.0, color, true, -1.0, true)
-		draw_string(font, legend + Vector2(11, 7), keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1,
-			UiKit.SMALL, UiKit.HUD_TEXT)
 
 	if _has_objective:
 		var at: Vector2 = marker_position(_objective, _player)
