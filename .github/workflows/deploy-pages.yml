@@ -16,6 +16,10 @@ concurrency:
 
 jobs:
   godot:
+    # The reusable workflow publishes the test APK prerelease, which needs
+    # contents: write; a caller granting less fails at startup.
+    permissions:
+      contents: write
     uses: ./.github/workflows/godot.yml
   build:
     # Runs even when the Godot job fails: the game at the root never waits for a fix there.
