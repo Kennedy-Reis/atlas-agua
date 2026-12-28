@@ -15,6 +15,11 @@ func _init() -> void:
 	super(look)
 	name = "Vendor"
 	position = Vector3(WorldLayout.VENDOR.x, 0, WorldLayout.VENDOR.y)
+	var body: StaticBody3D = StaticBody3D.new()
+	body.collision_layer = NpcBody.CHARACTER_LAYER
+	body.collision_mask = 0
+	body.add_child(NpcBody.make_shape())
+	add_child(body)
 
 
 func _process(delta: float) -> void:

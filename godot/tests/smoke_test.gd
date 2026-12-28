@@ -23,6 +23,7 @@ func _run() -> void:
 	await _test_title()
 	await _test_touch()
 	await _test_walls()
+	await _test_character_collisions()
 	await _test_dialog_and_challenge()
 	await _test_boundary()
 	await _test_boat()
@@ -109,15 +110,21 @@ func _test_title() -> void:
 func _test_touch() -> void:
 	print("Touch")
 	var screen: Rect2 = _game.get_viewport().get_visible_rect()
+	var map: Rect2 = _game.hud.minimap.get_global_rect()
+	_expect(_game.hud.minimap.is_visible_in_tree() and screen.encloses(map),
+		"the minimap is visible inside the screen")
+	_expect(map.position.x >= screen.size.x * 0.45, "the minimap is outside the joystick area")
 	for button: Node in _game.hud.find_children("*", "TouchButton", true, false):
 		var corner_button: TouchButton = button
 		var rect: Rect2 = corner_button.get_global_rect()
 		_expect(screen.encloses(rect), "button at %s is on screen" % rect.position)
 		_expect(rect.size.y >= UiKit.TOUCH_HEIGHT, "and is tall enough for a finger")
+		_expect(not map.intersects(rect), "and is clear of the minimap")
 	_game.hud.notify_player("Teste")
 	await _frames(2)
 	var notice: Control = _game.hud.find_children("*", "PanelContainer", true, false).back()
 	_expect(screen.encloses(notice.get_global_rect()), "the notice is on screen")
+	_expect(not map.intersects(notice.get_global_rect()), "the notice is clear of the minimap")
 	_expect(
 		absf(notice.get_global_rect().get_center().x - screen.get_center().x) < 2.0, "and centred"
 	)
@@ -128,10 +135,11 @@ func _test_touch() -> void:
 	await _frames(2)
 	_expect(_game.hud.touch.direction.x > 0.5, "the first finger moves the joystick")
 	var yaw: float = _game.player.camera.yaw
-	var middle: Vector2 = Vector2(screen.size.x * 0.6, 200)
+	var middle: Vector2 = map.get_center()
 	_finger(1, middle, true)
 	_slide(1, middle + Vector2(80, 0), Vector2(80, 0))
-	_expect(absf(_game.player.camera.yaw - yaw) > 0.2, "the second finger turns the camera")
+	_expect(absf(_game.player.camera.yaw - yaw) > 0.2,
+		"the second finger turns the camera through the minimap")
 	_finger(1, middle, false)
 	_finger(0, stick, false)
 	await _frames(2)
@@ -197,6 +205,52 @@ func _test_walls() -> void:
 	_expect(absf(_game.player.position.y - WorldLayout.PIER_Y) < 0.1, "the pier is lower than the quay")
 
 
+func _test_character_collisions() -> void:
+	print("Character collisions")
+	var npc: NpcBody = NpcBody.new(FigureBuilder.varied(0))
+	npc.position = Vector3(-30, 0, 28.4)
+	_game.add_child(npc)
+	await _place(npc.spot() + Vector2(0, 3.3), PI)
+	await _hold(&"move_forward", 1.4)
+	var player: Vector2 = _game.player.spot()
+	var gap: float = player.distance_to(npc.spot())
+	_expect(player.y > npc.spot().y and gap > 0.63 and gap < 0.8,
+		"the player stops at a walking character's capsule (%.2f m)" % gap)
+
+	await _move_npc(npc, Vector2.DOWN, FPS)
+	_expect(npc.spot().y < player.y and npc.spot().distance_to(player) >= 0.63,
+		"the NPC cannot cross the player while the way is blocked")
+	_expect(_game.player.spot().distance_to(player) < 0.02, "the NPC does not push the player")
+	await _place(Vector2(27, 31), PI)
+	var before: Vector2 = npc.spot()
+	await _move_npc(npc, Vector2.DOWN, 30)
+	_expect(npc.spot().y - before.y > 0.6, "the NPC resumes when the player clears the way")
+
+	await _move_npc(npc, Vector2.UP, 3 * FPS)
+	_expect(npc.spot().y >= WorldLayout.MARKET.end.y + NpcBody.RADIUS - 0.02,
+		"the NPC cannot enter the market wall")
+	before = npc.spot()
+	await _move_npc(npc, Vector2(0.8, -0.6), FPS)
+	_expect(npc.spot().x - before.x > 1.0 and absf(npc.spot().y - before.y) < 0.1,
+		"the NPC slides along the market wall")
+	npc.queue_free()
+
+	await _place(WorldLayout.VENDOR + Vector2(0, WorldLayout.TALK_RANGE + 0.2), PI)
+	_expect(not _game.hud.action_text().begins_with("Conversar"),
+		"the vendor is out of dialogue range")
+	await _hold(&"move_forward", 1.4)
+	gap = _game.player.spot().distance_to(WorldLayout.VENDOR)
+	_expect(_game.player.spot().y > WorldLayout.VENDOR.y and gap > 0.63 and gap < 0.8,
+		"the vendor stops the player (%.2f m)" % gap)
+	_expect(_game.hud.action_text().begins_with("Conversar"), "dialogue still works at contact")
+
+
+func _move_npc(npc: NpcBody, direction: Vector2, frames: int) -> void:
+	for _i: int in frames:
+		await physics_frame
+		npc.move_on_street(direction * 1.6 / FPS, 1.0 / FPS)
+
+
 func _test_dialog_and_challenge() -> void:
 	print("Dialog and challenge")
 	for band: String in GradeBands.ALL:
@@ -255,6 +309,12 @@ func _test_boundary() -> void:
 	_expect(_game.crowd.walkers.all(
 		func(walker: NpcWalker) -> bool: return walker.position.y < WorldLayout.BOUNDARY_Z
 	), "the people came along")
+	var bodies: Array[Node] = _game.crowd.get_children()
+	var aligned: bool = true
+	for i: int in bodies.size():
+		var body: NpcBody = bodies[i]
+		aligned = aligned and body.spot().is_equal_approx(_game.crowd.walkers[i].position)
+	_expect(aligned, "streaming keeps the people and their collision bodies together")
 	await _place(Vector2(27, 30), 0.0)
 	_expect(_game.streamer.ready_chunks() == [0], "and back again")
 	print("       worst building slice: %.1f ms" % (_game.streamer.worst_slice_usec / 1000.0))
@@ -284,6 +344,11 @@ func _test_people() -> void:
 		_game.menu.quality_chosen.emit(choice)
 		_expect(_game.crowd.active_count() == expected[choice],
 			"%s quality has %d people" % [QualityPolicy.LEVELS[choice].label, expected[choice]])
+		var colliders: int = 0
+		for child: Node in _game.crowd.get_children():
+			var body: NpcBody = child
+			colliders += 1 if body.collision_layer == NpcBody.CHARACTER_LAYER else 0
+		_expect(colliders == expected[choice], "only visible walkers can block the player")
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
 	var before: Array[Vector2] = []
 	for walker: NpcWalker in _game.crowd.walkers:
