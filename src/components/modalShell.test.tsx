@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { formatBRL } from '../data/format';
+import { MANAUS_LANDMARKS } from '../data/manausLandmarks';
 import { EXPEDITION_ITEMS } from '../data/worldData';
 import { isMandatoryModal } from '../game/backLogic';
 import { DEFAULT_GEAR, getMarketPrice, TRADE_ITEM_ORDER } from '../game/economyLogic';
@@ -14,6 +15,7 @@ import { DialogueModal } from './DialogueModal';
 import { FishingOverlay } from './FishingOverlay';
 import { GuardianPuzzleModal } from './GuardianPuzzleModal';
 import { InventoryModal } from './InventoryModal';
+import { LandmarkModal } from './LandmarkModal';
 import { MarketModal } from './MarketModal';
 import { GameOverModal, PauseModal, VictoryModal } from './PauseVictoryModals';
 import {
@@ -204,6 +206,7 @@ const DIALOGS: Record<Exclude<ModalType, 'fishing'>, ReactElement> = {
   victory,
   gameover: gameOver,
   dialogue,
+  landmark: <LandmarkModal landmarkId="teatro_amazonas" onClose={noop} />,
   boat_prep: boatPrep([]),
   guardian_puzzle: guardian('careiro'),
   workshop: workshop(100),
@@ -437,6 +440,16 @@ function sentences(dialog: ReactElement): string[] {
   assert.equal(paragraphs.length, 1, 'short dialog: a single paragraph');
   return paragraphs[0][1].replace(/<[^>]+>/g, '').match(/[^.!?]+[.!?]/g) ?? [];
 }
+
+test('every Manaus landmark is one short screen with one way on', () => {
+  for (const { id, name } of MANAUS_LANDMARKS) {
+    const dialog = <LandmarkModal landmarkId={id} onClose={noop} />;
+    const { top, footer } = slots(dialog);
+    assert.ok(top.includes(name), id);
+    assert.ok(sentences(dialog).length <= 2, id);
+    assert.equal(footer.match(/<button/g)?.length, 1, id);
+  }
+});
 
 test('losing the chase is two sentences and one way on, for either reason', () => {
   for (const reason of ['hull', 'timer'] as const) {

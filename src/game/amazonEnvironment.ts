@@ -10,7 +10,12 @@ import {
 } from '../data/worldData';
 import type { MunicipalityId, TimeOfDayPreset } from '../types/game';
 import { boxColliders, type CircleCollider } from './collisionLogic';
-import { getIslandHeightAt, type ProceduralTexturePack } from './proceduralAssets';
+import { isNearLandmark } from './landmarkLogic';
+import {
+  getIslandHeightAt,
+  LANDMARK_TREE_MARGIN,
+  type ProceduralTexturePack,
+} from './proceduralAssets';
 import { keepInteractivePointsClear } from './worldCollision';
 
 export interface SkyLightingPreset {
@@ -218,6 +223,8 @@ export interface EnhancedWorldHandles {
 
 /** Boulders at least this wide block the way; smaller ones stay decorative. */
 const SOLID_BOULDER_MIN_RADIUS = 1.3;
+/** The widest boulder, plus some room to walk around the landmark. */
+const LANDMARK_BOULDER_MARGIN = 2.4;
 
 export function buildEnhancedAmazonProps(
   scene: THREE.Scene,
@@ -242,7 +249,7 @@ export function buildEnhancedAmazonProps(
       const z = m.islandCenter[1] + Math.sin(ang) * r;
       if (Math.hypot(x - m.pierPosition[0], z - m.pierPosition[1]) < 8.5) continue;
       const h = getIslandHeightAt(x, z).height;
-      boulderCoords.push({
+      const boulder = {
         x,
         y: Math.max(0.15, h - 0.15),
         z,
@@ -251,7 +258,8 @@ export function buildEnhancedAmazonProps(
         sz: 0.7 + seeded(bIdx++) * 1.3,
         rot: seeded(bIdx++) * Math.PI * 2,
         tint: seeded(bIdx++),
-      });
+      };
+      if (!isNearLandmark(x, z, LANDMARK_BOULDER_MARGIN)) boulderCoords.push(boulder);
     }
   }
   const boulderGeo = new THREE.DodecahedronGeometry(1.0, 0);
@@ -310,14 +318,15 @@ export function buildEnhancedAmazonProps(
       if (Math.hypot(x - m.pierPosition[0], z - m.pierPosition[1]) < 9.5) continue;
       if (id === 'manaus' && Math.hypot(x - 0, z - 11.5) < 11.0) continue;
       const h = getIslandHeightAt(x, z).height;
-      palmTransforms.push({
+      const palm = {
         x,
         y: h - 0.1,
         z,
         rotY: seeded(pIdx++) * Math.PI * 2,
         tilt: 0.14 + seeded(pIdx++) * 0.14,
         scale: 0.85 + seeded(pIdx++) * 0.4,
-      });
+      };
+      if (!isNearLandmark(x, z, LANDMARK_TREE_MARGIN)) palmTransforms.push(palm);
     }
   }
   // 2 draw calls for every palm in the world (trunks + fronds), was ~7 meshes/palm

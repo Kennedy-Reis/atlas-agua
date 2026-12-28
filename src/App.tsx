@@ -7,6 +7,7 @@ import { FishingOverlay } from './components/FishingOverlay';
 import { GameHUD } from './components/GameHUD';
 import { GuardianPuzzleModal } from './components/GuardianPuzzleModal';
 import { InventoryModal } from './components/InventoryModal';
+import { LandmarkModal } from './components/LandmarkModal';
 import { MarketModal } from './components/MarketModal';
 import { NoticeStack, type Notice } from './components/NoticeStack';
 import { GameOverModal, PauseModal, VictoryModal } from './components/PauseVictoryModals';
@@ -443,6 +444,12 @@ export default function App() {
 
       if (hint.kind === 'fishing' && hint.spotId) {
         engineRef.current?.startFishingAtSpot(hint.spotId);
+        return;
+      }
+
+      if (hint.kind === 'landmark' && hint.landmarkId) {
+        amazonAudio.playClick();
+        setModal({ type: 'landmark', landmarkId: hint.landmarkId });
         return;
       }
 
@@ -2025,6 +2032,10 @@ export default function App() {
           onClose={closeModal}
           onTriggerAction={handleDialogueAction}
         />
+      )}
+
+      {modal?.type === 'landmark' && (
+        <LandmarkModal landmarkId={modal.landmarkId} onClose={closeModal} />
       )}
 
       {modal?.type === 'hold_challenge' && (

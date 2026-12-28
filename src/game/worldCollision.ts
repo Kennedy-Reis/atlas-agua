@@ -1,3 +1,4 @@
+import { MANAUS_LANDMARKS } from '../data/manausLandmarks';
 import {
   getPoiDock,
   MUNICIPALITIES,
@@ -23,6 +24,11 @@ import {
   type Point2,
   type WalkZone,
 } from './collisionLogic';
+import {
+  getLandmarkBoatColliders,
+  getLandmarkInteractPoint,
+  getLandmarkWalkZones,
+} from './landmarkLogic';
 import { MUNICIPALITY_BIOMES } from './survivalLogic';
 
 export const PLAYER_RADIUS = 0.4;
@@ -32,8 +38,9 @@ export const PLAYER_MAX_STEP = 0.2;
 export const VINE_BLOCK_RADIUS = 2.2;
 
 /**
- * NPCs, piers, pickups and spots the player walks up to, in world coordinates. Shrines
- * and market stalls are left out: they are solid and used from their edge.
+ * NPCs, piers, pickups, landmark entrances and spots the player walks up to, in
+ * world coordinates. Shrines and market stalls are left out: they are solid and
+ * used from their edge.
  */
 const INTERACTIVE_POINTS: readonly Point2[] = [
   ...[...WORLD_NPCS, ...WORLD_COLLECTIBLE_PAGES].map(({ municipality, offset }) => {
@@ -47,6 +54,7 @@ const INTERACTIVE_POINTS: readonly Point2[] = [
     ...WORLD_TREASURE_CRATES,
   ].map(({ pos }) => ({ x: pos[0], z: pos[1] })),
   ...Object.values(MUNICIPALITIES).map(({ pierPosition: [x, z] }) => ({ x, z })),
+  ...MANAUS_LANDMARKS.map(getLandmarkInteractPoint),
 ];
 
 /** True when the collider would keep the player from standing on an interactive point. */
@@ -79,6 +87,7 @@ export function getWalkZones(id: MunicipalityId): WalkZone[] {
       halfWidth: PIER_WIDTH / 2 - PLAYER_RADIUS,
       halfLength: pier.length / 2 - PLAYER_RADIUS,
     },
+    ...(id === 'manaus' ? getLandmarkWalkZones(PLAYER_RADIUS) : []),
   ];
 }
 
@@ -93,13 +102,13 @@ const POI_SHORE = 1.27;
 const SHORE_CLEARANCE = 0.4;
 
 /**
- * Everything solid for a boat: beaches, piers, river communities and their
- * docks. The radii describe the land itself; the hull shape comes from
- * boatHullLogic. `riverbanks` are the hills at the edge of the map, which only
- * their scene builder can place.
+ * Everything solid for a boat: beaches, piers, the floating port, river
+ * communities and their docks. The radii describe the land itself; the hull
+ * shape comes from boatHullLogic. `riverbanks` are the hills at the edge of the
+ * map, which only their scene builder can place.
  */
 export function createBoatWorld(riverbanks: readonly CircleCollider[] = []): CollisionWorld {
-  const colliders: CircleCollider[] = [...riverbanks];
+  const colliders: CircleCollider[] = [...riverbanks, ...getLandmarkBoatColliders()];
   for (const id of Object.keys(MUNICIPALITIES) as MunicipalityId[]) {
     const m = MUNICIPALITIES[id];
     const forest = WORLD_FOREST_CENTERS[id];
