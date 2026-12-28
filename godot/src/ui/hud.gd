@@ -1,6 +1,8 @@
 class_name Hud
 extends Control
 ## What stays on screen during the walk: place, minimap and controls.
+## Clean-gameplay principle: icons and short labels only; full text is
+## transient (notices), on demand (mission panel) or content (dialogs).
 
 signal pause_requested
 signal action_requested
@@ -51,7 +53,12 @@ func _ready() -> void:
 	notice_panel.resized.connect(_fit_diagnostics)
 	notice_panel.visibility_changed.connect(_fit_diagnostics)
 
-	_pause = _corner_button("Pausa", Vector2(150, UiKit.TOUCH_HEIGHT))
+	_pause = _corner_button("", Vector2(UiKit.TOUCH_HEIGHT, UiKit.TOUCH_HEIGHT))
+	_pause.tooltip_text = "Pausa"
+	_pause.accessibility_name = "Pausa"
+	var pause_icon: HudIcon = HudIcon.new(HudIcon.Kind.PAUSE, UiKit.HUD_TEXT)
+	pause_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(pause_icon)
 	UiKit.hud_button(_pause)
 	_pause.set_anchors_and_offsets_preset(
 		Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_KEEP_SIZE, roundi(EDGE)
@@ -117,7 +124,7 @@ func clear_notice() -> void:
 
 
 func _fit() -> void:
-	expedition_strip.size.x = minf(724.0, size.x - Minimap.SIZE.x - EDGE * 3.0)
+	expedition_strip.size.x = minf(600.0, size.x - Minimap.SIZE.x - EDGE * 3.0)
 	_fit_place()
 	_fit_notice()
 
