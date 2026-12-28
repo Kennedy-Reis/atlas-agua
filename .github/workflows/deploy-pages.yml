@@ -15,7 +15,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  godot:
+    uses: ./.github/workflows/godot.yml
   build:
+    # Runs even when the Godot job fails: the game at the root never waits for a fix there.
+    needs: godot
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +30,20 @@ jobs:
       - run: npm ci || npm install
       - run: npm test
       - run: npm run build
+      # Without this artifact the site is published as before, only without the preview.
+      - name: Add the Godot preview
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: godot-web
+          path: dist/preview-godot
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
   deploy:
     needs: build
+    # The default condition would also look at the Godot job, through build.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

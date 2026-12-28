@@ -1,0 +1,10 @@
+.godot/
+# Exports. The .gdignore keeps the engine from importing them back as resources.
+!build/
+build/*
+!build/.gdignore
+*.apk
+*.apk.idsig
+*.aab
+*.keystore
+android/

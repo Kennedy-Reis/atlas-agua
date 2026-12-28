@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0d221c" />
+    <link rel="icon" href="data:," />
+    <title>O Atlas das Águas — cena de comparação</title>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Centro de Manaus em 3D"></canvas>
+    <div class="top">
+      <p id="place"></p>
+      <button id="toggle-diagnostics" type="button" aria-pressed="false">Diagnóstico (F3)</button>
+      <div id="diagnostics" hidden></div>
+    </div>
+    <div id="joystick" hidden></div>
+    <button id="action" type="button" hidden></button>
+    <p id="loading">Carregando…</p>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
