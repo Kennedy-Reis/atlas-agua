@@ -21,6 +21,13 @@ func _init() -> void:
 	_test_dialog()
 	_test_challenge()
 	_test_save()
+	ExpeditionSaveTests.run(_expect)
+	EconomyRuleTests.run(_expect)
+	MissionRuleTests.run(_expect)
+	StoryRuleTests.run(_expect)
+	GradeMathTests.run(_expect)
+	HoldRuleTests.run(_expect)
+	FinalLockRuleTests.run(_expect)
 	_test_font()
 	print("Rules: %d checks passed, %d failed" % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -255,7 +262,10 @@ func _test_save() -> void:
 ## The default font must have every character of the questions, such as "−" and "³".
 func _test_font() -> void:
 	var font: Font = ThemeDB.fallback_font
-	var text: String = FileAccess.get_file_as_string("res://tests/golden/math_vectors.json")
+	var parsed: Variant = JSON.parse_string(
+		FileAccess.get_file_as_string("res://tests/golden/math_vectors.json")
+	)
+	var text: String = JSON.stringify(JsonRead.array(parsed as Dictionary, "questions"))
 	var seen: Dictionary[String, bool] = {}
 	for character: String in text:
 		seen[character] = true
