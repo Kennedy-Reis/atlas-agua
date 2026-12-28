@@ -3,11 +3,13 @@ import type {
   GradeBand,
   MissionPhaseId,
   PersistedExpeditionState,
+  StoryDestination,
   StoryPendingStep,
   StoryState,
   TradeItemId,
 } from '../types/game';
 import { FISH_CONSERVATION_RULES, getConservationReward, TRADE_ITEMS } from './economyLogic';
+import { MISSION_PHASES } from './missionLogic';
 
 /**
  * História das Fases A, B e C — O Atlas das Águas.
@@ -175,8 +177,8 @@ export function getStoryObjective(story: StoryState): StoryObjective {
   }
   if (!story.farolItacoatiaraAceso) {
     return {
-      titulo: 'Planeje a rota com o Curupira',
-      texto: 'Navegue até Itacoatiara: distância, tempo e fração do tanque antes da chuva.',
+      titulo: 'Itacoatiara: a rota do Curupira',
+      texto: 'Siga o feixe dourado até Itacoatiara e planeje tempo, combustível e rota antes da chuva.',
       proximoDestino: 'Itacoatiara',
     };
   }
@@ -198,6 +200,45 @@ export function getStoryObjective(story: StoryState): StoryObjective {
     titulo: 'Rio Livre',
     texto: 'A história terminou e o rio continua: navegue, pesque na regra e negocie na feira.',
     proximoDestino: 'Rio Livre',
+  };
+}
+
+/**
+ * Where the 3D world points while the river is free: beacon, radar line and
+ * distance. Itacoatiara is a river community, not a port, so the tracked
+ * municipality alone cannot lead there. Null while a mission phase or a pending
+ * step already leads the player.
+ */
+export function getStoryDestination(
+  phase: MissionPhaseId,
+  story: StoryState | undefined,
+): StoryDestination | null {
+  if (phase !== 'livre' || !story?.farolNovoAiraoAceso || story.pendingStep) return null;
+  if (!story.farolItacoatiaraAceso) return 'itacoatiara';
+  return story.farolParintinsAceso ? null : 'parintins';
+}
+
+export interface CurrentObjective {
+  chapter: string;
+  title: string;
+  text: string;
+}
+
+/** What to do now: the story leads while the river is free, the mission phase otherwise. */
+export function getCurrentObjective(
+  phase: MissionPhaseId,
+  story: StoryState | undefined,
+): CurrentObjective {
+  const meta = MISSION_PHASES[phase];
+  if (!story || (phase !== 'livre' && story.farolEncontroAceso)) {
+    return { chapter: meta.chapterName, title: meta.title, text: meta.shortObjective };
+  }
+  const { titulo, texto, proximoDestino } = getStoryObjective(story);
+  const storyLeads = phase === 'livre' && !story.historiaCompleta;
+  return {
+    chapter: storyLeads ? `História · ${proximoDestino}` : meta.chapterName,
+    title: titulo,
+    text: texto,
   };
 }
 
@@ -687,15 +728,15 @@ export function generateIaraFishCases(
 // ── Fase C · Itacoatiara: a rota e o relógio com o Curupira ────────────
 //
 // Levar remédio e material escolar a uma comunidade antes da chuva.
-// 6th-7th: time in proportion, fraction of the tank and comparing routes (the
-// shortest one, against the current, can take longer). 8th-9th: when a faster
-// boat catches up, fuel with a reserve and the speed that arrives in time
-// burning the least.
+// 6th-7th: time in proportion, fraction of the tank, comparing routes (the
+// shortest one, against the current, can take longer) and how fast the pursuer
+// closes the gap. 8th-9th: when a faster boat catches up, fuel with a reserve
+// and the speed that arrives in time burning the least.
 // Then the Curupira's reversed footprints show the way out (a wrong one is
 // simply tried again), and the 3D chase to the Uatumã community starts.
 
 export interface RotaChallenge {
-  id: 'tempo' | 'tanque' | 'rota';
+  id: 'tempo' | 'tanque' | 'rota' | 'perseguicao';
   titulo: string;
   prompt: string;
   equacao: string;
@@ -800,6 +841,18 @@ function proportionalRoute(rng: () => number): RotaChallenge[] {
   const furoHours = furoDist / furoSpeed;
   const savedHours = furoHours - mainHours;
 
+  // 4) Pursuit: own speed, chaser speed and a gap that closes in whole hours.
+  const pursuits: Array<[number, number, number]> = [
+    [12, 16, 8],
+    [12, 15, 9],
+    [12, 18, 18],
+    [10, 15, 20],
+    [15, 20, 20],
+  ];
+  const [ownSpeed, chaserSpeed, gapKm] = pursuits[Math.floor(rng() * pursuits.length)];
+  const closingSpeed = chaserSpeed - ownSpeed;
+  const caughtAfter = gapKm / closingSpeed;
+
   return [
     {
       id: 'tempo',
@@ -832,7 +885,18 @@ function proportionalRoute(rng: () => number): RotaChallenge[] {
       unit: 'h',
       options: shuffledOptions(savedHours, [savedHours + 1, Math.max(1, savedHours - 1), furoHours], rng),
       hint: `Calcule o tempo de cada rota separado: rio principal ${mainDist} ÷ ${mainSpeed}; furo ${furoDist} ÷ ${furoSpeed}. Depois compare.`,
-      explanation: `Rio principal: ${mainDist} ÷ ${mainSpeed} = ${mainHours} h. Furo: ${furoDist} ÷ ${furoSpeed} = ${furoHours} h. O furo demora ${savedHours} h a mais — metade da distância, o dobro do tempo. O mais rápido nem sempre é o melhor, e o mais curto nem sempre é o mais rápido.`,
+      explanation: `Rio principal: ${mainDist} ÷ ${mainSpeed} = ${mainHours} h. Furo: ${furoDist} ÷ ${furoSpeed} = ${furoHours} h. O furo tem metade da distância e demora ${savedHours} h a mais: o mais curto nem sempre é o mais rápido.`,
+    },
+    {
+      id: 'perseguicao',
+      titulo: 'Plano 4 · Quando a Veloz te alcança?',
+      prompt: `Você navega a ${ownSpeed} km/h. A Veloz do Rio está ${gapKm} km atrás, a ${chaserSpeed} km/h. Se ninguém mudar o ritmo, em quantas horas ela te alcança?`,
+      equacao: `${gapKm} km ÷ (${chaserSpeed} − ${ownSpeed}) km/h = ?`,
+      answer: caughtAfter,
+      unit: 'h',
+      options: shuffledOptions(caughtAfter, [closingSpeed, caughtAfter + 1, caughtAfter - 1], rng),
+      hint: `Em 1 hora ela anda ${chaserSpeed} km e você, ${ownSpeed} km. Veja quantos quilômetros ela tira da distância a cada hora.`,
+      explanation: `${chaserSpeed} − ${ownSpeed} = ${closingSpeed} km a menos por hora. ${gapKm} ÷ ${closingSpeed} = ${caughtAfter} horas. É o tempo que você tem para chegar antes dela.`,
     },
   ];
 }

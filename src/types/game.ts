@@ -143,6 +143,9 @@ export type StoryPendingStep =
   | 'farol_parintins'
   | 'final_atlas';
 
+/** Next lighthouse shown by the beacon and the radar while the river is free. */
+export type StoryDestination = 'itacoatiara' | 'parintins';
+
 export interface StoryState {
   /**
    * Reopened whenever the player is back in the game with no dialog open.
@@ -297,6 +300,7 @@ export interface InteractableHint {
     | 'npc'
     | 'pier_board'
     | 'pier_dock'
+    | 'story_port'
     | 'page'
     | 'shrine'
     | 'buoy'

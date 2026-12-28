@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import {
+  getPoiDock,
+  ITACOATIARA_ARRIVAL_RADIUS,
+  ITACOATIARA_POI,
   MUNICIPALITIES,
   PIER_WIDTH,
   WORLD_BLOCKED_TRAILS,
@@ -72,7 +75,7 @@ const props = [
   ...buildForestPeninsulasAndWildlife(scene, textures).colliders,
   ...buildTradeAndFishingWorld(scene, textures).colliders,
 ];
-buildRiverJourneyPois(scene, textures);
+const riverPois = buildRiverJourneyPois(scene, textures);
 
 // Every visible piece of ground, to check the boat against what the player sees.
 const ground: THREE.Object3D[] = scene.children.filter((o) =>
@@ -448,6 +451,12 @@ test('docks, gates, targets and river crates can be reached by boat', () => {
     ...WORLD_TREASURE_CRATES.filter(({ id }) =>
       ['crate_rio_negro', 'crate_encontro'].includes(id),
     ).map((crate) => ({ name: crate.id, ...point(crate.pos), range: 4.8 })),
+    // Well inside the arrival radius, so that sailing up to the beacon always opens the chapter.
+    {
+      name: 'Itacoatiara',
+      ...point(ITACOATIARA_POI.pos),
+      range: ITACOATIARA_ARRIVAL_RADIUS - 5,
+    },
   ];
   for (const goal of goals) {
     assert.ok(
@@ -455,6 +464,22 @@ test('docks, gates, targets and river crates can be reached by boat', () => {
       `${goal.name} cannot be reached by boat`,
     );
   }
+});
+
+test('the Itacoatiara lighthouse stands on the islet and only shines once lit', () => {
+  const [x, z] = ITACOATIARA_POI.pos;
+  const tower = scene.getObjectByName('lighthouse_itacoatiara')!;
+  assert.deepEqual([tower.position.x, tower.position.z], [x, z]);
+  assert.ok(Math.abs(tower.position.y - groundAt({ x, z })) < 0.5, 'the tower touches the ground');
+  const dock = getPoiDock(ITACOATIARA_POI);
+  assert.ok(Math.hypot(dock.x - x, dock.z - z) < ITACOATIARA_ARRIVAL_RADIUS, 'beacon in range');
+
+  const beams = tower.getObjectByName('lighthouseBeams')!;
+  assert.equal(beams.visible, false, 'dark at first');
+  riverPois.itacoatiaraLighthouse.setLit(true);
+  assert.equal(beams.visible, true);
+  riverPois.itacoatiaraLighthouse.setLit(false);
+  assert.equal(beams.visible, false, 'dark again in another story');
 });
 
 test('the story chase starts on open water, with the pursuers out of ramming range', () => {

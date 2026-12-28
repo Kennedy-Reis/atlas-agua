@@ -950,7 +950,8 @@ function useChallengeSteps({
   const [solved, setSolved] = useState(false);
   const [wrong, setWrong] = useState(0);
   const [showHint, setShowHint] = useState(false);
-  const { arm, guarded } = useDoubleTapGuard();
+  // The first answers may take the place of the button that opened the calculation.
+  const { arm, guarded } = useDoubleTapGuard({ armedOnMount: true });
   const challenge = challenges[stage];
   const last = stage === challenges.length - 1;
 
@@ -1026,18 +1027,72 @@ function useChallengeSteps({
   };
 }
 
-/** Itacoatiara: plan the route, then read the Curupira's reversed footprints. The chase comes next. */
-export function RotaCurupiraModal({
-  gradeBand,
-  onRecordAttempt,
-  onComplete,
-  onClose,
-}: {
+const ITACOATIARA_EYEBROW = 'Itacoatiara · Farol 5 de 6';
+
+const ITACOATIARA_ARRIVAL = [
+  {
+    emoji: '🪨🗼',
+    title: 'Chegada a Itacoatiara',
+    text: 'O nome vem do tupi e quer dizer “pedra pintada”. No trapiche, a enfermeira Jacira acena: “O farol apagou, e o remédio do Uatumã precisa sair antes da chuva!”',
+    next: 'Quem conhece o caminho?',
+  },
+  {
+    emoji: '👣🌿',
+    title: 'O Curupira aparece',
+    text: '“A Veloz do Rio quer chegar primeiro, sem medir nada. Eu embaralho as pegadas de quem corta caminho. Planeje a rota, e eu te mostro a saída.”',
+    next: 'Planejar a rota',
+  },
+];
+
+interface RotaCurupiraProps {
   gradeBand: GradeBand;
   onRecordAttempt: (wasCorrect: boolean, usedHint: boolean) => void;
   onComplete: () => void;
   onClose: () => void;
-}) {
+}
+
+/** Itacoatiara: a short arrival, then the route plan. */
+export function RotaCurupiraModal(props: RotaCurupiraProps) {
+  const [step, setStep] = useState(0);
+  // It opens by itself while the player is steering, so the first tap may not be meant for it.
+  const { arm, guarded } = useDoubleTapGuard({ armedOnMount: true });
+
+  if (step >= ITACOATIARA_ARRIVAL.length) return <RotaCurupiraPlan {...props} />;
+  const { emoji, title, text, next } = ITACOATIARA_ARRIVAL[step];
+  return (
+    <StoryDialog
+      title={title}
+      eyebrow={ITACOATIARA_EYEBROW}
+      headerAside={<StageCount current={step + 1} total={ITACOATIARA_ARRIVAL.length} />}
+      bodyKey={`arrival-${step}`}
+      onClose={props.onClose}
+      footer={
+        <button
+          type="button"
+          onClick={guarded(() => {
+            amazonAudio.playClick();
+            arm();
+            setStep(step + 1);
+          })}
+          className={goldButton}
+        >
+          {next}
+        </button>
+      }
+    >
+      <BigEmoji>{emoji}</BigEmoji>
+      <p className="text-base leading-relaxed text-[#2d241b]">{text}</p>
+    </StoryDialog>
+  );
+}
+
+/** Plan the route, then read the Curupira's reversed footprints. The chase comes next. */
+export function RotaCurupiraPlan({
+  gradeBand,
+  onRecordAttempt,
+  onComplete,
+  onClose,
+}: RotaCurupiraProps) {
   const challenges = useMemo(() => generateRotaChallenges(gradeBand), [gradeBand]);
   const pegadas = useMemo(() => generatePegadasSequence(), []);
   const [phase, setPhase] = useState<'plan' | 'footprints'>('plan');
@@ -1047,7 +1102,7 @@ export function RotaCurupiraModal({
   const pegada = pegadas[pegadaIndex];
   const steps = useChallengeSteps({
     challenges,
-    icons: ['🧭', '⛽', '🗺️'],
+    icons: ['🧭', '⛽', '🗺️', '🚤'],
     onRecordAttempt,
     onComplete: () => {
       arm();
@@ -1071,7 +1126,7 @@ export function RotaCurupiraModal({
 
   const shell = {
     title: 'A rota e o relógio com o Curupira',
-    eyebrow: 'Itacoatiara · Farol 5 de 6',
+    eyebrow: ITACOATIARA_EYEBROW,
     onClose,
   };
 
@@ -1084,13 +1139,6 @@ export function RotaCurupiraModal({
         feedback={steps.feedback}
         footer={steps.footer}
       >
-        {steps.stage === 0 && (
-          <p className="text-sm leading-relaxed text-[#2d241b]">
-            Remédio e material escolar para a comunidade do Uatumã, antes da chuva. O Curupira
-            embaralha as pegadas de quem corta caminho:{' '}
-            <strong>planeje antes de acelerar</strong>.
-          </p>
-        )}
         {steps.body}
       </StoryDialog>
     );
@@ -1163,7 +1211,7 @@ export function ChaseBriefingModal({ onStart }: { onStart: () => void }) {
   return (
     <StoryDialog
       title="A Veloz do Rio vem atrás!"
-      eyebrow="Itacoatiara · Farol 5 de 6"
+      eyebrow={ITACOATIARA_EYEBROW}
       footer={
         <button type="button" onClick={guarded(onStart)} className={goldButton}>
           Começar a perseguição
@@ -1211,6 +1259,7 @@ export function ChaseLostModal({
 }
 
 export function FarolItacoatiaraModal(props: FarolModalProps) {
+  const { rewardCoins, rewardRespect } = MISSION_PHASES.itacoatiara_chase;
   return (
     <LighthouseDialog
       {...props}
@@ -1218,14 +1267,20 @@ export function FarolItacoatiaraModal(props: FarolModalProps) {
       continueLabel="Navegar para Parintins"
       progress={
         <>
+          Recompensa:{' '}
+          <strong>
+            +R$ {rewardCoins} e +{rewardRespect} de Respeito
+          </strong>
+          .
+          <br />
           Faróis acesos: <strong>5 de 6</strong> · A cheia vem em <strong>2 dias</strong>.
           <br />
           Último farol: <strong>Parintins</strong>, repartir a festa entre Garantido e Caprichoso.
         </>
       }
     >
-      O remédio chegou ao Uatumã antes da chuva: planejar venceu a pressa. Nova página no seu
-      Atlas: <strong>O Curupira e as Pegadas Invertidas</strong>.
+      O remédio chegou ao Uatumã antes da chuva: planejar venceu a pressa. No seu Atlas, leia a
+      página <strong>O Curupira e as Pegadas Invertidas</strong>.
     </LighthouseDialog>
   );
 }

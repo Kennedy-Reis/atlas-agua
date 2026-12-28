@@ -36,6 +36,7 @@ import {
   HoldChallengeModal,
   IaraDefesoModal,
   RotaCurupiraModal,
+  RotaCurupiraPlan,
   StoryIntroModal,
 } from './StoryModals';
 import { TutorialOverlay } from './TutorialOverlay';
@@ -451,6 +452,56 @@ test('the chase briefing is short and states gates and time', () => {
   assert.ok(sentences(DIALOGS.chase_briefing).length <= 2);
   assert.match(slots(DIALOGS.chase_briefing).body, /6 portais em 60 segundos/);
   assert.match(slots(DIALOGS.chase_briefing).footer, />Começar a perseguição</);
+});
+
+test('Itacoatiara opens with a short arrival, before any calculation', () => {
+  const { top, body, footer } = slots(DIALOGS.rota_curupira);
+  assert.match(top, /Chegada a Itacoatiara/);
+  assert.ok(sentences(DIALOGS.rota_curupira).length <= 2);
+  assert.match(body, /Uatumã/);
+  assert.equal(footer.match(/<button/g)?.length, 1);
+});
+
+test('the route plan starts at the first of its steps in each grade band', () => {
+  for (const [gradeBand, total] of [['cartografo_9_11', 4], ['naturalista_12_14', 3]] as const) {
+    const plan = slots(<RotaCurupiraPlan {...calculation} gradeBand={gradeBand} />);
+    assert.match(plan.top, new RegExp(`>1 / ${total}<`), gradeBand);
+    assert.match(plan.body, /Plano 1/, gradeBand);
+    assert.equal(plan.footer.match(/<button/g)?.length, 3, gradeBand);
+  }
+});
+
+test('the Itacoatiara lighthouse shows the reward and the way to Parintins', () => {
+  const { body, footer } = slots(DIALOGS.farol_itacoatiara);
+  assert.match(body, /\+R\$ 40 e \+80 de Respeito/);
+  assert.match(body, /5 de 6/);
+  assert.match(footer, />Navegar para Parintins</);
+});
+
+test('the ports on each side point to Itacoatiara until its lighthouse is lit', () => {
+  const novo: StoryState = {
+    ...DEFAULT_STORY_STATE,
+    farolManausAceso: true,
+    farolEncontroAceso: true,
+    farolCareiroAceso: true,
+    farolNovoAiraoAceso: true,
+  };
+  const talk = (speakerId: string, story: StoryState) =>
+    renderToStaticMarkup(
+      <DialogueModal
+        speakerId={speakerId}
+        seals={SEALS}
+        story={story}
+        onClose={noop}
+        onTriggerAction={noop}
+      />,
+    );
+  for (const speakerId of ['mestre_joaquim', 'cantadora_iracema']) {
+    assert.match(talk(speakerId, novo), /Itacoatiara/, speakerId);
+  }
+  assert.doesNotMatch(talk('cantadora_iracema', novo), /Santuário da Iara/);
+  const lit = { ...novo, farolItacoatiaraAceso: true };
+  assert.match(talk('cantadora_iracema', lit), />Repartir a festa dos dois bois</);
 });
 
 test('the final lock opens with the rule, and each turn keeps the water and the answers in view', () => {
