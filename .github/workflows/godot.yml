@@ -44,7 +44,7 @@ jobs:
           key: godot-${{ runner.os }}-${{ hashFiles('godot/tools/install_godot.sh') }}
       - name: Install Godot
         run: |
-          godot/tools/install_godot.sh "$GODOT_DIR"
+          bash godot/tools/install_godot.sh "$GODOT_DIR"
           echo "$GODOT_DIR" >> "$GITHUB_PATH"
       - name: Import
         run: godot --headless --path godot --import
@@ -94,14 +94,14 @@ jobs:
           key: godot-${{ runner.os }}-${{ hashFiles('godot/tools/install_godot.sh') }}
       - name: Install Godot
         run: |
-          godot/tools/install_godot.sh "$GODOT_DIR"
+          bash godot/tools/install_godot.sh "$GODOT_DIR"
           echo "$GODOT_DIR" >> "$GITHUB_PATH"
       # The runner image has an SDK in ANDROID_HOME; Godot 4.8 asks for these versions.
       - name: Set up the Android SDK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platform-tools" "build-tools;36.1.0" "platforms;android-36"
-          godot/tools/setup_android.sh
+          bash godot/tools/setup_android.sh
       - run: godot --headless --path godot --import
       - name: Export the APK
         run: |
