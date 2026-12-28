@@ -10,6 +10,7 @@ const DODGE: float = 0.75
 const MAX_SIDESTEP: float = 1.3
 const PERSONAL_SPACE: float = 1.7
 const TURN_RATE: float = 7.0
+const LANE_LEAD: float = 0.4
 
 var position: Vector2
 var yaw: float = 0.0
@@ -25,6 +26,9 @@ var _route: Array[int] = []
 var _from: int
 var _rest_left: float = 0.0
 var _side: float = KEEP_RIGHT
+var _blocked_for: float = 0.0
+var _center_lane_left: float = 0.0
+var _dodge_side: float = 0.0
 ## Point on the line between two nodes, without the sidestep.
 var _on_line: Vector2
 
@@ -44,6 +48,11 @@ func place(node: int, open_chunks: Array[int]) -> void:
 	_on_line = _graph.position_of(node)
 	position = _on_line
 	_route.clear()
+	_rest_left = 0.0
+	_side = KEEP_RIGHT
+	_blocked_for = 0.0
+	_center_lane_left = 0.0
+	_dodge_side = 0.0
 	resting = false
 
 
@@ -59,7 +68,8 @@ func set_open_chunks(open_chunks: Array[int]) -> bool:
 	return open_chunks.has(_graph.chunk_of(_from))
 
 
-func step(delta: float, others: Array[Vector2]) -> void:
+## The scene can resolve the requested movement against physics before the route advances.
+func step(delta: float, others: Array[Vector2], move: Callable = Callable()) -> void:
 	if _rest_left > 0.0:
 		_rest_left -= delta
 		resting = _rest_left > 0.0
@@ -71,15 +81,27 @@ func step(delta: float, others: Array[Vector2]) -> void:
 	var target: Vector2 = _graph.position_of(_route[0])
 	var direction: Vector2 = _on_line.direction_to(target)
 	var crowd: Vector2 = _crowd_ahead(direction, others)
-	_side = move_toward(_side, crowd.x, delta * 1.5)
-	_on_line = _on_line.move_toward(target, speed * crowd.y * delta)
-	var goal: Vector2 = _on_line + _right_of(direction) * _side
+	_center_lane_left = maxf(0.0, _center_lane_left - delta)
+	var wanted_side: float = 0.0 if _center_lane_left > 0.0 and crowd.y == 1.0 else crowd.x
+	_side = move_toward(_side, wanted_side, delta * 1.5)
+	var next: Vector2 = _on_line.move_toward(target, speed * crowd.y * delta)
+	var goal: Vector2 = next + _right_of(direction) * _side
 	# A little faster than the lane point, to catch up with it after a corner.
 	var before: Vector2 = position
-	position = position.move_toward(goal, speed * 1.4 * delta)
+	var motion: Vector2 = (goal - position).limit_length(speed * 1.4 * delta)
+	position = move.call(motion, delta) if move.is_valid() else position + motion
 	var moved: Vector2 = position - before
 	if moved.length() > 0.0005:
 		yaw = lerp_angle(yaw, atan2(moved.x, moved.y), minf(1.0, delta * TURN_RATE))
+	# Hold the route when a body is blocked, then try the middle of the street.
+	if (next - position).dot(direction) <= LANE_LEAD:
+		_on_line = next
+	if motion.length() > speed * delta * 0.5 and moved.length() < motion.length() * 0.25:
+		_blocked_for += delta
+		if _blocked_for > 0.35:
+			_center_lane_left = 1.3
+	else:
+		_blocked_for = 0.0
 	if _on_line.distance_to(target) < REACH:
 		_arrive()
 
@@ -91,9 +113,11 @@ func _crowd_ahead(direction: Vector2, others: Array[Vector2]) -> Vector2:
 		var distance: float = offset.length()
 		if distance > PERSONAL_SPACE or distance < 0.001 or offset.dot(direction) <= 0.0:
 			continue
-		var on_right: bool = offset.dot(_right_of(direction)) > 0.0
-		var side: float = -DODGE if on_right else DODGE + KEEP_RIGHT
-		return Vector2(clampf(side, -MAX_SIDESTEP, MAX_SIDESTEP), 0.6)
+		if is_zero_approx(_dodge_side):
+			var on_right: bool = offset.dot(_right_of(direction)) > _side
+			_dodge_side = -DODGE if on_right else DODGE + KEEP_RIGHT
+		return Vector2(clampf(_dodge_side, -MAX_SIDESTEP, MAX_SIDESTEP), 0.6)
+	_dodge_side = 0.0
 	return Vector2(KEEP_RIGHT, 1.0)
 
 
@@ -128,4 +152,5 @@ func _choose_route() -> void:
 func _turn_back() -> void:
 	_route.clear()
 	if _open_chunks.has(_graph.chunk_of(_from)):
+		_on_line = position
 		_route = [_from]

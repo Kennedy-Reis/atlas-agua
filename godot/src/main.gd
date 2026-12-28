@@ -50,10 +50,8 @@ func _process(delta: float) -> void:
 	streamer.update_for(player.position.z)
 	var ready_here: bool = streamer.is_ready_at(player.position.z)
 	menu.set_ready_to_play(ready_here)
-	if mode != Mode.PAUSED:
-		crowd.step(delta, player.spot())
-		if not streamer.is_building() and policy.add_frame(delta):
-			_apply_quality()
+	if mode != Mode.PAUSED and not streamer.is_building() and policy.add_frame(delta):
+		_apply_quality()
 	if mode == Mode.WALKING:
 		player.touch_input = hud.touch.direction
 		_update_action()
@@ -61,6 +59,11 @@ func _process(delta: float) -> void:
 		if _since_save >= AUTOSAVE_SECONDS:
 			save()
 	diagnostics.measure(delta, streamer, policy, crowd.active_count())
+
+
+func _physics_process(delta: float) -> void:
+	if mode != Mode.PAUSED:
+		crowd.step(delta, player.spot())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -189,6 +192,7 @@ func _update_action() -> void:
 	_action = Interactions.available(player.spot(), state.aboard)
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(player.spot(), state.aboard))
+	hud.minimap.track(player.spot(), player.facing_yaw())
 
 
 func _on_dialog_accepted() -> void:
@@ -230,13 +234,13 @@ func _set_diagnostics(shown: bool) -> void:
 
 func _on_chunks_changed(open_chunks: Array[int]) -> void:
 	crowd.set_open_chunks(open_chunks, player.spot())
-	crowd.set_quality(policy.settings())
 	_apply_detail_distance()
 	_show_boat_deck()
 
 
 func _place_player() -> void:
 	player.teleport(state.position, state.yaw)
+	crowd.set_open_chunks(streamer.ready_chunks(), player.spot(), true)
 	player.camera.set_aboard(state.aboard)
 	_show_boat_deck()
 
@@ -265,7 +269,7 @@ func _apply_quality() -> void:
 	_apply_resolution()
 	base.set_view_distance(level.view_distance)
 	player.camera.set_view_distance(level.view_distance)
-	crowd.set_quality(level)
+	crowd.set_quality(level, player.spot())
 	_apply_detail_distance()
 
 

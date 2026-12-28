@@ -4,6 +4,8 @@ extends SceneTree
 ##
 ##   SHOTS=/tmp/shots xvfb-run -a godot --path godot --fixed-fps 60 \
 ##       --script res://tests/capture_views.gd
+##
+## Add `-- --slice1` for the minimap and NPC contact views.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -19,6 +21,7 @@ var _views: Dictionary[String, Vector4] = {
 	"11_street": Vector4(-1, -20, PI, -0.15),
 }
 var _game: Game
+var _failures: int = 0
 
 
 func _initialize() -> void:
@@ -35,6 +38,11 @@ func _run() -> void:
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
+	if OS.get_cmdline_user_args().has("--slice1"):
+		await _slice_one()
+		_game.store.erase()
+		quit(1 if _failures > 0 else 0)
+		return
 	await _shoot("01_title")
 	_game.start_walking()
 	_game.menu.diagnostics_toggled.emit(true)
@@ -62,7 +70,47 @@ func _run() -> void:
 	await _frames(5)
 	await _shoot("15_pause")
 	_game.store.erase()
-	quit()
+	quit(1 if _failures > 0 else 0)
+
+
+func _slice_one() -> void:
+	root.size = Vector2i(1152, 648)
+	_game.state.dialog_done = true
+	_game.start_walking()
+	await _look(WorldLayout.VENDOR + Vector2(0, 3.3), PI, -0.27)
+	Input.action_press(&"move_forward")
+	await _frames(78)
+	Input.action_release(&"move_forward")
+	await _frames(16)
+	var gap: float = _game.player.spot().distance_to(WorldLayout.VENDOR)
+	print("Player-to-vendor distance: %.3f m" % gap)
+	if gap < 0.63 or gap > 0.80:
+		_failures += 1
+		printerr("The player did not stop at the vendor's capsule")
+	_game.player.camera.yaw = 0.95
+	_game.player.camera.pitch = -0.27
+	await _frames(20)
+	await _shoot("01_npc_minimap_landscape")
+
+	root.size = Vector2i(430, 932)
+	await _frames(20)
+	var finger: InputEventScreenTouch = InputEventScreenTouch.new()
+	finger.position = root.get_final_transform() * Vector2(
+		150.0, root.get_visible_rect().size.y - 150.0
+	)
+	finger.pressed = true
+	Input.parse_input_event(finger)
+	Input.flush_buffered_events()
+	var release: InputEventScreenTouch = finger.duplicate() as InputEventScreenTouch
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+	await _frames(5)
+	await _shoot("02_npc_minimap_phone")
+
+	root.size = Vector2i(1152, 648)
+	await _look(Vector2(18, -66), PI - 0.6, -0.25)
+	await _shoot("03_theatre_minimap")
 
 
 func _look(spot: Vector2, heading: float, pitch: float) -> void:
@@ -78,6 +126,8 @@ func _shoot(view: String) -> void:
 	var folder: String = OS.get_environment("SHOTS")
 	var error: Error = root.get_texture().get_image().save_png(folder.path_join(view + ".png"))
 	print(view, ": ", error_string(error))
+	if error != OK:
+		_failures += 1
 	RenderingServer.render_loop_enabled = false
 
 

@@ -118,15 +118,26 @@ jobs:
           path: godot/build/android/*.apk
           if-no-files-found: error
 
-      # Fixed prerelease so the test APK link never changes. Fork pull
-      # requests get a read-only token, so publishing is skipped for them.
-      - name: Publish the test APK to the fixed prerelease
+      # Fixed prereleases so test APK links never change: main publishes
+      # android-test (the in-game button target); pull requests and other
+      # branches publish to their own tag, so a main deploy can never
+      # overwrite a build under review, or the reverse. Fork pull requests
+      # get a read-only token, so publishing is skipped for them.
+      - name: Publish the test APK to its fixed prerelease
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           apk=godot/build/android/atlas-das-aguas-debug.apk
-          title="Atlas das Águas — versão de teste Android"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            tag="android-test-pr-$PR_NUMBER"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            tag="android-test"
+          else
+            tag="android-test-$(printf '%s' "$GITHUB_REF_NAME" | tr '/_' '--')"
+          fi
+          title="Atlas das Águas — versão de teste Android ($tag)"
           notes="$(cat <<EOF
           Versão de teste do Atlas das Águas para Android, atualizada automaticamente a cada rodada verde da integração contínua.
 
@@ -141,9 +152,10 @@ jobs:
           É uma versão de teste, assinada com chave de depuração. Quando a chave de assinatura estável for adotada, será preciso desinstalar esta versão antes de instalar a assinada.
           EOF
           )"
-          if gh release view android-test >/dev/null 2>&1; then
-            gh release edit android-test --title "$title" --notes "$notes" --prerelease
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes "$notes" --prerelease
           else
-            gh release create android-test --title "$title" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+            gh release create "$tag" --title "$title" --notes "$notes" --prerelease --target "$GITHUB_SHA"
           fi
-          gh release upload android-test "$apk" --clobber
+          gh release upload "$tag" "$apk" --clobber
+          echo "Test APK: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/atlas-das-aguas-debug.apk" >> "$GITHUB_STEP_SUMMARY"
