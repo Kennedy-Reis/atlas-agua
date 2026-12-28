@@ -1,0 +1,202 @@
+class_name WorldLayout
+extends RefCounted
+## The map in plain data: what is solid, where people walk and where chunks meet.
+##
+## Metres, x to the east and z to the south, as seen on a map of central Manaus:
+## the Rio Negro at the bottom, the theatre at the top. Distances are compressed.
+## Rectangles are Rect2(x, z, width, depth).
+
+const CHUNK_WATERFRONT: int = 0
+const CHUNK_INLAND: int = 1
+const CHUNK_NAMES: Array[String] = ["Orla", "Centro"]
+
+const BOUNDARY_Z: float = -10.0
+## A chunk opens when the player gets this close to the boundary from the other
+## side, and closes only beyond KEEP_MARGIN, so that standing on the line does
+## not load and free it over and over.
+const LOAD_MARGIN: float = 14.0
+const KEEP_MARGIN: float = 22.0
+
+const WATER_Y: float = -1.6
+const PIER_Y: float = -0.6
+const GROUND: Rect2 = Rect2(-48, -80, 96, 120)
+const GANGWAY: Rect2 = Rect2(25.3, 40, 3.4, 10)
+const PONTOON: Rect2 = Rect2(14, 50, 32, 7)
+const TICKET_OFFICE: Rect2 = Rect2(36, 50.8, 6, 3)
+
+const BOAT_CENTER: Vector3 = Vector3(29, WATER_Y, 60.6)
+const DECK_Y: float = -0.25
+const DECK: Rect2 = Rect2(20, 58.7, 17, 3.8)
+const DECK_SPOT: Vector3 = Vector3(24, DECK_Y, 60.4)
+const PIER_SPOT: Vector3 = Vector3(24, PIER_Y, 55.6)
+const PIER_SPOT_2D: Vector2 = Vector2(24, 55.6)
+const EMBARK_RANGE: float = 3.2
+
+const SPAWN: Vector3 = Vector3(-14, 0, 37)
+## Facing north-west, toward the market front.
+const SPAWN_YAW: float = PI + 0.35
+
+const VENDOR: Vector2 = Vector2(-13.6, 28.6)
+const TALK_RANGE: float = 3.4
+
+const MARKET: Rect2 = Rect2(-36, 10, 30, 16)
+const CUSTOMS_HOUSE: Rect2 = Rect2(34, 12, 14, 13)
+const THEATRE: Rect2 = Rect2(12, -100, 30, 20)
+const THEATRE_STEPS: Rect2 = Rect2(20, -80, 14, 2.4)
+const PLAZA: Rect2 = Rect2(-10, -80, 58, 16)
+const MONUMENT: Vector2 = Vector2(27, -71)
+
+## Rows of houses; the seed keeps each row the same in every visit.
+const BLOCKS_WATERFRONT: Array[Rect2] = [
+	Rect2(-48, -9, 43, 11),
+	Rect2(3, -9, 19, 11),
+	Rect2(32, -9, 16, 11),
+]
+const BLOCKS_INLAND: Array[Rect2] = [
+	Rect2(-48, -26, 43, 15),
+	Rect2(3, -26, 19, 15),
+	Rect2(32, -26, 16, 15),
+	Rect2(-48, -56, 43, 22),
+	Rect2(3, -56, 19, 22),
+	Rect2(32, -56, 16, 22),
+	Rect2(-48, -80, 38, 16),
+	Rect2(-10, -94, 20, 14),
+	Rect2(43, -94, 5, 14),
+]
+
+## Out of reach, on both sides of the map and behind the theatre.
+const BLOCKS_BEYOND: Array[Rect2] = [
+	Rect2(-78, 10, 29, 16), Rect2(-78, -9, 30, 11), Rect2(-78, -26, 30, 15),
+	Rect2(-78, -56, 30, 22), Rect2(-78, -80, 30, 16),
+	Rect2(49, 12, 29, 13), Rect2(48, -9, 30, 11), Rect2(48, -26, 30, 15),
+	Rect2(48, -56, 30, 22), Rect2(49, -80, 29, 16),
+	Rect2(-78, -120, 156, 14),
+]
+
+const STALLS: Array[Rect2] = [
+	Rect2(6.2, 15, 3.6, 1.6),
+	Rect2(13.2, 15, 3.6, 1.6),
+	Rect2(6.2, 22.4, 3.6, 1.6),
+	Rect2(13.2, 22.4, 3.6, 1.6),
+]
+const VENDOR_STAND: Rect2 = Rect2(-12.7, 27.4, 2.6, 1.3)
+
+const STREET_LAMPS: Array[Vector2] = [
+	Vector2(-32, 38.6), Vector2(-22, 38.6), Vector2(-6, 38.6), Vector2(4, 38.6),
+	Vector2(16, 38.6), Vector2(23.4, 38.6), Vector2(30.6, 38.6), Vector2(42, 38.6),
+	Vector2(-30, 9.2), Vector2(-12, 9.2), Vector2(5, 10), Vector2(20, 11), Vector2(33, 10),
+	Vector2(22.8, -5), Vector2(31.2, -5), Vector2(-4.3, -5), Vector2(2.3, -5),
+	Vector2(22.8, -18), Vector2(31.2, -18), Vector2(-4.3, -18), Vector2(2.3, -18),
+	Vector2(-20, -26.8), Vector2(12, -33.2), Vector2(40, -26.8),
+	Vector2(22.8, -45), Vector2(31.2, -45), Vector2(-4.3, -45), Vector2(2.3, -45),
+	Vector2(-24, -56.8), Vector2(12, -56.8), Vector2(40, -56.8),
+	Vector2(16, -65.5), Vector2(38, -65.5),
+]
+const TREES: Array[Vector2] = [
+	Vector2(-40, 37.6), Vector2(-28, 37.6), Vector2(-1, 37.8), Vector2(10, 37.6),
+	Vector2(36, 37.6), Vector2(-45.5, 22), Vector2(-45.5, 13),
+	Vector2(4, -68), Vector2(14, -72), Vector2(42, -68), Vector2(44, -76), Vector2(6, -76),
+	Vector2(-5, -70),
+]
+const GATE_POSTS: Array[Vector2] = [
+	Vector2(22.5, BOUNDARY_Z), Vector2(31.5, BOUNDARY_Z),
+	Vector2(-4.5, BOUNDARY_Z), Vector2(2.5, BOUNDARY_Z),
+]
+const POST_HALF: float = 0.2
+
+const WAYPOINTS: Array[Vector2] = [
+	Vector2(-43, 34), Vector2(-21, 32), Vector2(-1, 34), Vector2(11.5, 33),
+	Vector2(27, 35), Vector2(44, 34),
+	Vector2(-42, 6), Vector2(-1, 6), Vector2(11.5, 7), Vector2(27, 6), Vector2(42, 6),
+	Vector2(-1, 19.5), Vector2(8, 19.5), Vector2(15, 19.5), Vector2(27, 19.5),
+	Vector2(-1, -30), Vector2(27, -30), Vector2(-42, -30), Vector2(42, -30),
+	Vector2(-1, -60), Vector2(27, -60), Vector2(-42, -60), Vector2(42, -60),
+	Vector2(20, -70), Vector2(27, -75.4), Vector2(34, -70),
+]
+const STREETS: Array[Vector2i] = [
+	Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 3), Vector2i(3, 4), Vector2i(4, 5),
+	Vector2i(0, 6), Vector2i(6, 7), Vector2i(7, 8), Vector2i(8, 9), Vector2i(9, 10),
+	Vector2i(2, 11), Vector2i(11, 7), Vector2i(11, 12), Vector2i(12, 13), Vector2i(13, 14),
+	Vector2i(14, 4), Vector2i(14, 9),
+	Vector2i(7, 15), Vector2i(9, 16),
+	Vector2i(17, 15), Vector2i(15, 16), Vector2i(16, 18),
+	Vector2i(15, 19), Vector2i(16, 20), Vector2i(21, 19), Vector2i(19, 20), Vector2i(20, 22),
+	Vector2i(20, 23), Vector2i(20, 25), Vector2i(23, 24), Vector2i(24, 25),
+]
+## Waypoints where people rest: market, port gate, stalls, monument and theatre.
+const STOPS: Array[int] = [1, 4, 12, 13, 23, 24, 25]
+
+
+static func chunk_at(z: float) -> int:
+	return CHUNK_WATERFRONT if z >= BOUNDARY_Z else CHUNK_INLAND
+
+
+## Whether a chunk should be open for a player at z.
+static func wants_chunk(chunk: int, z: float, already_open: bool) -> bool:
+	var margin: float = KEEP_MARGIN if already_open else LOAD_MARGIN
+	if chunk == CHUNK_WATERFRONT:
+		return z > BOUNDARY_Z - margin
+	return z < BOUNDARY_Z + margin
+
+
+## Everything that stops a walker, in one chunk.
+static func solids(chunk: int) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if chunk == CHUNK_WATERFRONT:
+		rects.append_array(BLOCKS_WATERFRONT)
+		rects.append_array([MARKET, CUSTOMS_HOUSE, VENDOR_STAND, TICKET_OFFICE])
+		rects.append_array(STALLS)
+	else:
+		rects.append_array(BLOCKS_INLAND)
+		rects.append_array([THEATRE, THEATRE_STEPS, _around(MONUMENT, 1.5)])
+	for spot: Vector2 in props(STREET_LAMPS, chunk) + props(TREES, chunk) + props(GATE_POSTS, chunk):
+		rects.append(_around(spot, POST_HALF))
+	return rects
+
+
+static func props(spots: Array[Vector2], chunk: int) -> Array[Vector2]:
+	return spots.filter(func(spot: Vector2) -> bool: return chunk_at(spot.y) == chunk)
+
+
+## Where the player may stand on foot, outside the boat.
+static func is_walkable(spot: Vector2, margin: float = 0.3) -> bool:
+	if not is_finite(spot.x) or not is_finite(spot.y):
+		return false
+	var on_floor: bool = false
+	for area: Rect2 in [GROUND, GANGWAY, PONTOON]:
+		on_floor = on_floor or area.grow(0.05).has_point(spot)
+	if not on_floor:
+		return false
+	for rect: Rect2 in solids(CHUNK_WATERFRONT) + solids(CHUNK_INLAND):
+		if rect.grow(margin).has_point(spot):
+			return false
+	return true
+
+
+static func height_at(spot: Vector2) -> float:
+	if spot.y <= GANGWAY.position.y:
+		return 0.0
+	return PIER_Y * clampf((spot.y - GANGWAY.position.y) / GANGWAY.size.y, 0.0, 1.0)
+
+
+## Name shown on screen for the place around the player.
+static func place_name(spot: Vector2, aboard: bool) -> String:
+	if aboard:
+		return "Barco regional · Rio Negro"
+	if spot.y > 40.0:
+		return "Porto Flutuante"
+	if spot.y < -64.0:
+		return "Largo de São Sebastião · Teatro Amazonas"
+	if spot.y < BOUNDARY_Z:
+		return "Centro Histórico"
+	if spot.x < 1.0 and spot.y > 10.0:
+		return "Mercado Adolpho Lisboa"
+	if spot.x < 21.0 and spot.y > 10.0:
+		return "Feira da Manaus Moderna"
+	if spot.y <= 10.0:
+		return "Rua dos Barés"
+	return "Orla do Rio Negro"
+
+
+static func _around(spot: Vector2, half: float) -> Rect2:
+	return Rect2(spot - Vector2(half, half), Vector2(half, half) * 2.0)
