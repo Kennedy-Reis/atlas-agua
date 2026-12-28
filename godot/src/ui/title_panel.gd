@@ -17,7 +17,7 @@ var _confirming_slot: int = 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16)
-	add_theme_stylebox_override("panel", UiKit.box(UiKit.PANEL, 18, 14))
+	add_theme_stylebox_override("panel", UiKit.panel_style(14))
 	var body: VBoxContainer = UiKit.column(5)
 	var heading: Label = UiKit.section_heading("Atlas das Águas", 42)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

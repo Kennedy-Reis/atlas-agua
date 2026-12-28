@@ -60,7 +60,7 @@ func _ready() -> void:
 	last_row.add_child(_setting_button("Baixar versão de teste", _on_download_test_version))
 	_delete = _setting_button("Apagar", _ask_delete)
 	_delete.name = "Delete"
-	_delete.add_theme_color_override("font_color", UiKit.WRONG)
+	UiKit.button_text(_delete, UiKit.WRONG)
 	last_row.add_child(_delete)
 	_prompt.confirmed.connect(_delete_story)
 	_prompt.cancelled.connect(cancel_delete)

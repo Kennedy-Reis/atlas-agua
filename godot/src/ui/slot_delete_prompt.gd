@@ -14,6 +14,7 @@ func _ready() -> void:
 	var buttons: HBoxContainer = UiKit.row()
 	var confirm: Button = UiKit.button("Sim, apagar", confirmed.emit)
 	confirm.name = "ConfirmDelete"
+	UiKit.button_text(confirm, UiKit.WRONG)
 	buttons.add_child(confirm)
 	_back = UiKit.button("Voltar", cancelled.emit)
 	_back.name = "CancelDelete"

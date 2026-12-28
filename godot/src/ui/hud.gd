@@ -28,10 +28,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(touch)
 
-	_place = UiKit.label("", UiKit.SMALL)
+	_place = UiKit.label("", UiKit.SMALL, UiKit.HUD_TEXT)
 	_place.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_place.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_place_panel = UiKit.card(_place, 10.0)
+	_place_panel = UiKit.hud_card(_place, 10.0)
 	add_child(_place_panel)
 	_place_panel.position = Vector2(EDGE, EDGE)
 
@@ -39,10 +39,10 @@ func _ready() -> void:
 	expedition_strip.position = Vector2(EDGE, STRIP_TOP)
 	expedition_strip.resized.connect(_fit_notice)
 
-	_notice = UiKit.label("", UiKit.SMALL, UiKit.HINT)
+	_notice = UiKit.label("", UiKit.SMALL, UiKit.HUD_HINT)
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice.accessibility_live = AccessibilityServer.LIVE_POLITE
-	notice_panel = UiKit.card(_notice, 12.0)
+	notice_panel = UiKit.hud_card(_notice, 12.0)
 	add_child(notice_panel)
 	notice_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	notice_panel.hide()
@@ -52,6 +52,7 @@ func _ready() -> void:
 	notice_panel.visibility_changed.connect(_fit_diagnostics)
 
 	_pause = _corner_button("Pausa", Vector2(150, UiKit.TOUCH_HEIGHT))
+	UiKit.hud_button(_pause)
 	_pause.set_anchors_and_offsets_preset(
 		Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_KEEP_SIZE, roundi(EDGE)
 	)

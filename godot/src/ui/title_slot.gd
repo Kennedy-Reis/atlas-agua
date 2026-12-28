@@ -48,7 +48,7 @@ func _init(slot: Dictionary, suggested: bool, band: String) -> void:
 	if status != "empty":
 		_delete = _button("Apagar", heading, confirm_requested.emit.bind(slot_id))
 		_delete.name = "Delete"
-		_delete.add_theme_color_override("font_color", UiKit.WRONG)
+		UiKit.button_text(_delete, UiKit.WRONG)
 		actions.add_child(_delete)
 		_prompt.confirmed.connect(delete_requested.emit.bind(slot_id))
 		_prompt.cancelled.connect(cancel_requested.emit)

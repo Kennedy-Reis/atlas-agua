@@ -8,7 +8,7 @@ var text: String:
 	get:
 		return _label.text
 
-var _label: Label = UiKit.label("", 19)
+var _label: Label = UiKit.label("", 19, UiKit.HUD_TEXT)
 var _elapsed: float = 0.0
 var _frames: int = 0
 var _worst_ms: float = 0.0
@@ -16,7 +16,7 @@ var _worst_ms: float = 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_theme_stylebox_override("panel", UiKit.box(UiKit.PANEL, 8, 10))
+	add_theme_stylebox_override("panel", UiKit.box(UiKit.HUD_PANEL, 8, 10))
 	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	add_child(_label)
 	hide()

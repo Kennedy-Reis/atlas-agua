@@ -138,7 +138,7 @@ func _show_question() -> void:
 	_clear(_options)
 	for i: int in question.options.size():
 		_options.add_child(UiKit.button(question.options[i], choose.bind(i)))
-	_say("", UiKit.LIGHT)
+	_say("", UiKit.TEXT_COLOR)
 	_refresh()
 	_fit()
 
@@ -174,7 +174,7 @@ func _refresh() -> void:
 		button.disabled = session.solved or _tried.has(i)
 		if session.solved and i == session.current().correct_index:
 			button.add_theme_stylebox_override("disabled", UiKit.box(UiKit.BUTTON_CORRECT, 14, 14))
-			button.add_theme_color_override("font_disabled_color", UiKit.LIGHT)
+			button.add_theme_color_override("font_disabled_color", UiKit.TEXT_CORRECT)
 
 
 func _say(text: String, color: Color) -> void:
