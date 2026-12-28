@@ -9,9 +9,13 @@ const SMALL: int = 23
 const HEADING: int = 34
 
 const DARK: Color = Color("0d221c")
-const PANEL: Color = Color(0.055, 0.135, 0.112, 0.95)
+const PANEL: Color = Color("0e231d")
+const CARD: Color = Color("19372e")
 const BUTTON: Color = Color("1d4a3e")
 const BUTTON_HOVER: Color = Color("27614f")
+const BUTTON_DISABLED: Color = Color("243d35")
+const TEXT_DISABLED: Color = Color("c3cfc7")
+const BUTTON_CORRECT: Color = Color("225c39")
 const ACCENT: Color = Color("e5a93c")
 const LIGHT: Color = Color("f6efe2")
 const RIGHT: Color = Color("8fe0a4")
@@ -28,16 +32,13 @@ static func theme() -> Theme:
 		built.set_color(state, "Button", LIGHT)
 	built.set_color("font_pressed_color", "Button", DARK)
 	built.set_color("font_hover_pressed_color", "Button", DARK)
-	built.set_color("font_disabled_color", "Button", Color(LIGHT, 0.5))
+	built.set_color("font_disabled_color", "Button", TEXT_DISABLED)
 	built.set_stylebox("normal", "Button", box(BUTTON, 14, 14))
 	built.set_stylebox("hover", "Button", box(BUTTON_HOVER, 14, 14))
 	built.set_stylebox("pressed", "Button", box(ACCENT, 14, 14))
 	built.set_stylebox("hover_pressed", "Button", box(ACCENT, 14, 14))
-	built.set_stylebox("disabled", "Button", box(Color(BUTTON, 0.5), 14, 14))
-	var focus: StyleBoxFlat = box(Color.TRANSPARENT, 14, 14)
-	focus.set_border_width_all(3)
-	focus.border_color = ACCENT
-	built.set_stylebox("focus", "Button", focus)
+	built.set_stylebox("disabled", "Button", box(BUTTON_DISABLED, 14, 14))
+	built.set_stylebox("focus", "Button", _focus(LIGHT, 2.0))
 	return built
 
 
@@ -47,6 +48,49 @@ static func box(color: Color, radius: int, padding: float) -> StyleBoxFlat:
 	style.set_corner_radius_all(radius)
 	style.set_content_margin_all(padding)
 	return style
+
+
+static func _focus(color: Color, outset: float) -> StyleBoxFlat:
+	var style: StyleBoxFlat = box(Color.TRANSPARENT, 14, 14)
+	style.set_border_width_all(3)
+	style.border_color = color
+	style.set_expand_margin_all(outset)
+	return style
+
+
+static func card(content: Control, padding: float = 10.0, highlighted: bool = false) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", card_style(padding, highlighted))
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(content)
+	return panel
+
+
+static func card_style(padding: float, highlighted: bool = false) -> StyleBoxFlat:
+	var style: StyleBoxFlat = box(CARD, 12, padding)
+	if highlighted:
+		style.set_border_width_all(2)
+		style.border_color = ACCENT
+	return style
+
+
+static func chip(content: Label) -> PanelContainer:
+	content.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var panel: PanelContainer = card(content, 5.0)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return panel
+
+
+static func section_heading(text: String, font_size: int = SMALL) -> Label:
+	return label(text, font_size, ACCENT)
+
+
+static func fit_panel(panel: Control, max_width: float, edge: float) -> void:
+	var parent: Control = panel.get_parent_control()
+	var side: float = maxf(edge, (parent.size.x - max_width) * 0.5)
+	panel.offset_left = side
+	panel.offset_right = -side
 
 
 static func label(text: String = "", font_size: int = TEXT, color: Color = LIGHT) -> Label:
@@ -75,6 +119,7 @@ static func primary(node: Button) -> Button:
 		node.add_theme_color_override(state, DARK)
 	node.add_theme_stylebox_override("normal", box(ACCENT, 14, 14))
 	node.add_theme_stylebox_override("hover", box(ACCENT.lightened(0.15), 14, 14))
+	node.add_theme_stylebox_override("focus", _focus(DARK, -3.0))
 	return node
 
 
@@ -103,6 +148,7 @@ static func column(gap: int = 12) -> VBoxContainer:
 static func scroll(content: Control) -> ScrollContainer:
 	var node: ScrollContainer = ScrollContainer.new()
 	node.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	node.follow_focus = true
 	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL

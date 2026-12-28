@@ -18,9 +18,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	SaveStore.new(SAVE_PATH).erase()
+	_clear_saves()
 	await _start_game()
 	await _test_title()
+	await _test_expedition_hud()
 	await _test_touch()
 	await _test_walls()
 	await _test_character_collisions()
@@ -30,7 +31,9 @@ func _run() -> void:
 	await _test_people()
 	await _test_reload()
 	await _test_reset()
-	SaveStore.new(SAVE_PATH).erase()
+	await _test_legacy_adoption()
+	_test_full_slots()
+	_clear_saves()
 	print("Smoke: %d checks passed, %d failed" % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -55,6 +58,14 @@ func _start_game() -> void:
 	_game.store = SaveStore.new(SAVE_PATH)
 	root.add_child(_game)
 	await _until_built()
+
+
+func _clear_saves() -> void:
+	var store: SaveStore = SaveStore.new(SAVE_PATH)
+	for slot_id: int in SaveStore.SLOT_IDS:
+		store.delete_slot(slot_id)
+	store.erase()
+	SaveStore.new(SAVE_PATH + ".legacy").erase()
 
 
 func _stop_game() -> void:
@@ -87,15 +98,29 @@ func _place(spot: Vector2, yaw: float) -> void:
 
 func _test_title() -> void:
 	print("Title")
-	_expect(_game.mode == Game.Mode.TITLE and _game.menu.visible, "starts on the title screen")
+	_expect(_game.mode == Game.Mode.TITLE and _game.title.visible, "starts on the title screen")
+	_expect(_game.title.find_child("Slots", true, false).get_child_count() == 3, "shows three slots")
+	_expect(_game.store.read_active_slot_id() == null, "no active story before playing")
 	_expect(_game.streamer.ready_chunks() == [0], "only the waterfront is open at the start")
 	_expect(_game.base.is_backdrop_shown(1), "the distant centre stands in for the closed chunk")
 	_expect(not _game.diagnostics.visible, "diagnostics start hidden")
 	var before: Vector3 = _game.player.position
 	await _hold(&"move_forward", 0.5)
 	_expect(before.distance_to(_game.player.position) < 0.1, "nobody walks behind the title")
-	_game.start_walking()
+	var first: Node = _game.title.find_child("Slot1", true, false)
+	var play: Button = _button(first, "Play")
+	_expect(play.has_focus(), "the first available story takes keyboard focus")
+	_button(_game.title, "Band2").pressed.emit()
+	_expect(_has_label(first, "Espaço livre · 8º e 9º ano"), "title band updates the empty story")
+	_button(_game.title, "Band1").pressed.emit()
+	_press_key(KEY_ENTER)
 	_expect(_game.mode == Game.Mode.WALKING, "starts the walk")
+	var slot: Dictionary = _game.store.read_slot(1)
+	_expect(JsonRead.text(slot, "status", "") == "ready", "new story writes a ready slot")
+	_expect(str(_game.store.read_active_slot_id()) == "1", "new story becomes active")
+	var saved: Dictionary = JsonRead.dict(slot, "save")
+	_expect(JsonRead.number(saved, "updatedAt", 0) > 0, "new story stores a timestamp")
+	_expect(FileAccess.file_exists(SAVE_PATH), "new story also writes the compatibility save")
 	await _hold(&"move_forward", 1.0)
 	_expect(before.distance_to(_game.player.position) > 3.0, "the keyboard walks")
 	before = _game.player.position
@@ -104,6 +129,38 @@ func _test_title() -> void:
 	_game.hud.touch.direction = Vector2.ZERO
 	await _frames(10)
 	_expect(before.distance_to(_game.player.position) > 3.0, "the joystick walks")
+
+
+func _test_expedition_hud() -> void:
+	print("Expedition HUD")
+	var expedition: ExpeditionState = _game.state.expedition
+	expedition.coins = 172
+	expedition.respect = 480
+	expedition.seals["manaus"] = true
+	expedition.story.manaus_lit = true
+	expedition.story.encontro_lit = true
+	expedition.adaptive.solved_count = 2
+	expedition.mission_phase = "fase3_santuario"
+	await _place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
+	var strip: ExpeditionStrip = _game.hud.expedition_strip
+	_expect(_has_label(strip, "R$ 172"), "HUD refreshes coins")
+	_expect(_has_label(strip, "Guardião Cartógrafo · 1/4 Selos"), "HUD refreshes rank and seals")
+	_expect(_has_label(strip, "Faróis 2/6"), "HUD refreshes lit lighthouses")
+	_expect(_has_label(strip, "Fase 3 · Novo Airão — Atraque em Novo Airão e vença o enigma do Altar do Curupira"),
+		"HUD refreshes the chapter and objective")
+	var original: Vector2i = root.size
+	for window_size: Vector2i in [Game.LANDSCAPE_BASE, Game.PORTRAIT_BASE]:
+		root.size = window_size
+		await _frames(8)
+		var rect: Rect2 = strip.get_global_rect()
+		_expect(root.get_visible_rect().encloses(rect), "expedition HUD fits at %s" % window_size)
+		_expect(not rect.intersects(_game.hud.minimap.get_global_rect()), "HUD clears the minimap")
+		_expect(not rect.intersects(_game.hud.notice_panel.get_global_rect()), "HUD clears the notice")
+		for child: Node in _game.hud.find_children("*", "TouchButton", true, false):
+			var touch_button: TouchButton = child as TouchButton
+			_expect(not rect.intersects(touch_button.get_global_rect()), "HUD clears the touch button")
+	root.size = original
+	await _frames(8)
 
 
 ## Fingers go through the real input path, from the window to the controls.
@@ -122,7 +179,7 @@ func _test_touch() -> void:
 		_expect(not map.intersects(rect), "and is clear of the minimap")
 	_game.hud.notify_player("Teste")
 	await _frames(2)
-	var notice: Control = _game.hud.find_children("*", "PanelContainer", true, false).back()
+	var notice: Control = _game.hud.notice_panel
 	_expect(screen.encloses(notice.get_global_rect()), "the notice is on screen")
 	_expect(not map.intersects(notice.get_global_rect()), "the notice is clear of the minimap")
 	_expect(
@@ -254,12 +311,24 @@ func _move_npc(npc: NpcBody, direction: Vector2, frames: int) -> void:
 func _test_dialog_and_challenge() -> void:
 	print("Dialog and challenge")
 	for band: String in GradeBands.ALL:
-		_game.menu.band_chosen.emit(band)
+		_game.hud.pause_requested.emit()
+		_expect(_button(_game.menu, "Resume").has_focus(), "pause focuses resume")
+		var index: int = GradeBands.ALL.find(band) + 1
+		_button(_game.menu, "Band%d" % index).pressed.emit()
+		_expect(_game.state.expedition.age_profile == band, "pause updates the expedition grade band")
+		_expect(_game.state.expedition.coins == 172 and _game.state.expedition.story.lit_count() == 2,
+			"band changes preserve expedition progress")
+		_expect(_game.state.expedition.adaptive.solved_count == 2, "band changes keep adaptive progress")
+		_button(_game.menu, "Resume").pressed.emit()
 		await _place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
 		_expect(_game.hud.action_text().begins_with("Conversar"), "the vendor offers to talk")
 		_game.run_action()
 		_expect(_game.mode == Game.Mode.DIALOG and _game.dialog.visible, "the dialog opens")
-		var taps: int = 0
+		_expect(_button(_game.dialog, "Next").has_focus(), "dialog focuses its next button")
+		_press_key(KEY_E)
+		_expect(not _has_label(_game.dialog, DialogFlow.new(_game.state.challenge_done).current_line()),
+			"the interact key advances the dialog")
+		var taps: int = 1
 		while _game.mode == Game.Mode.DIALOG and taps < 10:
 			_game.dialog.next()
 			taps += 1
@@ -268,12 +337,15 @@ func _test_dialog_and_challenge() -> void:
 		_expect(session.band == band, "the challenge uses band %s" % band)
 		await _frames(2)
 		_expect(_game.challenge.option_buttons().size() == 3, "three options on screen")
+		var first: Button = _game.challenge.option_buttons()[0] as Button
+		_expect(first.has_focus(), "challenge focuses the first answer")
 		var wrong: int = (session.current().correct_index + 1) % 3
 		_press_option(wrong)
 		_expect(_game.challenge.feedback_text().begins_with("Ainda não"), "a mistake is explained")
 		while not session.is_complete():
 			_press_option(session.current().correct_index)
 			_expect(_game.challenge.feedback_text().begins_with("Muito bem"), "the answer is praised")
+			_expect(_button(_game.challenge, "Next").has_focus(), "correct answer moves focus to next")
 			_game.challenge.next()
 			await _frames(2)
 		_expect(_game.state.challenge_done, "the challenge is recorded")
@@ -379,16 +451,140 @@ func _test_reload() -> void:
 	_expect(_game.diagnostics.visible, "diagnostics come back")
 	_expect(_game.state.expedition.coins == 137, "v2 expedition comes back")
 	_expect(str(_game.state.expedition.story.pending_step) == "acelino_careiro", "v2 pending story comes back")
+	var play: Button = _button(_game.title, "Play")
+	_expect(play.text == "Continuar" and play.has_focus(), "the active slot gets the primary action")
+	play.pressed.emit()
+	_expect(_game.mode == Game.Mode.WALKING, "resuming an existing story starts walking")
+	_expect(_game.state.expedition.coins == 137 and _game.state.band == GradeBands.EIGHTH_NINTH,
+		"resume restores coins and grade band")
 
 
 func _test_reset() -> void:
 	print("Reset")
-	_game.menu.reset_requested.emit()
+	_game.hud.pause_requested.emit()
+	_button(_game.menu, "Delete").pressed.emit()
+	_expect(_button(_game.menu, "CancelDelete").has_focus(), "delete confirmation focuses Voltar")
+	_button(_game.menu, "CancelDelete").pressed.emit()
+	_expect(_slot_status(_game.store, 1) == "ready", "cancel keeps the story")
+	_button(_game.menu, "Delete").pressed.emit()
+	_button(_game.menu, "ConfirmDelete").pressed.emit()
 	await _until_built()
 	_expect(_game.mode == Game.Mode.TITLE, "returns to the title")
+	_expect(_slot_status(_game.store, 1) == "empty", "confirmed deletion empties the slot")
+	_expect(_game.store.read_active_slot_id() == null, "deleting the active story clears its id")
 	_expect(not FileAccess.file_exists(SAVE_PATH), "the file is gone")
 	_expect(not _game.state.challenge_done, "progress is gone")
 	_expect(_game.player.spot().distance_to(
 		Vector2(WorldLayout.SPAWN.x, WorldLayout.SPAWN.z)) < 0.2, "back to the start")
+	_button(_game.title, "Band2").pressed.emit()
+	_button(_game.title.find_child("Slot3", true, false), "Play").pressed.emit()
+	_expect(_game.state.band == GradeBands.EIGHTH_NINTH
+		and _game.state.expedition.age_profile == GradeBands.EIGHTH_NINTH,
+		"new story uses the title band for both state fields")
+	_expect(_game.policy.choice == QualityPolicy.HIGH and _game.state.diagnostics,
+		"new story keeps the device settings")
+	_expect(str(_game.store.read_active_slot_id()) == "3", "player can choose a different empty slot")
 	_game.queue_free()
 	await _frames(3)
+
+
+func _test_legacy_adoption() -> void:
+	print("Legacy and title slot management")
+	_clear_saves()
+	var store: SaveStore = SaveStore.new(SAVE_PATH)
+	var other: SaveState = SaveState.new()
+	other.expedition.coins = 212
+	store.write_slot(1, other, 0)
+	var legacy: Dictionary = SaveState.new().to_dict()
+	legacy["version"] = SaveState.PREVIOUS_VERSION
+	legacy["band"] = GradeBands.EIGHTH_NINTH
+	legacy["dialogDone"] = true
+	var legacy_file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	legacy_file.store_string(JSON.stringify(legacy))
+	legacy_file.close()
+	var unreadable: FileAccess = FileAccess.open(store.slot_path(3), FileAccess.WRITE)
+	unreadable.store_string("{}")
+	unreadable.close()
+	await _start_game()
+	_expect(str(store.read_active_slot_id()) == "2", "legacy save adopts the first empty slot")
+	_expect(_slot_status(store, 2) == "ready", "adoption creates a ready story")
+	_expect(_game.state.dialog_done and _game.state.expedition.age_profile == GradeBands.EIGHTH_NINTH,
+		"v1 progress and grade band survive migration")
+	var first: Node = _game.title.find_child("Slot1", true, false)
+	_expect(_has_label(first, "Faróis 0/6 · R$ 212 · 6º e 7º ano"),
+		"ready summary shows the saved expedition values")
+	_expect(_has_label(first, "História · Manaus"), "ready summary omits a zero timestamp")
+	_expect(_button(_game.title.find_child("Slot2", true, false), "Play").has_focus(),
+		"adopted slot is suggested even when an earlier slot is ready")
+	var third: Node = _game.title.find_child("Slot3", true, false)
+	_expect(_has_label(third, "Não foi possível ler esta história nesta versão do jogo."),
+		"unreadable story explains its status")
+	_button(third, "Delete").pressed.emit()
+	_expect(_has_label(third, "Apagar a História 3 para sempre?"), "title asks for confirmation")
+	_press_key(KEY_ESCAPE)
+	_expect(_button(third, "Delete").has_focus() and _slot_status(store, 3) == "unreadable",
+		"Escape cancels title confirmation and restores focus")
+	_button(third, "Delete").pressed.emit()
+	_button(third, "ConfirmDelete").pressed.emit()
+	_expect(_slot_status(store, 3) == "empty" and str(store.read_active_slot_id()) == "2",
+		"title can delete an unreadable slot without affecting the active story")
+	first = _game.title.find_child("Slot1", true, false)
+	_button(first, "Play").pressed.emit()
+	_expect(str(store.read_active_slot_id()) == "1" and _game.state.expedition.coins == 212,
+		"resuming another ready slot switches the active story")
+	_expect(_slot_status(store, 2) == "ready", "switching leaves the adopted story intact")
+	_game.queue_free()
+	await _frames(3)
+
+
+func _test_full_slots() -> void:
+	print("Legacy save with all slots occupied")
+	_clear_saves()
+	var store: SaveStore = SaveStore.new(SAVE_PATH)
+	var legacy: SaveState = SaveState.new()
+	legacy.expedition.coins = 326
+	legacy.expedition.collected_page_ids.append("manaus_page")
+	store.write(legacy)
+	for slot_id: int in SaveStore.SLOT_IDS:
+		store.write_slot(slot_id, SaveState.new(), 0)
+	var stories: StorySlots = StorySlots.new(store)
+	stories.load_initial()
+	_expect(stories.active_id == StorySlots.NO_SLOT, "full slots leave the legacy story pending")
+	_expect(store.read().expedition.coins == 326, "full slots preserve the original save")
+	stories.open(1, GradeBands.DEFAULT_BAND, SaveState.new())
+	var backup: SaveStore = SaveStore.new(SAVE_PATH + ".legacy")
+	_expect(backup.read().expedition.coins == 326, "the compatibility mirror keeps a legacy backup")
+	stories.delete(1)
+	var restarted: StorySlots = StorySlots.new(store)
+	var adopted: SaveState = restarted.load_initial()
+	_expect(restarted.active_id == 1 and adopted.expedition.coins == 326
+		and adopted.expedition.collected_page_ids == ["manaus_page"],
+		"a later startup recovers the backup and its collected page")
+
+
+func _press_key(code: Key) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = true
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	var release: InputEventKey = event.duplicate() as InputEventKey
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+
+
+func _button(parent: Node, button_name: String) -> Button:
+	return parent.find_child(button_name, true, false) as Button
+
+
+func _slot_status(store: SaveStore, slot_id: int) -> String:
+	return JsonRead.text(store.read_slot(slot_id), "status", "")
+
+
+func _has_label(parent: Node, caption: String) -> bool:
+	for label: Label in parent.find_children("*", "Label", true, false):
+		if label.text == caption:
+			return true
+	return false

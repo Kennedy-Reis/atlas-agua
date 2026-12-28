@@ -6,6 +6,7 @@ extends SceneTree
 ##       --script res://tests/capture_views.gd
 ##
 ## Add `-- --slice1` for the minimap and NPC contact views.
+## Add `-- --ui` for the title, expedition HUD and modal views.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -34,17 +35,26 @@ func _run() -> void:
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	_game = scene.instantiate()
 	_game.store = SaveStore.new("user://capture_views.json")
-	_game.store.erase()
+	_clear_saves()
+	var ui_views: bool = OS.get_cmdline_user_args().has("--ui")
+	if ui_views:
+		root.size = Vector2i(1152, 648)
+		_seed_story()
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
+	if ui_views:
+		await _ui_views()
+		_clear_saves()
+		quit(1 if _failures > 0 else 0)
+		return
 	if OS.get_cmdline_user_args().has("--slice1"):
 		await _slice_one()
-		_game.store.erase()
+		_clear_saves()
 		quit(1 if _failures > 0 else 0)
 		return
 	await _shoot("01_title")
-	_game.start_walking()
+	_game.title.play_requested.emit(1)
 	_game.menu.diagnostics_toggled.emit(true)
 	for view: String in _views:
 		var at: Vector4 = _views[view]
@@ -69,14 +79,15 @@ func _run() -> void:
 	_game.hud.pause_requested.emit()
 	await _frames(5)
 	await _shoot("15_pause")
-	_game.store.erase()
+	_clear_saves()
 	quit(1 if _failures > 0 else 0)
 
 
 func _slice_one() -> void:
 	root.size = Vector2i(1152, 648)
+	_game.title.play_requested.emit(1)
+	await _frames(60)
 	_game.state.dialog_done = true
-	_game.start_walking()
 	await _look(WorldLayout.VENDOR + Vector2(0, 3.3), PI, -0.27)
 	Input.action_press(&"move_forward")
 	await _frames(78)
@@ -94,6 +105,16 @@ func _slice_one() -> void:
 
 	root.size = Vector2i(430, 932)
 	await _frames(20)
+	_show_joystick()
+	await _frames(5)
+	await _shoot("02_npc_minimap_phone")
+
+	root.size = Vector2i(1152, 648)
+	await _look(Vector2(18, -66), PI - 0.6, -0.25)
+	await _shoot("03_theatre_minimap")
+
+
+func _show_joystick() -> void:
 	var finger: InputEventScreenTouch = InputEventScreenTouch.new()
 	finger.position = root.get_final_transform() * Vector2(
 		150.0, root.get_visible_rect().size.y - 150.0
@@ -105,12 +126,73 @@ func _slice_one() -> void:
 	release.pressed = false
 	Input.parse_input_event(release)
 	Input.flush_buffered_events()
-	await _frames(5)
-	await _shoot("02_npc_minimap_phone")
+
+
+func _ui_views() -> void:
+	await _shoot("01_title_landscape")
+	root.size = Vector2i(430, 932)
+	await _frames(20)
+	await _shoot("02_title_portrait")
 
 	root.size = Vector2i(1152, 648)
-	await _look(Vector2(18, -66), PI - 0.6, -0.25)
-	await _shoot("03_theatre_minimap")
+	_game.title.play_requested.emit(2)
+	await _look(WorldLayout.VENDOR + Vector2(0.4, 2.4), PI, -0.3)
+	if _game.mode != Game.Mode.WALKING:
+		printerr("The seeded story did not start walking")
+		_failures += 1
+		return
+	_show_joystick()
+	_game.hud.notify_player("Fale com o feirante na frente do Mercado.", 7.0)
+	await _shoot("03_hud_landscape")
+	root.size = Vector2i(430, 932)
+	await _frames(20)
+	await _shoot("04_hud_portrait")
+
+	root.size = Vector2i(1152, 648)
+	await _frames(20)
+	_game.run_action()
+	if _game.mode != Game.Mode.DIALOG:
+		printerr("The vendor dialog did not open")
+		_failures += 1
+		return
+	await _shoot("05_dialog")
+	while _game.mode == Game.Mode.DIALOG:
+		_game.dialog.next()
+	root.size = Vector2i(430, 932)
+	var session: ChallengeSession = _game.challenge.session
+	_game.challenge.choose(session.current().correct_index)
+	_game.challenge.next()
+	_game.challenge.choose((session.current().correct_index + 1) % 3)
+	await _frames(20)
+	await _shoot("06_challenge")
+
+	_game.challenge.closed.emit()
+	_game.hud.pause_requested.emit()
+	root.size = Vector2i(1152, 648)
+	await _frames(20)
+	await _shoot("07_pause")
+
+
+func _seed_story() -> void:
+	var state: SaveState = SaveState.new()
+	state.band = GradeBands.EIGHTH_NINTH
+	state.quality_choice = QualityPolicy.HIGH
+	state.expedition.age_profile = state.band
+	state.expedition.coins = 172
+	state.expedition.respect = 480
+	state.expedition.seals["manaus"] = true
+	state.expedition.story.manaus_lit = true
+	state.expedition.story.encontro_lit = true
+	state.expedition.mission_phase = "fase3_santuario"
+	var now: int = floori(Time.get_unix_time_from_system() * 1000.0)
+	if _game.store.write_slot(2, state, now) != OK or _game.store.write_active_slot_id(2) != OK:
+		_failures += 1
+
+
+func _clear_saves() -> void:
+	for slot_id: int in SaveStore.SLOT_IDS:
+		_game.store.delete_slot(slot_id)
+	_game.store.erase()
 
 
 func _look(spot: Vector2, heading: float, pitch: float) -> void:
