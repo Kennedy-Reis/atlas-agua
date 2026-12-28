@@ -14,6 +14,8 @@ var _failures: int = 0
 func _init() -> void:
 	_test_layout()
 	_test_walkers()
+	_test_blocked_walker()
+	_test_minimap()
 	_test_chunk_rules()
 	_test_quality()
 	_test_dialog()
@@ -94,6 +96,49 @@ func _test_walkers() -> void:
 	)
 	var local: NpcWalker = NpcWalker.new(graph, 7, 1, BOTH)
 	_expect(local.set_open_chunks([WorldLayout.CHUNK_WATERFRONT]), "people nearby stay")
+
+
+func _test_blocked_walker() -> void:
+	var graph: StreetGraph = StreetGraph.new()
+	var walker: NpcWalker = NpcWalker.new(graph, 100, 1, BOTH)
+	var start: Vector2 = walker.position
+	for _tick: int in roundi(20.0 / STEP):
+		walker.step(STEP, [], func(_motion: Vector2, _delta: float) -> Vector2: return start)
+	_expect(walker.position == start and walker.rests == 0,
+		"a blocked walker stays in place without reaching invisible stops")
+	for _tick: int in roundi(5.0 / STEP):
+		walker.step(STEP, [])
+	_expect(walker.position.distance_to(start) > 3.0, "the walker resumes when the path is clear")
+
+
+func _test_minimap() -> void:
+	var center: Vector2 = Minimap.PLOT.get_center()
+	var player: Vector2 = Vector2(27, -30)
+	_expect(Minimap.project(player, player) == center, "the player is centred")
+	_expect(Minimap.project(player + Vector2(10, -20), player)
+		== center + Vector2(10, -20) * Minimap.METRE_SCALE, "east is right and north is up")
+	_expect(Minimap.direction(PI).is_equal_approx(Vector2.UP), "north-facing arrow points up")
+	_expect(Minimap.direction(PI / 2.0).is_equal_approx(Vector2.RIGHT),
+		"east-facing arrow points right")
+	var landmarks: Dictionary[String, Vector2] = Minimap.landmarks
+	_expect(landmarks.keys() == ["Porto", "Mercado", "Teatro", "Feira"], "four landmark labels")
+	_expect(WorldLayout.PONTOON.has_point(landmarks["Porto"]), "port marker is on the pier")
+	_expect(WorldLayout.MARKET.has_point(landmarks["Mercado"]), "market marker is in the market")
+	_expect(WorldLayout.THEATRE.has_point(landmarks["Teatro"]), "theatre marker is in the theatre")
+	_expect(WorldLayout.STALLS[0].merge(WorldLayout.STALLS[3]).has_point(landmarks["Feira"]),
+		"fair marker is among the stalls")
+	for name: String in landmarks:
+		var spot: Vector2 = landmarks[name]
+		var raw: Vector2 = Minimap.project(spot, player)
+		var marker: Vector2 = Minimap.marker_position(spot, player)
+		_expect(Minimap.PLOT.grow(-Minimap.PIN_RADIUS).has_point(marker),
+			"%s stays on the map" % name)
+		_expect((raw - center).normalized().is_equal_approx((marker - center).normalized()),
+			"%s keeps its bearing at the rim" % name)
+	var market: Vector2 = landmarks["Mercado"]
+	var nearby: Vector2 = market + Vector2(4, 10)
+	_expect(Minimap.marker_position(market, nearby) == Minimap.project(market, nearby),
+		"a nearby landmark is drawn at its map coordinates")
 
 
 func _test_chunk_rules() -> void:
