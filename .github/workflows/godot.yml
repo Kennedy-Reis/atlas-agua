@@ -82,6 +82,8 @@ jobs:
     name: Android debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -115,3 +117,33 @@ jobs:
           name: godot-android-debug
           path: godot/build/android/*.apk
           if-no-files-found: error
+
+      # Fixed prerelease so the test APK link never changes. Fork pull
+      # requests get a read-only token, so publishing is skipped for them.
+      - name: Publish the test APK to the fixed prerelease
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=godot/build/android/atlas-das-aguas-debug.apk
+          title="Atlas das Águas — versão de teste Android"
+          notes="$(cat <<EOF
+          Versão de teste do Atlas das Águas para Android, atualizada automaticamente a cada rodada verde da integração contínua.
+
+          Commit: $GITHUB_SHA
+          Data: $(date -u +%d/%m/%Y)
+
+          Para instalar:
+          1. Baixar o arquivo atlas-das-aguas-debug.apk no celular.
+          2. Abrir o arquivo baixado. Se o Android pedir permissão para instalar aplicativos desta fonte, permitir.
+          3. Tocar em Instalar e depois em Abrir.
+
+          É uma versão de teste, assinada com chave de depuração. Quando a chave de assinatura estável for adotada, será preciso desinstalar esta versão antes de instalar a assinada.
+          EOF
+          )"
+          if gh release view android-test >/dev/null 2>&1; then
+            gh release edit android-test --title "$title" --notes "$notes" --prerelease
+          else
+            gh release create android-test --title "$title" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload android-test "$apk" --clobber
