@@ -19,17 +19,17 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16)
 	add_theme_stylebox_override("panel", UiKit.panel_style(14))
 	var body: VBoxContainer = UiKit.column(5)
-	var heading: Label = UiKit.section_heading("Atlas das Águas", 42)
+	var heading: Label = UiKit.section_heading("Atlas das Águas", 32)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var subtitle: Label = UiKit.label("Centro de Manaus", UiKit.SMALL)
+	var subtitle: Label = UiKit.label("Centro de Manaus", UiKit.HUD_SMALL)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(heading)
 	body.add_child(subtitle)
-	body.add_child(UiKit.section_heading("Histórias salvas neste aparelho"))
+	body.add_child(UiKit.section_heading("Histórias salvas neste aparelho", 20))
 	_slots.name = "Slots"
 	body.add_child(_slots)
 	body.add_child(UiKit.section_heading(
-		"Ano escolar para novas histórias (nas histórias salvas, a troca fica na pausa)"
+		"Ano escolar para novas histórias (nas histórias salvas, a troca fica na pausa)", 20
 	))
 	_bands.name = "Bands"
 	_bands.chosen.connect(_choose_band)

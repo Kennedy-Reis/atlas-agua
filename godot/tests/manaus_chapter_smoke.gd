@@ -17,6 +17,27 @@ static func run(host: SmokeTest) -> void:
 	host._expect(_game.state.expedition.story.atlas_received, "Atlas flag is set")
 	host._expect(host._has_label(_game.hud.expedition_strip, "Leia a régua do rio no porto"),
 		"objective points at the gauge")
+	var strip: ExpeditionStrip = _game.hud.expedition_strip
+	strip.show_chips()
+	host._expect(strip.chips_visible(), "metric chips show after a change")
+	strip.advance_idle(ExpeditionStrip.CHIP_HOLD_SECONDS + ExpeditionStrip.CHIP_FADE_SECONDS + 1.0)
+	host._expect(not strip.chips_visible(), "metric chips fade while nothing changes")
+	var coins_before: float = _game.state.expedition.coins
+	_game.state.expedition.coins = 999
+	strip.refresh(_game.state.expedition, _game.state.chapter)
+	host._expect(strip.chips_visible() and host._has_label(strip, "999"),
+		"a coin change brings the chips back")
+	_game.state.expedition.coins = coins_before
+	strip.refresh(_game.state.expedition, _game.state.chapter)
+	_game.hud.set_action("Conhecer: Porto Flutuante")
+	for child: Node in _game.hud.find_children("*", "TouchButton", true, false):
+		var action_button: TouchButton = child as TouchButton
+		if action_button.text.begins_with("Conhecer:"):
+			host._expect(not action_button.clip_text
+				and action_button.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING,
+				"the action label never truncates")
+			host._expect(host.root.get_visible_rect().encloses(action_button.get_global_rect()),
+				"the long action button stays on screen")
 	await host._place(ManausChapter.GAUGE_SPOT, 0.0)
 	host._expect(_game.hud.action_text().begins_with("Ler a régua"), "gauge offers its reading")
 	_game.run_action()
@@ -54,6 +75,12 @@ static func run(host: SmokeTest) -> void:
 		_game.run_action()
 		host._expect(host._has_label(_game.dialog, str(entry["info"])),
 			"landmark info is shown: %s" % entry["id"])
+		var close_count: int = 0
+		for child: Node in _game.dialog.find_children("*", "Button", true, false):
+			var dialog_button: Button = child as Button
+			if dialog_button.visible and dialog_button.text == "Fechar":
+				close_count += 1
+		host._expect(close_count == 1, "landmark dialog has one Fechar: %s" % entry["id"])
 		_game.dialog.next()
 	host._expect(_game.state.chapter.visited_count() == ManausChapter.LANDMARKS.size(),
 		"all landmarks counted")
