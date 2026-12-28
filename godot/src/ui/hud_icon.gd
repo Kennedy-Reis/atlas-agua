@@ -15,10 +15,10 @@ var tint: Color = UiKit.HUD_TEXT:
 		queue_redraw()
 
 
-func _init(icon_kind: Kind = Kind.COIN, icon_tint: Color = UiKit.HUD_TEXT) -> void:
+func _init(icon_kind: Kind = Kind.COIN, icon_tint: Color = UiKit.HUD_TEXT, icon_size: float = 30.0) -> void:
 	kind = icon_kind
 	tint = icon_tint
-	custom_minimum_size = Vector2(30, 30)
+	custom_minimum_size = Vector2(icon_size, icon_size)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 

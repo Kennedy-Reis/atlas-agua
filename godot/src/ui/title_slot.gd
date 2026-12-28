@@ -103,7 +103,7 @@ func _add_ready_summary(details: VBoxContainer, saved: Dictionary) -> void:
 		summary += " · Salva em %02d/%02d/%04d %02d:%02d" % [
 			date["day"], date["month"], date["year"], date["hour"], date["minute"],
 		]
-	details.add_child(UiKit.label(summary, 21))
+	details.add_child(UiKit.label(summary, UiKit.HUD_SMALL))
 
 
 func _button(caption: String, heading: String, action: Callable) -> Button:

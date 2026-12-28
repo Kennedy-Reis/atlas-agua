@@ -135,8 +135,7 @@ func _start_walking() -> void:
 	_update_action()
 	hud.expedition_strip.refresh(state.expedition, state.chapter)
 	_set_mode(Mode.WALKING)
-	if state.chapter.step == ManausChapter.STEP_ATLAS:
-		hud.notify_player("Fale com a Dona Raimunda na frente do Mercado.", 7.0)
+	# No start notice: the strip already shows the objective once.
 
 
 ## Runs what the action button offers at this moment.
@@ -286,11 +285,11 @@ func _on_dialog_closed() -> void:
 		state.dialog_done = state.dialog_done or dialog.flow.is_offer()
 	_set_mode(Mode.WALKING)
 	if _dialog_kind == "atlas" and state.chapter.receive_atlas(state.expedition):
-		hud.notify_player("Atlas recebido. Leia a régua do rio no porto.", 6.0)
+		hud.notify_player("Atlas recebido.", 4.0)
 	elif _dialog_kind == "landmark" and _landmark_new:
 		var entry: Dictionary = ManausChapter.landmark(_landmark_id)
 		if state.chapter.step == ManausChapter.STEP_HOLD:
-			hud.notify_player("Centro conhecido. Carregue o porão no cais.", 6.0)
+			hud.notify_player("Centro conhecido.", 4.0)
 		else:
 			hud.notify_player(
 				"Conhecido: %s (%d/%d)" % [
@@ -308,12 +307,12 @@ func _on_question_completed(choices: Array[int]) -> void:
 	match _question_kind:
 		"gauge":
 			if state.chapter.answer_gauge():
-				hud.notify_player("Régua lida. Registre a previsão de chuva com o guarda.", 6.0)
+				hud.notify_player("Régua lida.", 4.0)
 		"forecast":
 			var choice: String = ManausChapter.FORECASTS[choices[1]] if choices.size() > 1 else ""
 			if state.chapter.register_forecast(choice):
 				hud.notify_player(
-					"Previsão registrada. Conheça o centro (%d/%d)." % [
+					"Previsão registrada. Marcos: %d/%d." % [
 						state.chapter.visited_count(), ManausChapter.LANDMARKS.size()
 					], 6.0
 				)

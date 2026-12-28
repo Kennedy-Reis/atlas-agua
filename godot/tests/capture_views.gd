@@ -9,6 +9,7 @@ extends SceneTree
 ## Add `-- --ui` for the title, expedition HUD and modal views.
 ## Add `-- --manaus` for the Manaus chapter views.
 ## Add `-- --cleanhud` for the collapsed/expanded clean HUD views.
+## Add `-- --hudfix` for the smaller HUD, dialog and title views.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -39,13 +40,18 @@ func _run() -> void:
 	_game.store = SaveStore.new("user://capture_views.json")
 	_clear_saves()
 	var ui_views: bool = OS.get_cmdline_user_args().has("--ui")
-	if ui_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud"):
+	if ui_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
 		root.size = Vector2i(1152, 648)
 	if ui_views:
 		_seed_story()
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
+	if OS.get_cmdline_user_args().has("--hudfix"):
+		await _hud_fix_views()
+		_clear_saves()
+		quit(1 if _failures > 0 else 0)
+		return
 	if OS.get_cmdline_user_args().has("--cleanhud"):
 		await _clean_hud_views()
 		_clear_saves()
@@ -261,6 +267,41 @@ func _clean_hud_views() -> void:
 	_game.hud.expedition_strip.set_expanded(false)
 	await _frames(10)
 	await _shoot("04_hud_portrait_collapsed")
+
+
+func _hud_fix_views() -> void:
+	await _shoot("05_title")
+	_game.title.play_requested.emit(1)
+	await _look(WorldLayout.VENDOR + Vector2(0.4, 3.2), PI, -0.25)
+	if _game.mode != Game.Mode.WALKING:
+		printerr("The HUD fix story did not start walking")
+		_failures += 1
+		return
+	_show_joystick()
+	_game.hud.clear_notice()
+	_game.hud.expedition_strip.advance_idle(10.0)
+	await _frames(10)
+	await _shoot("01_hud_collapsed")
+	root.size = Vector2i(430, 932)
+	await _frames(20)
+	await _shoot("02_hud_portrait_collapsed")
+	root.size = Vector2i(1152, 648)
+	await _frames(10)
+	# Longest landmark label, then its single-close dialog.
+	await _look(Vector2(21, 52), 0.0, -0.25)
+	await _frames(5)
+	await _shoot("04_long_action_label")
+	_game.run_action()
+	await _frames(5)
+	if _game.mode != Game.Mode.DIALOG:
+		# Fall back to the vendor dialog if the pier spot differs.
+		await _look(WorldLayout.VENDOR + Vector2(0.4, 2.4), PI, -0.3)
+		_game.run_action()
+		await _frames(5)
+		while _game.mode == Game.Mode.DIALOG and _game.dialog.flow != null \
+				and not _game.dialog.flow.is_last():
+			_game.dialog.next()
+	await _shoot("03_dialog_single_close")
 
 
 func _seed_story() -> void:

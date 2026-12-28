@@ -14,6 +14,7 @@ const QUALITY_CHOICES: Array[int] = [
 const MAX_WIDTH: float = 860.0
 
 var _play: Button
+var _summary: Label = UiKit.label("", UiKit.HUD_SMALL)
 var _bands: BandPicker = BandPicker.new()
 var _qualities: Dictionary[int, Button] = {}
 var _diagnostics: Button
@@ -26,12 +27,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16)
 	var body: VBoxContainer = UiKit.column(8)
 	add_child(UiKit.scroll(body))
-	var title: Label = UiKit.section_heading("Pausa", 42)
+	var title: Label = UiKit.section_heading("Pausa", 32)
 	var subtitle: Label = UiKit.label("O passeio espera por você.", UiKit.SMALL)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
 	body.add_child(subtitle)
+	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(_summary)
 	_play = UiKit.primary(UiKit.button("Continuar", play_requested.emit))
 	_play.name = "Resume"
 	body.add_child(_play)
@@ -72,6 +75,20 @@ func _ready() -> void:
 
 func open(state: SaveState, slot_id: int) -> void:
 	_slot_id = slot_id
+	var expedition: ExpeditionState = state.expedition
+	var seals: int = (
+		int(JsonRead.boolean(expedition.seals, "manaus", false))
+		+ int(JsonRead.boolean(expedition.seals, "careiro", false))
+		+ int(JsonRead.boolean(expedition.seals, "novo_airao", false))
+		+ int(JsonRead.boolean(expedition.seals, "parintins", false))
+	)
+	# The metric chips live here while pause is open.
+	_summary.text = "%s · R$ %s · Faróis %d/6 · Selos %d/4" % [
+		Mission.get_rank_title(expedition.respect),
+		NumberFormat.plain(expedition.coins),
+		expedition.story.lit_count(),
+		seals,
+	]
 	_bands.select(state.band)
 	_qualities[state.quality_choice].set_pressed_no_signal(true)
 	set_diagnostics(state.diagnostics)
