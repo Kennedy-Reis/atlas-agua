@@ -62,7 +62,7 @@ static func pier(builder: MeshBuilder, parent: Node3D) -> void:
 		builder.box(Vector3(x, WorldLayout.PIER_Y, 51.2), Vector3(0.22, 3.2, 0.22), Palette.DARK_WOOD)
 	for turn: int in [0, 2]:
 		var custom_frame: Transform3D = MeshBuilder.facing(Vector3(36, 2.2, 51.2 + (0.08 if turn == 0 else -0.08)), turn)
-		parent.add_child(SignLabel.board(builder, custom_frame, "PERSONALIZA, GAROTÃO!\nÉGUA, MANO — TU SACOU?", Vector2(5.6, 1.15), 0.42, Palette.BOAT_BLUE))
+		parent.add_child(SignLabel.board(builder, custom_frame, "PERSONALIZAR O BARCO\nCOR, NOME E BANDEIRA", Vector2(5.6, 1.15), 0.42, Palette.BOAT_BLUE))
 	var posts: float = 39.6
 	for x: float in [24.9, 29.1]:
 		builder.box(Vector3(x, 0, posts), Vector3(0.24, 4.6, 0.24), Palette.IRON)
