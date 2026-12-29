@@ -16,6 +16,9 @@ var heading: float = WorldLayout.BOAT_DOCK_YAW
 var careiro_open: bool = false
 var novo_open: bool = false
 var passengers: BoatPassengers = BoatPassengers.new()
+var _stripe: MeshInstance3D
+var _flag: MeshInstance3D
+var _name_labels: Array[SignLabel] = []
 var _speed: float = 0.0
 var _visual: Node3D
 var _parts: Dictionary[String, MeshInstance3D] = {}
@@ -35,7 +38,12 @@ func _ready() -> void:
 		var material: StandardMaterial3D = MeshBuilder.paint().duplicate()
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_parts[part_name].material_override = material
-	PortBuilder.boat_name(_visual)
+	for turn: int in [0, 2]:
+		var out: float = 2.42 if turn == 0 else -2.42
+		var label: SignLabel = SignLabel.create(MeshBuilder.facing(Vector3(1.3, 1.54, out), turn), PirateRace.NAMES[0], 0.33, Palette.BOAT_BLUE)
+		_visual.add_child(label)
+		_name_labels.append(label)
+	apply_style(0)
 	var wake_builder: MeshBuilder = MeshBuilder.new()
 	BoatBuilder.wake(wake_builder)
 	_wake = wake_builder.instance("Wake")
@@ -45,6 +53,29 @@ func _ready() -> void:
 	_wake.visible = false
 	add_child(_wake)
 	restore(WorldLayout.BOAT_DOCK, WorldLayout.BOAT_DOCK_YAW)
+
+
+func apply_style(style: int) -> void:
+	if _visual == null:
+		return
+	if _stripe != null:
+		_stripe.queue_free()
+	if _flag != null:
+		_flag.queue_free()
+	var color: Color = PirateRace.COLOR_VALUES[clampi(style, 0, PirateRace.COLOR_VALUES.size() - 1)]
+	var builder: MeshBuilder = MeshBuilder.new()
+	for out: float in [2.38, -2.38]:
+		builder.box(Vector3(1.3, 1.05, out), Vector3(13.5, 0.32, 0.08), color)
+	_stripe = builder.instance("CustomStripe")
+	_visual.add_child(_stripe)
+	var flag_builder: MeshBuilder = MeshBuilder.new()
+	flag_builder.box(Vector3(-8.6, 4.6, 0), Vector3(0.12, 2.4, 0.12), Palette.DARK_WOOD)
+	flag_builder.box(Vector3(-7.9, 6.35, 0), Vector3(1.35, 0.65, 0.06), color)
+	_flag = flag_builder.instance("CustomFlag")
+	_visual.add_child(_flag)
+	for label: SignLabel in _name_labels:
+		label.text = PirateRace.NAMES[clampi(style, 0, PirateRace.NAMES.size() - 1)]
+		label.modulate = color
 
 
 func _process(delta: float) -> void:

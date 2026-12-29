@@ -21,6 +21,9 @@ const CAREIRO_FAIR: String = "careiro_fair"
 const LIGHT_CAREIRO: String = "light_careiro"
 const NOVO_FISH: String = "novo_fish"
 const LIGHT_NOVO: String = "light_novo"
+const CUSTOMIZE: String = "customize"
+const PIRATE_RACE: String = "pirate_race"
+const PIRATE_ESCAPE: String = "pirate_escape"
 
 const PROMPTS: Dictionary[String, String] = {
 	TALK: "Conversar",
@@ -38,15 +41,21 @@ const PROMPTS: Dictionary[String, String] = {
 	LIGHT_CAREIRO: "Acender o farol",
 	NOVO_FISH: "Medir o peixe",
 	LIGHT_NOVO: "Acender o farol",
+	CUSTOMIZE: "Personalizar o barco",
+	PIRATE_RACE: "Correr de lancha",
+	PIRATE_ESCAPE: "Escapar dos piratas",
 }
 
 
 static func available(
 	spot: Vector2, aboard: bool, chapter: ManausChapter = null, travel: RiverTravel = null,
 	encontro: EncontroChapter = null, encontro_lit: bool = false, careiro: CareiroChapter = null,
-	careiro_lit: bool = false, novo: NovoAiraoChapter = null, novo_lit: bool = false
+	careiro_lit: bool = false, novo: NovoAiraoChapter = null, novo_lit: bool = false,
+	pirate: PirateRace = null
 ) -> String:
 	if aboard:
+		if novo_lit and pirate != null and spot.x < -170.0 and not pirate.escape_done:
+			return PIRATE_ESCAPE if pirate.race_done else PIRATE_RACE
 		if travel == null or spot.distance_to(WorldLayout.BOAT_DOCK) <= WorldLayout.DOCK_RANGE:
 			return DISEMBARK
 		if encontro_lit and WorldLayout.at_careiro_dock(spot):
@@ -74,6 +83,8 @@ static func available(
 		if novo != null and novo.fish_done and not novo_lit \
 				and spot.distance_to(NovoAiraoChapter.LIGHTHOUSE_SPOT) <= NovoAiraoChapter.LIGHT_REACH:
 			return LIGHT_NOVO
+		if spot.distance_to(PirateRace.WORKSHOP_SPOT) <= 3.8:
+			return CUSTOMIZE
 		return NONE
 	if encontro_lit and WorldLayout.CAREIRO_DECK.has_point(spot):
 		if spot.distance_to(WorldLayout.CAREIRO_LANDING) <= WorldLayout.EMBARK_RANGE:
@@ -98,6 +109,8 @@ static func available(
 		if chapter.step in [ManausChapter.STEP_HOLD, ManausChapter.STEP_DONE] \
 				and _near(spot, ManausChapter.HOLD_SPOT):
 			return HOLD
+	if spot.distance_to(PirateRace.CUSTOM_SPOT) <= 3.4:
+		return CUSTOMIZE
 	var landmark_id: String = _landmark_at(spot)
 	if not landmark_id.is_empty():
 		return LANDMARK_PREFIX + landmark_id
