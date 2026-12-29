@@ -21,7 +21,7 @@ func objective_text() -> String:
 		return "Resolva a escala no Atlas"
 	if not measured:
 		return "Meça a temperatura dos rios"
-	return "Próxima etapa: farol do Encontro"
+	return "Ouça a Cobra Grande"
 
 
 func is_complete() -> bool:

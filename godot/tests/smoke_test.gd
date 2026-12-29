@@ -148,13 +148,13 @@ func _test_expedition_hud() -> void:
 	await _place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
 	var strip: ExpeditionStrip = _game.hud.expedition_strip
 	_expect(_has_label(strip, "172") and _has_label(strip, "1/4"), "HUD: coin and seal numbers")
-	_expect(_has_label(strip, "2/6") and _has_label(strip, "Organize a feira justa de Careiro"), "collapsed HUD: lighthouse number, short objective")
+	_expect(_has_label(strip, "2/6") and _has_label(strip, "Próximo capítulo: Careiro da Várzea"), "collapsed HUD: lighthouse number, short objective")
 	_expect(not strip.is_expanded(), "mission panel starts collapsed")
 	var toggle: TouchButton = _button(strip, "MissionToggle") as TouchButton
 	_expect(toggle != null and toggle.size.y >= UiKit.TOUCH_HEIGHT, "toggle keeps touch minimum")
 	toggle.activated.emit(); await _frames(4)
 	_expect(strip.is_expanded(), "mission toggle expands the panel")
-	_expect(_has_label(strip, "Organize a feira justa de Careiro\nNavegue até Careiro da Várzea e abra a banca da feira com a Dona Raimunda.\nGuardião Cartógrafo · Selos 1/4 · Faróis 2/6 · R$ 172"), "expanded panel: full mission text")
+	_expect(_has_label(strip, "História · Encontro das Águas — Próximo capítulo: Careiro da Várzea\nGuardião Cartógrafo · Selos 1/4 · Faróis 2/6 · R$ 172"), "expanded panel: full mission text")
 	toggle.activated.emit(); await _frames(4)
 	_expect(not strip.is_expanded(), "mission toggle collapses the panel")
 	var original: Vector2i = root.size

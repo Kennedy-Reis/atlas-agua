@@ -21,6 +21,7 @@ var expedition: ExpeditionState = ExpeditionState.new()
 ## Godot-only chapter progress; older saves simply do not carry it.
 var chapter: ManausChapter = ManausChapter.new()
 var river_travel: RiverTravel = RiverTravel.new()
+var encontro: EncontroChapter = EncontroChapter.new()
 
 
 func is_sailing() -> bool:
@@ -42,6 +43,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		"expedition": expedition.to_dict(),
 		"manausChapter": chapter.to_dict(),
 		"riverTravel": river_travel.to_dict(),
+		"encontroChapter": encontro.to_dict(),
 	}
 
 
@@ -67,6 +69,7 @@ static func from_dict(data: Dictionary) -> SaveState:
 		JsonRead.dict(data, "manausChapter"), state.expedition.story.manaus_lit
 	)
 	state.river_travel = RiverTravel.from_dict(JsonRead.dict(data, "riverTravel"))
+	state.encontro = EncontroChapter.from_dict(JsonRead.dict(data, "encontroChapter"))
 	state._read_place(data)
 	return state
 

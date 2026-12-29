@@ -157,6 +157,14 @@ func run_action() -> void:
 			_ask(Interactions.SCALE, "Atlas das Águas", "", RiverTravel.scale_questions())
 		Interactions.MEASURE:
 			_ask(Interactions.MEASURE, "Medição no Encontro", "Aqui, a Cobra Grande é lembrada como guardiã das águas.", RiverTravel.temperature_questions())
+		Interactions.GUARDIAN:
+			_dialog_kind = Interactions.GUARDIAN
+			dialog.open(DialogFlow.make("Cobra Grande", EncontroChapter.guardian_dialog(), true, "Medir com o Atlas"))
+			_set_mode(Mode.DIALOG)
+		Interactions.SURVEY:
+			_ask_encontro_survey()
+		Interactions.LIGHT_ENCONTRO:
+			_light_encontro()
 		Interactions.EMBARK:
 			_set_aboard(true)
 		Interactions.DISEMBARK:
@@ -183,6 +191,10 @@ func _ask(kind: String, panel_title: String, intro: String, questions: Array[Dic
 	_question_kind = kind
 	question.open(panel_title, intro, questions)
 	_set_mode(Mode.QUESTION)
+
+
+func _ask_encontro_survey() -> void:
+	_ask(Interactions.SURVEY, "Medição com a Cobra Grande", "", EncontroChapter.survey_questions())
 
 
 func _visit_landmark(landmark_id: String) -> void:
@@ -270,32 +282,41 @@ func _go_back() -> void:
 
 
 func _update_action() -> void:
-	var travel: RiverTravel = state.river_travel if state.expedition.story.manaus_lit else null
+	var story: ExpeditionState.StoryState = state.expedition.story
+	var travel: RiverTravel = state.river_travel if story.manaus_lit else null
 	var sailing: bool = state.is_sailing()
 	var spot: Vector2 = base.boat.spot() if sailing else player.spot()
-	_action = Interactions.available(spot, state.aboard, state.chapter, travel)
+	_action = Interactions.available(spot, state.aboard, state.chapter, travel, state.encontro, story.encontro_lit)
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(spot, state.aboard))
 	hud.minimap.track(spot, player.facing_yaw(), sailing)
 	var river_objective: String = ""
-	if sailing and travel.is_complete():
-		river_objective = "Desembarque no Porto Flutuante" if _action == Interactions.DISEMBARK else "Volte ao Porto Flutuante"
-		hud.minimap.set_objective(WorldLayout.BOAT_DOCK, true)
+	if story.encontro_lit and not story.careiro_lit:
+		river_objective = "Próximo capítulo: Careiro da Várzea"
+		hud.minimap.set_objective(EncontroChapter.CAREIRO_ROUTE_HINT, true)
+	elif story.encontro_lit:
+		hud.minimap.set_objective(Vector2.ZERO, false)
 	elif sailing:
 		river_objective = "Navegue até o Encontro das Águas"
 		if travel.arrived and WorldLayout.at_confluence(spot):
-			river_objective = travel.objective_text()
+			match _action:
+				Interactions.SURVEY:
+					river_objective = "Meça entre as boias"
+				Interactions.LIGHT_ENCONTRO:
+					river_objective = "Acenda o farol do Encontro"
+				_:
+					river_objective = travel.objective_text()
 		hud.minimap.set_objective(WorldLayout.ARRIVAL, true)
-	elif travel != null and not state.expedition.story.encontro_lit:
-		river_objective = travel.objective_text() if travel.is_complete() else "Embarque no Porto Flutuante"
-		hud.minimap.set_objective(WorldLayout.BOAT_DOCK, not travel.is_complete())
+	elif travel != null:
+		river_objective = "Embarque no Porto Flutuante"
+		hud.minimap.set_objective(WorldLayout.BOAT_DOCK, true)
 	else:
 		hud.minimap.set_objective(state.chapter.objective_spot(spot), not state.chapter.is_done())
 	hud.expedition_strip.refresh(state.expedition, state.chapter, river_objective)
 
 
 func _check_river_arrival() -> void:
-	if state.is_sailing() and not state.river_travel.arrived \
+	if state.is_sailing() and not state.expedition.story.encontro_lit and not state.river_travel.arrived \
 			and WorldLayout.at_confluence(base.boat.spot()):
 		state.river_travel.arrived = true
 		hud.notify_player("Você chegou ao Encontro das Águas!", 5.0)
@@ -303,6 +324,13 @@ func _check_river_arrival() -> void:
 
 
 func _on_dialog_accepted() -> void:
+	if _dialog_kind == Interactions.GUARDIAN:
+		state.encontro.hear_guardian(state.river_travel, state.expedition)
+		_dialog_kind = ""
+		_update_action()
+		save()
+		_ask_encontro_survey()
+		return
 	state.dialog_done = true
 	challenge.open(ChallengeSession.new(state.band, state.adaptive))
 	_set_mode(Mode.CHALLENGE)
@@ -355,14 +383,29 @@ func _on_question_completed(choices: Array[int]) -> void:
 		Interactions.SCALE, Interactions.MEASURE:
 			var is_scale: bool = _question_kind == Interactions.SCALE
 			var granted: bool = state.river_travel.record_answer(is_scale, state.expedition)
+			_show_lighthouse()
 			if granted:
 				hud.notify_player("Travessia registrada! R$ %d e %d de respeito." % [
 					RiverTravel.REWARD_COINS, RiverTravel.REWARD_RESPECT
 				], 7.0)
 			else:
 				hud.notify_player("Escala registrada no Atlas." if is_scale else "Medição registrada no Atlas.")
+		Interactions.SURVEY:
+			state.encontro.record_survey(state.river_travel, state.expedition)
+			hud.notify_player("Distâncias registradas no Atlas.")
 	_question_kind = ""
 	_update_action()
+	save()
+
+
+func _light_encontro() -> void:
+	if not state.encontro.light(state.river_travel, state.expedition):
+		return
+	_show_lighthouse()
+	_update_action()
+	hud.notify_player("O Farol do Encontro está aceso! R$ %d e %d de respeito." % [
+		EncontroChapter.REWARD_COINS, EncontroChapter.REWARD_RESPECT
+	], 7.0)
 	save()
 
 
@@ -446,6 +489,8 @@ func _set_aboard(aboard: bool) -> void:
 
 
 func _show_lighthouse() -> void:
+	var encontro_lit: bool = state.expedition.story.encontro_lit
+	base.encontro.set_progress(state.river_travel.is_complete() and not encontro_lit, encontro_lit)
 	var waterfront: MapChunk = streamer.get_chunk(WorldLayout.CHUNK_WATERFRONT)
 	if waterfront != null:
 		waterfront.set_lighthouse_lit(state.expedition.story.manaus_lit)

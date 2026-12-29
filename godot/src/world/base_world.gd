@@ -9,6 +9,7 @@ var _environment: Environment
 var _backdrops: Array[MeshInstance3D] = []
 var _river_material: ShaderMaterial
 var boat: RiverBoat = RiverBoat.new()
+var encontro: EncontroProps = EncontroProps.new()
 
 
 func _ready() -> void:
@@ -18,6 +19,8 @@ func _ready() -> void:
 	RiverShore.build(self)
 	boat.name = "RiverBoat"
 	add_child(boat)
+	encontro.name = "EncontroProps"
+	add_child(encontro)
 	_add_plaza()
 	_add_gates()
 	_add_floor_colliders()

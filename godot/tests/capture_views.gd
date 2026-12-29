@@ -13,6 +13,7 @@ extends SceneTree
 ## Add `-- --river-travel` for the crossing and its Atlas pages.
 ## Add `-- --boat` for the regional boat redesign views.
 ## Add `-- --camera-water` for the sailing camera and river surface views.
+## Add `-- --cobra-grande` for the guardian, survey and lighthouse views.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -46,13 +47,19 @@ func _run() -> void:
 	var river_views: bool = OS.get_cmdline_user_args().has("--river-travel")
 	var boat_views: bool = OS.get_cmdline_user_args().has("--boat")
 	var camera_water_views: bool = OS.get_cmdline_user_args().has("--camera-water")
-	if ui_views or river_views or boat_views or camera_water_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
+	var cobra_views: bool = OS.get_cmdline_user_args().has("--cobra-grande")
+	if ui_views or river_views or boat_views or camera_water_views or cobra_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
 		root.size = Vector2i(1152, 648)
 	if ui_views:
 		_seed_story()
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
+	if cobra_views:
+		await _cobra_grande_views()
+		_clear_saves()
+		quit(1 if _failures > 0 else 0)
+		return
 	if camera_water_views:
 		await _camera_water_views()
 		_clear_saves()
@@ -360,6 +367,54 @@ func _river_views() -> void:
 	await _frames(20)
 	_game.question.choose(0)
 	await _shoot("05_temperature_measurement")
+
+
+func _cobra_grande_views() -> void:
+	_game.title.play_requested.emit(1)
+	_game.state.chapter.complete_hold(_game.state.expedition)
+	await _look(WorldLayout.PIER_SPOT_2D, 0.0, -0.23)
+	_game.run_action()
+	_game.base.boat.restore(WorldLayout.ARRIVAL, WorldLayout.BOAT_DOCK_YAW)
+	await _frames(180)
+	_game.run_action()
+	_game.question.choose(1)
+	_game.question.next()
+	_game.run_action()
+	_game.question.choose(0)
+	_game.question.next()
+	_game.run_action()
+	if _game.mode != Game.Mode.DIALOG or _game.dialog.flow.speaker != "Cobra Grande":
+		_failures += 1
+		printerr("The guardian conversation did not open")
+		return
+	await _frames(8)
+	await _shoot("01_guardian_encounter")
+	for _line: int in EncontroChapter.guardian_dialog().size():
+		_game.dialog.next()
+	await _frames(8)
+	await _shoot("02_measurement_question")
+	root.size = Vector2i(430, 932)
+	await _frames(25)
+	_game.question.choose(0)
+	await _frames(12)
+	await _shoot("06_portrait_measurement_retry")
+	root.size = Vector2i(1152, 648)
+	await _frames(30)
+	_game.question.choose(1)
+	_game.question.next()
+	_game.run_action()
+	if not _game.base.encontro.is_lit():
+		_failures += 1
+		printerr("The confluence beacon did not light")
+		return
+	await _frames(10)
+	await _shoot("03_lighthouse_lit")
+	await _frames(445)
+	await _shoot("04_objective_updated")
+	root.size = Vector2i(430, 932)
+	await _frames(85)
+	_show_joystick()
+	await _shoot("05_portrait_hud")
 
 
 func _boat_views() -> void:
