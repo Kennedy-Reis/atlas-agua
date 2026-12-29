@@ -19,6 +19,7 @@ var direction: Vector2 = Vector2.ZERO
 var _enabled: bool = false
 var _stick_finger: int = NO_FINGER
 var _camera_finger: int = NO_FINGER
+var _camera_last_position: Vector2 = Vector2.ZERO
 var _center: Vector2
 var _touch_seen: bool = false
 
@@ -35,6 +36,7 @@ func set_enabled(value: bool) -> void:
 	_enabled = value
 	_stick_finger = NO_FINGER
 	_camera_finger = NO_FINGER
+	_camera_last_position = Vector2.ZERO
 	_rest()
 
 
@@ -50,6 +52,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_move_stick(touch.position)
 		elif _camera_finger == NO_FINGER:
 			_camera_finger = touch.index
+			_camera_last_position = touch.position
 		return
 	# A real mouse; the one emulated from touch would turn the camera twice.
 	var motion: InputEventMouseMotion = event as InputEventMouseMotion
@@ -67,7 +70,10 @@ func _input(event: InputEvent) -> void:
 		if drag.index == _stick_finger:
 			_move_stick(drag.position)
 		elif drag.index == _camera_finger:
-			camera_dragged.emit(drag.relative)
+			# Godot web can mix relative motion between fingers (godotengine/godot#94346).
+			var delta: Vector2 = drag.position - _camera_last_position
+			_camera_last_position = drag.position
+			camera_dragged.emit(delta)
 		return
 	var touch: InputEventScreenTouch = event as InputEventScreenTouch
 	if touch == null or touch.pressed:
@@ -77,6 +83,7 @@ func _input(event: InputEvent) -> void:
 		_rest()
 	elif touch.index == _camera_finger:
 		_camera_finger = NO_FINGER
+		_camera_last_position = Vector2.ZERO
 
 
 func _draw() -> void:
