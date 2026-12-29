@@ -2,12 +2,12 @@ class_name BoatRadio
 extends AudioStreamPlayer
 ## Session selection. The radio pauses when the player leaves the boat or play.
 
-const LABELS: Array[String] = ["Desligado", "Forró", "Sertanejo", "Boi-bumbá"]
+const LABELS: Array[String] = ["Desligado", "Piseiro", "Sertanejo", "Boi-bumbá"]
 
 var station: RadioLoops.Station = RadioLoops.Station.OFF
 var _audible: bool = false
 var _focused: bool = true
-var _loops: Dictionary[RadioLoops.Station, AudioStreamWAV] = {}
+var _loops: Dictionary[RadioLoops.Station, AudioStreamMP3] = {}
 
 
 func _ready() -> void:
