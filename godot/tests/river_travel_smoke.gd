@@ -229,28 +229,23 @@ static func _check_radio(host: SmokeTest, button: TouchButton) -> void:
 		"the radio clears the expedition strip, pause button and minimap in portrait")
 	host.root.size = original_size
 	await host._frames(8)
-	var clip_lengths: Array[int] = []
-	for station: String in ["Forró", "Sertanejo", "Boi-bumbá"]:
+	var clip_hashes: Array[int] = []
+	for station: String in ["Piseiro", "Sertanejo", "Boi-bumbá"]:
 		var center: Vector2 = button.get_global_rect().get_center()
 		host._finger(1, center, true)
 		host._finger(1, center, false)
-		var stream: AudioStreamWAV = game.radio.stream as AudioStreamWAV
+		var stream: AudioStreamMP3 = game.radio.stream as AudioStreamMP3
 		host._expect(game.radio.station_name() == station and station in button.tooltip_text
 			and station in button.accessibility_name and stream != null and game.radio.playing,
 			"touch selects the %s station and starts playback" % station)
 		if stream != null:
-			var pcm: PackedByteArray = stream.data
-			clip_lengths.append(pcm.size())
-			var peak: int = 0
-			for i: int in range(0, pcm.size(), 16):
-				peak = maxi(peak, absi(pcm.decode_s16(i)))
-			host._expect(stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and stream.loop_end * 2 == pcm.size()
-				and peak > 2000 and peak < 32767
-				and pcm.decode_s16(0) == 0 and pcm.decode_s16(pcm.size() - 2) == 0,
-				"%s has a non-clipping loop with a silent seam" % station)
-	host._expect(clip_lengths.size() == 3 and clip_lengths[0] != clip_lengths[1]
-		and clip_lengths[1] != clip_lengths[2] and clip_lengths[2] != clip_lengths[0],
-		"the three station loops run at distinct tempos")
+			clip_hashes.append(hash(stream.data))
+			host._expect(stream.loop
+				and stream.get_length() > 60.0 and stream.data.size() > 1000000,
+				"%s plays a full recorded track on loop" % station)
+	host._expect(clip_hashes.size() == 3 and clip_hashes[0] != clip_hashes[1]
+		and clip_hashes[1] != clip_hashes[2] and clip_hashes[2] != clip_hashes[0],
+		"the three stations play distinct recorded tracks")
 	host._press_key(KEY_ESCAPE)
 	host._expect(not button.is_visible_in_tree() and game.radio.stream_paused, "pausing suspends the boat radio")
 	host._press_key(KEY_ESCAPE)
