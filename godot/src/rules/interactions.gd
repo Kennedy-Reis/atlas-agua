@@ -14,6 +14,9 @@ const EMBARK: String = "embark"
 const DISEMBARK: String = "disembark"
 const SCALE: String = "scale"
 const MEASURE: String = "measure"
+const GUARDIAN: String = "guardian"
+const SURVEY: String = "survey"
+const LIGHT_ENCONTRO: String = "light_encontro"
 
 const PROMPTS: Dictionary[String, String] = {
 	TALK: "Conversar",
@@ -24,18 +27,31 @@ const PROMPTS: Dictionary[String, String] = {
 	DISEMBARK: "Desembarcar",
 	SCALE: "Abrir o Atlas",
 	MEASURE: "Medir os rios",
+	GUARDIAN: "Ouvir a Cobra Grande",
+	SURVEY: "Medir entre as boias",
+	LIGHT_ENCONTRO: "Acender o farol",
 }
 
 
 static func available(
-	spot: Vector2, aboard: bool, chapter: ManausChapter = null, travel: RiverTravel = null
+	spot: Vector2, aboard: bool, chapter: ManausChapter = null, travel: RiverTravel = null,
+	encontro: EncontroChapter = null, encontro_lit: bool = false
 ) -> String:
 	if aboard:
 		if travel == null or spot.distance_to(WorldLayout.BOAT_DOCK) <= WorldLayout.DOCK_RANGE:
 			return DISEMBARK
+		var at_confluence: bool = WorldLayout.at_confluence(spot)
+		if encontro_lit:
+			return MEASURE if at_confluence and travel.is_complete() else NONE
 		if not travel.scale_done:
 			return SCALE
-		return MEASURE if WorldLayout.at_confluence(spot) else NONE
+		if not at_confluence:
+			return NONE
+		if encontro == null or not travel.is_complete():
+			return MEASURE
+		if not encontro.heard_guardian:
+			return GUARDIAN
+		return LIGHT_ENCONTRO if encontro.survey_done else SURVEY
 	var at_boarding: bool = spot.distance_to(WorldLayout.PIER_SPOT_2D) <= WorldLayout.EMBARK_RANGE
 	if travel != null and at_boarding:
 		return EMBARK

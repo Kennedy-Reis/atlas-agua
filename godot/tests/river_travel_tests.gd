@@ -20,7 +20,7 @@ static func run(expect: Callable) -> void:
 	travel.scale_done = true
 	expect.call(travel.objective_text().contains("Meça"), "scale completion leads to measurement")
 	travel.measured = true
-	expect.call(travel.objective_text().contains("farol"), "measurement leads to the lighthouse")
+	expect.call(travel.objective_text().contains("Cobra Grande"), "measurement leads to the guardian")
 	travel.reward_paid = true
 	var saved: Dictionary = travel.to_dict()
 	var data: Variant = JSON.parse_string(JSON.stringify(saved))
