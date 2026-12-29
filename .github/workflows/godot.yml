@@ -62,6 +62,8 @@ jobs:
           godot --headless --path godot --export-release Web build/web/index.html
           test -s godot/build/web/index.wasm
           test -s godot/build/web/index.pck
+          mkdir -p godot/build/web/radio
+          cp godot/assets/radio/*.mp3 godot/build/web/radio/
       - name: Report sizes
         run: |
           {
