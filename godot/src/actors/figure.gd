@@ -17,6 +17,7 @@ var _swing: float = 0.0
 
 
 func _init(look: FigureBuilder.Look, floor_shadow: bool = true) -> void:
+	scale = Vector3.ONE
 	_body = _part(FigureBuilder.body(look), Vector3.ZERO)
 	for x: float in [-0.11, 0.11]:
 		_legs.append(_part(FigureBuilder.leg(look), Vector3(x, 0.78, 0)))

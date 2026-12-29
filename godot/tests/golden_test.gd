@@ -108,7 +108,11 @@ func _equal(got: Variant, want: Variant, label: String) -> void:
 
 func _check_save(entry: Dictionary) -> void:
 	var label: String = JsonRead.text(entry, "name", "?")
-	var expected: Dictionary = JsonRead.dict(entry, "expected")
+	var expected: Dictionary = JsonRead.dict(entry, "expected").duplicate(true)
+	expected.erase("ageProfile")
+	var expected_adaptive: Dictionary = JsonRead.dict(expected, "adaptive")
+	expected_adaptive.erase("profile")
+	expected["adaptive"] = expected_adaptive
 	var state: SaveState = SaveState.new()
 	state.expedition = ExpeditionState.from_dict(JsonRead.dict(entry, "input"))
 	var saved: Variant = JSON.parse_string(JSON.stringify(state.to_dict()))

@@ -14,7 +14,7 @@ var _delete: Button
 var _prompt: SlotDeletePrompt = SlotDeletePrompt.new()
 
 
-func _init(slot: Dictionary, suggested: bool, band: String) -> void:
+func _init(slot: Dictionary, suggested: bool) -> void:
 	slot_id = JsonRead.integer(slot, "slotId", 0)
 	name = "Slot%d" % slot_id
 	var status: String = JsonRead.text(slot, "status", "")
@@ -27,7 +27,7 @@ func _init(slot: Dictionary, suggested: bool, band: String) -> void:
 		"empty":
 			_empty_summary = UiKit.label("", UiKit.SMALL)
 			details.add_child(_empty_summary)
-			set_band(band)
+			_empty_summary.text = "Espaço livre · nova história do Erick"
 		"unreadable":
 			details.add_child(UiKit.label(
 				"Não foi possível ler esta história nesta versão do jogo.", UiKit.SMALL, UiKit.HINT
@@ -63,10 +63,6 @@ func _init(slot: Dictionary, suggested: bool, band: String) -> void:
 	add_theme_stylebox_override("panel", UiKit.card_style(6.0, suggested))
 
 
-func set_band(band: String) -> void:
-	if _empty_summary != null:
-		_empty_summary.text = "Espaço livre · %s" % GradeBands.LABELS[band]
-
 
 func set_narrow(narrow: bool) -> void:
 	_story.vertical = narrow
@@ -85,9 +81,8 @@ func show_confirmation(confirming: bool) -> void:
 func _add_ready_summary(details: VBoxContainer, saved: Dictionary) -> void:
 	var state: SaveState = saved.get("state") as SaveState
 	var expedition: ExpeditionState = state.expedition
-	details.add_child(UiKit.label("Faróis %d/6 · R$ %s · %s" % [
+	details.add_child(UiKit.label("Faróis %d/6 · R$ %s" % [
 		expedition.story.lit_count(), NumberFormat.plain(expedition.coins),
-		GradeBands.LABELS[expedition.age_profile],
 	], 21))
 	var phase: Dictionary = Mission.PHASES[expedition.mission_phase]
 	var summary: String = "Rio Livre" if expedition.story.complete else JsonRead.text(

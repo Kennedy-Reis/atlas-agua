@@ -15,7 +15,7 @@ static func run(expect: Callable) -> void:
 
 static func _test_restore(expect: Callable) -> void:
 	var v1: Dictionary = {
-		"version": 1, "band": GradeBands.EIGHTH_NINTH, "position": [27.0, 0.0, -40.0], "yaw": 1.25,
+		"version": 1, "position": [27.0, 0.0, -40.0], "yaw": 1.25,
 		"aboard": false, "dialogDone": true, "challengeDone": true, "diagnostics": true,
 		"qualityChoice": QualityPolicy.MEDIUM,
 		"adaptive": {"level": 3, "streak": 1.5, "mistakes": 1, "hintsUsed": 4, "solvedCount": 9},
@@ -25,7 +25,7 @@ static func _test_restore(expect: Callable) -> void:
 	var upgraded: SaveState = store.read()
 	var expected: Dictionary = v1.duplicate(true)
 	expected["version"] = 2
-	expected["expedition"] = ExpeditionState.new(GradeBands.EIGHTH_NINTH).to_dict()
+	expected["expedition"] = ExpeditionState.new().to_dict()
 	expected["manausChapter"] = ManausChapter.new().to_dict()
 	expected["riverTravel"] = RiverTravel.new().to_dict()
 	expected["encontroChapter"] = EncontroChapter.new().to_dict()

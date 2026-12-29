@@ -3,7 +3,6 @@ extends PanelContainer
 ## Pause controls for the current story and the device.
 
 signal play_requested
-signal band_chosen(band: String)
 signal quality_chosen(choice: int)
 signal diagnostics_toggled(shown: bool)
 signal delete_requested(slot_id: int)
@@ -15,7 +14,6 @@ const MAX_WIDTH: float = 860.0
 
 var _play: Button
 var _summary: Label = UiKit.label("", UiKit.HUD_SMALL)
-var _bands: BandPicker = BandPicker.new()
 var _qualities: Dictionary[int, Button] = {}
 var _diagnostics: Button
 var _delete: Button
@@ -28,7 +26,7 @@ func _ready() -> void:
 	var body: VBoxContainer = UiKit.column(8)
 	add_child(UiKit.scroll(body))
 	var title: Label = UiKit.section_heading("Pausa", 32)
-	var subtitle: Label = UiKit.label("O passeio espera por você.", UiKit.SMALL)
+	var subtitle: Label = UiKit.label("A rota espera por você, Erick.", UiKit.SMALL)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
@@ -38,11 +36,6 @@ func _ready() -> void:
 	_play = UiKit.primary(UiKit.button("Continuar", play_requested.emit))
 	_play.name = "Resume"
 	body.add_child(_play)
-
-	body.add_child(UiKit.section_heading("Faixa dos desafios"))
-	_bands.name = "Bands"
-	_bands.chosen.connect(band_chosen.emit)
-	body.add_child(_bands)
 
 	body.add_child(UiKit.section_heading("Qualidade da imagem"))
 	var quality_row: HBoxContainer = UiKit.row(8)
@@ -89,7 +82,6 @@ func open(state: SaveState, slot_id: int) -> void:
 		expedition.story.lit_count(),
 		seals,
 	]
-	_bands.select(state.band)
 	_qualities[state.quality_choice].set_pressed_no_signal(true)
 	set_diagnostics(state.diagnostics)
 	_prompt.hide()
