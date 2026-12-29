@@ -3,7 +3,7 @@ extends Control
 ## Drawn HUD glyphs. Clean-gameplay principle: the HUD carries icons and
 ## numbers; words appear on demand (tooltips, expanded panels, dialogs).
 
-enum Kind { COIN, LIGHTHOUSE, SEAL, COMPASS, PAUSE, CHEVRON_DOWN, CHEVRON_UP }
+enum Kind { COIN, LIGHTHOUSE, SEAL, COMPASS, PAUSE, CHEVRON_DOWN, CHEVRON_UP, RADIO, RADIO_OFF }
 
 var kind: Kind = Kind.COIN:
 	set(value):
@@ -80,6 +80,18 @@ func _draw() -> void:
 					Vector2(unit * 0.36, unit * 1.5)
 				)
 				draw_rect(bar, tint)
+		Kind.RADIO, Kind.RADIO_OFF:
+			draw_line(center + Vector2(-0.61, -0.35) * unit, center + Vector2(0.44, -0.84) * unit, tint, 2.4, true)
+			var body: Rect2 = Rect2(center + Vector2(-0.8, -0.35) * unit, Vector2(1.6, 1.02) * unit)
+			draw_rect(body, tint, false, 2.4)
+			draw_circle(center + Vector2(-0.38, 0.17) * unit, unit * 0.21, tint, false, 2.4, true)
+			for y: float in [-0.02, 0.31]:
+				draw_line(center + Vector2(0.07, y) * unit, center + Vector2(0.58, y) * unit, tint, 2.4, true)
+			if kind == Kind.RADIO_OFF:
+				var from: Vector2 = center + Vector2(-0.81, 0.83) * unit
+				var to: Vector2 = center + Vector2(0.83, -0.76) * unit
+				draw_line(from, to, UiKit.HUD_PANEL, 6.0, true)
+				draw_line(from, to, tint, 2.4, true)
 		Kind.CHEVRON_DOWN, Kind.CHEVRON_UP:
 			var direction: float = 1.0 if kind == Kind.CHEVRON_DOWN else -1.0
 			var line: PackedVector2Array = PackedVector2Array([

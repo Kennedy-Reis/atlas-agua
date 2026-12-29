@@ -17,6 +17,7 @@ func _ready() -> void:
 	_add_ground()
 	_add_water()
 	RiverShore.build(self)
+	CareiroBuilder.build(self)
 	boat.name = "RiverBoat"
 	add_child(boat)
 	encontro.name = "EncontroProps"
@@ -226,6 +227,7 @@ func _add_floor_colliders() -> void:
 	_floor(body, WorldLayout.GROUND.grow(2.0).intersection(Rect2(-60, -90, 120, 130)), 0.0)
 	_floor(body, WorldLayout.PONTOON, WorldLayout.PIER_Y)
 	_floor(body, WorldLayout.DECK.grow(0.3), WorldLayout.DECK_Y)
+	_floor(body, WorldLayout.CAREIRO_DECK, WorldLayout.CAREIRO_DECK_Y)
 	# The gangway is a thin box laid along the slope.
 	var gangway: Rect2 = WorldLayout.GANGWAY
 	var slope: float = atan2(-WorldLayout.PIER_Y, gangway.size.y)
@@ -273,6 +275,15 @@ func _add_barriers() -> void:
 	_wall(body, Vector2(deck.position.x, deck.end.y), deck.end)
 	_wall(body, deck.position, Vector2(deck.position.x, deck.end.y))
 	_wall(body, Vector2(deck.end.x, deck.position.y), deck.end)
+	var careiro: Rect2 = WorldLayout.CAREIRO_DECK
+	_wall(body, careiro.position, Vector2(careiro.end.x, careiro.position.y))
+	_wall(body, careiro.position, Vector2(careiro.position.x, careiro.end.y))
+	_wall(body, Vector2(careiro.end.x, careiro.position.y), careiro.end)
+	_wall(body, Vector2(careiro.position.x, careiro.end.y), careiro.end)
+	for stall: Rect2 in WorldLayout.CAREIRO_STALLS:
+		var counter: CollisionShape3D = _box_shape(Vector3(stall.size.x, 1.0, stall.size.y))
+		counter.position = Vector3(stall.get_center().x, WorldLayout.CAREIRO_DECK_Y + 0.5, stall.get_center().y)
+		body.add_child(counter)
 
 
 func _wall(body: StaticBody3D, from: Vector2, to: Vector2) -> void:

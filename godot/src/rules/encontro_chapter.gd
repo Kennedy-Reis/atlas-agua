@@ -5,8 +5,6 @@ extends RefCounted
 
 const REWARD_COINS: int = 60
 const REWARD_RESPECT: int = 45
-## Off-map target for the next chapter on the game's map.
-const CAREIRO_ROUTE_HINT: Vector2 = Vector2(720, 125)
 const NEGRO_SURVEY: Array[Vector2] = [Vector2(538, 59), Vector2(558, 59)]
 const SOLIMOES_SURVEY: Array[Vector2] = [Vector2(532, 89), Vector2(562, 89)]
 
@@ -63,11 +61,11 @@ static func survey_questions() -> Array[Dictionary]:
 		"title": "Distâncias entre boias",
 		"question": (
 			"O Atlas mediu 20 m entre as boias do Negro e 30 m entre as do Solimões, no jogo. "
-			+ "Na escala da travessia, cada 50 m no jogo representam cerca de 1 km no rio. "
+			+ "Na escala da travessia, cada 50 m no jogo representam cerca de 1,8 km no rio. "
 			+ "Quantos metros a mais o trecho do Solimões representa no rio?"
 		),
-		"options": ["10 m", "200 m", "1.000 m"],
+		"options": ["10 m", "360 m", "1.800 m"],
 		"correct": 1,
-		"wrong": "A diferença no jogo é 30 − 20 = 10 m. Isso é um quinto de 50 m. Quanto é um quinto de 1.000 m?",
-		"right": "30 − 20 = 10 m no jogo. Pela escala do Atlas, 1.000 ÷ 5 = 200 m. O trecho do Solimões representa cerca de 200 m a mais.",
+		"wrong": "A diferença no jogo é 30 − 20 = 10 m. Isso é um quinto de 50 m. Quanto é um quinto de 1.800 m?",
+		"right": "30 − 20 = 10 m no jogo. Pela escala do Atlas, 1.800 ÷ 5 = 360 m. O trecho do Solimões representa cerca de 360 m a mais.",
 	}]
