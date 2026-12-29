@@ -19,6 +19,8 @@ const SURVEY: String = "survey"
 const LIGHT_ENCONTRO: String = "light_encontro"
 const CAREIRO_FAIR: String = "careiro_fair"
 const LIGHT_CAREIRO: String = "light_careiro"
+const NOVO_FISH: String = "novo_fish"
+const LIGHT_NOVO: String = "light_novo"
 
 const PROMPTS: Dictionary[String, String] = {
 	TALK: "Conversar",
@@ -34,18 +36,22 @@ const PROMPTS: Dictionary[String, String] = {
 	LIGHT_ENCONTRO: "Acender o farol",
 	CAREIRO_FAIR: "Planejar o abastecimento",
 	LIGHT_CAREIRO: "Acender o farol",
+	NOVO_FISH: "Medir o peixe",
+	LIGHT_NOVO: "Acender o farol",
 }
 
 
 static func available(
 	spot: Vector2, aboard: bool, chapter: ManausChapter = null, travel: RiverTravel = null,
 	encontro: EncontroChapter = null, encontro_lit: bool = false, careiro: CareiroChapter = null,
-	careiro_lit: bool = false
+	careiro_lit: bool = false, novo: NovoAiraoChapter = null, novo_lit: bool = false
 ) -> String:
 	if aboard:
 		if travel == null or spot.distance_to(WorldLayout.BOAT_DOCK) <= WorldLayout.DOCK_RANGE:
 			return DISEMBARK
 		if encontro_lit and WorldLayout.at_careiro_dock(spot):
+			return DISEMBARK
+		if careiro_lit and WorldLayout.at_novo_dock(spot):
 			return DISEMBARK
 		var at_confluence: bool = WorldLayout.at_confluence(spot)
 		if encontro_lit:
@@ -59,6 +65,16 @@ static func available(
 		if not encontro.heard_guardian:
 			return GUARDIAN
 		return LIGHT_ENCONTRO if encontro.survey_done else SURVEY
+	if careiro_lit and WorldLayout.NOVO_DECK.has_point(spot):
+		if spot.distance_to(WorldLayout.NOVO_LANDING) <= WorldLayout.EMBARK_RANGE:
+			return EMBARK
+		if novo != null and novo.arrived and not novo.fish_done \
+				and spot.distance_to(WorldLayout.NOVO_FISH) <= NovoAiraoChapter.FISH_REACH:
+			return NOVO_FISH
+		if novo != null and novo.fish_done and not novo_lit \
+				and spot.distance_to(NovoAiraoChapter.LIGHTHOUSE_SPOT) <= NovoAiraoChapter.LIGHT_REACH:
+			return LIGHT_NOVO
+		return NONE
 	if encontro_lit and WorldLayout.CAREIRO_DECK.has_point(spot):
 		if spot.distance_to(WorldLayout.CAREIRO_LANDING) <= WorldLayout.EMBARK_RANGE:
 			return EMBARK

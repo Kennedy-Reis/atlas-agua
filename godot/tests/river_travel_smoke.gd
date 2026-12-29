@@ -148,8 +148,8 @@ static func run(host: SmokeTest) -> void:
 	await _turn(host, atan2(to_port.x, to_port.y))
 	await _sail_to_x(host, WorldLayout.BOAT_DOCK.x + 3.0, 112)
 	host._expect(game.hud.action_text().begins_with("Desembarcar"), "the pier offers disembarkation on return")
-	GuidanceSmoke.check(host, "Desembarque em Manaus",
-		["cais do Porto Flutuante", "escolha Desembarcar"], "Porto Flutuante", WorldLayout.BOAT_DOCK)
+	GuidanceSmoke.check(host, "Navegue até Novo Airão",
+		["rio acima", "Anavilhanas", "143 km"], "Novo Airão", WorldLayout.NOVO_DOCK)
 	host._press_key(KEY_E)
 	await host._frames(10)
 	host._expect(not game.state.aboard and game.player.is_on_floor()
@@ -157,8 +157,8 @@ static func run(host: SmokeTest) -> void:
 		"disembarking restores walking on the pier")
 	host._expect(boat.spot().is_equal_approx(WorldLayout.BOAT_DOCK)
 		and game.store.read().river_travel.is_complete(), "the boat is moored and crossing progress survives")
-	GuidanceSmoke.check(host, "Explore a orla de Manaus",
-		["Farol de Careiro aceso", "explore a pé a orla de Manaus"], "Orla de Manaus")
+	GuidanceSmoke.check(host, "Embarque rumo a Novo Airão",
+		["rio acima", "Rio Negro"], "Atracadouro", WorldLayout.CAREIRO_LANDING)
 	host._expect(game.state.expedition.story.encontro_lit, "returning to Manaus keeps the second lighthouse lit")
 	await _check_legacy_slot(host)
 
@@ -296,9 +296,9 @@ static func _check_careiro_route(host: SmokeTest) -> void:
 	host._press_key(KEY_E)
 	host._expect(game.state.is_sailing() and game.base.boat.spot().is_equal_approx(WorldLayout.CAREIRO_DOCK),
 		"boarding from Careiro resumes steering at the local berth")
-	GuidanceSmoke.check(host, "Volte ao Porto Flutuante",
-		["a oeste de Careiro", "Encontro das Águas", "Porto Flutuante em Manaus"],
-		"Porto Flutuante", WorldLayout.BOAT_DOCK)
+	GuidanceSmoke.check(host, "Navegue até Novo Airão",
+		["rio acima", "Anavilhanas", "143 km"],
+		"Novo Airão", WorldLayout.NOVO_DOCK)
 
 
 static func _check_careiro_fair(host: SmokeTest) -> void:
@@ -344,16 +344,16 @@ static func _check_careiro_fair(host: SmokeTest) -> void:
 		"lighting Careiro saves the third lighthouse and pays once")
 	await _reload_first_slot(host)
 	game = host._game
-	GuidanceSmoke.check(host, "Reembarque em Careiro",
-		["Volte pela passarela", "atracadouro de Careiro", "Embarcar para retornar a Manaus"],
-		"Atracadouro de Careiro", WorldLayout.CAREIRO_LANDING)
+	GuidanceSmoke.check(host, "Embarque rumo a Novo Airão",
+		["atracadouro de Careiro", "rio acima", "Rio Negro"],
+		"Atracadouro", WorldLayout.CAREIRO_LANDING)
 	host._expect(game.base.careiro.is_lit(), "reload keeps the Careiro lighthouse lit")
 	await host._place(WorldLayout.CAREIRO_FAIR + Vector2(0, 1.5), PI)
 	host._press_key(KEY_E)
 	host._expect(game.state.careiro.fair_done and game.player.spot().distance_to(WorldLayout.CAREIRO_FAIR) < 3.0
 		and game.state.expedition.coins == saved.expedition.coins
 		and game.state.expedition.respect == saved.expedition.respect and game.mode == Game.Mode.WALKING
-		and host._has_label(game.hud.expedition_strip, "Reembarque em Careiro"),
+		and host._has_label(game.hud.expedition_strip, "Embarque rumo a Novo Airão"),
 		"reload keeps the feira pose and milestone, and interacting again cannot pay again")
 	await host._hold(&"move_back", 4.2)
 	await host._frames(15)
