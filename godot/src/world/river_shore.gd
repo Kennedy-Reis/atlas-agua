@@ -34,7 +34,13 @@ static func _bank(
 		if not city_segment:
 			_strip(mesh, a, b, inland, Vector2(6, 45), Vector2(0, 3), GRASS)
 			_strip(mesh, a, b, inland, Vector2(45, 230), Vector2(3, 9), GRASS.darkened(0.14))
-		if inland < 0.0 and a.x < 237.0:
+		if city_segment:
+			# Central Manaus already has its market, port, house rows and
+			# street trees on flat ground. Shore houses and forest here sat
+			# on the missing bank slope, crowding the opening and leaving
+			# trunks floating above the pavement.
+			pass
+		elif inland < 0.0 and a.x < 237.0:
 			_settlement(mesh, a, b, rng)
 			_forest(mesh, a, b, inland, 24.0, rng)
 		else:
