@@ -17,6 +17,7 @@ const MEASURE: String = "measure"
 const GUARDIAN: String = "guardian"
 const SURVEY: String = "survey"
 const LIGHT_ENCONTRO: String = "light_encontro"
+const CAREIRO_FAIR: String = "careiro_fair"
 
 const PROMPTS: Dictionary[String, String] = {
 	TALK: "Conversar",
@@ -30,15 +31,18 @@ const PROMPTS: Dictionary[String, String] = {
 	GUARDIAN: "Ouvir a Cobra Grande",
 	SURVEY: "Medir entre as boias",
 	LIGHT_ENCONTRO: "Acender o farol",
+	CAREIRO_FAIR: "Planejar o abastecimento",
 }
 
 
 static func available(
 	spot: Vector2, aboard: bool, chapter: ManausChapter = null, travel: RiverTravel = null,
-	encontro: EncontroChapter = null, encontro_lit: bool = false
+	encontro: EncontroChapter = null, encontro_lit: bool = false, careiro: CareiroChapter = null
 ) -> String:
 	if aboard:
 		if travel == null or spot.distance_to(WorldLayout.BOAT_DOCK) <= WorldLayout.DOCK_RANGE:
+			return DISEMBARK
+		if encontro_lit and WorldLayout.at_careiro_dock(spot):
 			return DISEMBARK
 		var at_confluence: bool = WorldLayout.at_confluence(spot)
 		if encontro_lit:
@@ -52,6 +56,13 @@ static func available(
 		if not encontro.heard_guardian:
 			return GUARDIAN
 		return LIGHT_ENCONTRO if encontro.survey_done else SURVEY
+	if encontro_lit and WorldLayout.CAREIRO_DECK.has_point(spot):
+		if spot.distance_to(WorldLayout.CAREIRO_LANDING) <= WorldLayout.EMBARK_RANGE:
+			return EMBARK
+		if careiro != null and careiro.arrived and not careiro.fair_done \
+				and spot.distance_to(WorldLayout.CAREIRO_FAIR) <= CareiroChapter.FAIR_REACH:
+			return CAREIRO_FAIR
+		return NONE
 	var at_boarding: bool = spot.distance_to(WorldLayout.PIER_SPOT_2D) <= WorldLayout.EMBARK_RANGE
 	if travel != null and at_boarding:
 		return EMBARK

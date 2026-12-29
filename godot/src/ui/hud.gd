@@ -6,11 +6,13 @@ extends Control
 
 signal pause_requested
 signal action_requested
+signal radio_requested
 
 const EDGE: float = 12.0
 const TOP_ROW: float = 100.0
 const STRIP_TOP: float = 56.0
 const ACTION_FONT: int = 22
+const WIDE_NOTICE_WIDTH: float = 1136.0
 
 var touch: TouchControls = TouchControls.new()
 var minimap: Minimap = Minimap.new()
@@ -22,8 +24,11 @@ var _place: Label
 var _place_panel: PanelContainer
 var _action: TouchButton
 var _pause: TouchButton
+var _radio: TouchButton
+var _radio_icon: HudIcon
 var _notice: Label
 var _notice_left: float = 0.0
+var _notice_low: bool = false
 
 
 func _ready() -> void:
@@ -65,6 +70,20 @@ func _ready() -> void:
 		Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_KEEP_SIZE, roundi(EDGE)
 	)
 	_pause.activated.connect(pause_requested.emit)
+
+	_radio = _corner_button("", Vector2(UiKit.TOUCH_HEIGHT, UiKit.TOUCH_HEIGHT))
+	_radio.name = "BoatRadio"
+	_radio.focus_mode = Control.FOCUS_ALL
+	UiKit.hud_button(_radio)
+	_radio.set_anchors_and_offsets_preset(
+		Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_KEEP_SIZE, roundi(EDGE)
+	)
+	_radio.position.x -= UiKit.TOUCH_HEIGHT + 8.0
+	_radio_icon = HudIcon.new(HudIcon.Kind.RADIO_OFF, UiKit.HUD_TEXT)
+	_radio.add_child(_radio_icon)
+	_radio_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 21)
+	_radio.activated.connect(radio_requested.emit)
+	_radio.hide()
 
 	minimap.size = Minimap.SIZE
 	add_child(minimap)
@@ -112,6 +131,15 @@ func set_place(text: String) -> void:
 		_fit_place()
 
 
+func set_radio(aboard: bool, station: String, enabled: bool) -> void:
+	_radio.visible = aboard
+	var caption: String = "Rádio do barco: %s. Trocar estação" % station
+	_radio.tooltip_text = caption
+	_radio.accessibility_name = caption
+	_radio_icon.kind = HudIcon.Kind.RADIO if enabled else HudIcon.Kind.RADIO_OFF
+	_radio_icon.tint = UiKit.HUD_ACCENT if enabled else UiKit.HUD_TEXT
+
+
 ## An empty text hides the button.
 func set_action(text: String) -> void:
 	_action.visible = text != ""
@@ -127,9 +155,11 @@ func action_text() -> String:
 	return _action.text if _action.visible else ""
 
 
-func notify_player(text: String, seconds: float = 4.0) -> void:
+func notify_player(text: String, seconds: float = 4.0, low: bool = false) -> void:
 	_notice.text = text
 	_notice_left = seconds
+	_notice_low = low
+	_fit_notice()
 	notice_panel.show()
 
 
@@ -156,10 +186,12 @@ func _fit_place() -> void:
 
 
 func _fit_notice() -> void:
-	var width: float = minf(380.0, size.x - EDGE * 2.0)
-	var top: float = STRIP_TOP + expedition_strip.size.y + EDGE
-	if (size.x + width) * 0.5 + EDGE > size.x - EDGE - Minimap.SIZE.x:
-		top = maxf(top, TOP_ROW + Minimap.SIZE.y + EDGE)
+	var font: Font = _notice.get_theme_font("font")
+	var text_width: float = font.get_string_size(_notice.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.HUD_SMALL).x
+	var width: float = minf(text_width + 26.0, minf(380.0, size.x - EDGE * 2.0))
+	var top: float = _notice_top(width)
+	if _notice_low and size.x >= WIDE_NOTICE_WIDTH:
+		top = size.y - 160.0
 	notice_panel.offset_left = -width * 0.5
 	notice_panel.offset_right = width * 0.5
 	notice_panel.offset_top = top
@@ -169,9 +201,18 @@ func _fit_notice() -> void:
 
 func _fit_diagnostics() -> void:
 	var top: float = notice_panel.position.y
-	if notice_panel.visible:
+	if _notice_low and size.x >= WIDE_NOTICE_WIDTH:
+		top = _notice_top(diagnostics.size.x)
+	elif notice_panel.visible:
 		top += notice_panel.size.y + 12.0
 	diagnostics.position = Vector2((size.x - diagnostics.size.x) * 0.5, top)
+
+
+func _notice_top(width: float) -> float:
+	var top: float = STRIP_TOP + expedition_strip.size.y + EDGE
+	if (size.x + width) * 0.5 + EDGE > size.x - EDGE - Minimap.SIZE.x:
+		top = maxf(top, TOP_ROW + Minimap.SIZE.y + EDGE)
+	return top
 
 
 ## Sizes the action button to its wrapped label, inside the screen.

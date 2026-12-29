@@ -1,3 +1,4 @@
+class_name CaptureViews
 extends SceneTree
 ## Saves pictures of the main views, for reviewing the scene without a device.
 ## Needs a display, or a virtual one:
@@ -14,6 +15,7 @@ extends SceneTree
 ## Add `-- --boat` for the regional boat redesign views.
 ## Add `-- --camera-water` for the sailing camera and river surface views.
 ## Add `-- --cobra-grande` for the guardian, survey and lighthouse views.
+## Add `-- --careiro` for the Careiro and boat-life views.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -48,13 +50,21 @@ func _run() -> void:
 	var boat_views: bool = OS.get_cmdline_user_args().has("--boat")
 	var camera_water_views: bool = OS.get_cmdline_user_args().has("--camera-water")
 	var cobra_views: bool = OS.get_cmdline_user_args().has("--cobra-grande")
-	if ui_views or river_views or boat_views or camera_water_views or cobra_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
+	var careiro_views: bool = OS.get_cmdline_user_args().has("--careiro")
+	if ui_views or river_views or boat_views or camera_water_views or cobra_views or careiro_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
 		root.size = Vector2i(1152, 648)
 	if ui_views:
 		_seed_story()
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
+	if careiro_views:
+		await CareiroCapture.run(self)
+		_clear_saves()
+		_game.queue_free()
+		await _frames(3)
+		quit(1 if _failures > 0 else 0)
+		return
 	if cobra_views:
 		await _cobra_grande_views()
 		_clear_saves()

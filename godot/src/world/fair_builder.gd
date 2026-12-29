@@ -17,9 +17,9 @@ static func steps(builder: MeshBuilder, parent: Node3D) -> Array[Callable]:
 	return list
 
 
-static func stall(builder: MeshBuilder, rect: Rect2, index: int) -> void:
+static func stall(builder: MeshBuilder, rect: Rect2, index: int, height: float = 0.0) -> void:
 	var middle: Vector2 = rect.get_center()
-	builder.frame = Transform3D(Basis.IDENTITY, Vector3(middle.x, 0, middle.y))
+	builder.frame = Transform3D(Basis.IDENTITY, Vector3(middle.x, height, middle.y))
 	var width: float = rect.size.x
 	var depth: float = rect.size.y
 	builder.box(Vector3.ZERO, Vector3(width, 0.85, depth), Palette.WOOD)

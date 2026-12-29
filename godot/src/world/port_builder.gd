@@ -97,7 +97,7 @@ static func boat_name(parent: Node3D) -> void:
 		var out: float = 2.36 if turn == 0 else -2.36
 		parent.add_child(
 			SignLabel.create(
-				MeshBuilder.facing(Vector3(3.6, 0.95, out), turn),
-				"RIO NEGRO", 0.42, Palette.BOAT_BLUE
+				MeshBuilder.facing(Vector3(1.3, 1.54, out), turn),
+				"COMANDANTE KENNEDY", 0.33, Palette.BOAT_BLUE
 			)
 		)

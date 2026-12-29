@@ -50,7 +50,7 @@ static func run(expect: Callable) -> void:
 	chapter = EncontroChapter.from_dict({"surveyDone": true})
 	expect.call(chapter.heard_guardian and chapter.survey_done, "a saved survey implies the guardian was heard")
 	var survey: Dictionary = EncontroChapter.survey_questions()[0]
-	expect.call(survey["options"][survey["correct"]] == "200 m" and "um quinto" in survey["wrong"],
+	expect.call(survey["options"][survey["correct"]] == "360 m" and "um quinto" in survey["wrong"],
 		"the survey converts the 10 m difference and explains a retry")
 	expect.call(EncontroChapter.NEGRO_SURVEY[0].distance_to(EncontroChapter.NEGRO_SURVEY[1]) == 20.0
 		and EncontroChapter.SOLIMOES_SURVEY[0].distance_to(EncontroChapter.SOLIMOES_SURVEY[1]) == 30.0,

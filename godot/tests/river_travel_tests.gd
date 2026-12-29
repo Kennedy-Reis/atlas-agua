@@ -47,8 +47,8 @@ static func run(expect: Callable) -> void:
 		"arrival keeps an already completed scale exercise")
 
 	var scale: Dictionary = RiverTravel.scale_questions()[0]
-	expect.call(scale["options"][scale["correct"]] == "4 km", "200 game metres represent about 4 km")
-	expect.call("50 m" in scale["wrong"] and "4 km" in scale["right"],
+	expect.call(scale["options"][scale["correct"]] == "7,2 km", "200 game metres represent about 7.2 km")
+	expect.call("50 m" in scale["wrong"] and "7,2 km" in scale["right"],
 		"scale feedback explains the conversion")
 	var temperature: Dictionary = RiverTravel.temperature_questions()[0]
 	expect.call(temperature["options"][temperature["correct"]] == "1 °C", "29 and 28 differ by 1 °C")
@@ -72,6 +72,33 @@ static func run(expect: Callable) -> void:
 	restored = SaveState.from_dict(slot.to_dict())
 	expect.call(restored.position == WorldLayout.BOAT_CENTER and restored.river_travel.arrived,
 		"an unsafe boat pose returns to port with progress intact")
+	slot.position = Vector3(608, WorldLayout.WATER_Y, 72)
+	restored = SaveState.from_dict(slot.to_dict())
+	expect.call(restored.position == WorldLayout.BOAT_CENTER,
+		"an old save cannot start beyond the confluence before both lighthouses")
+	slot.expedition.story.encontro_lit = true
+	var pre_careiro: Dictionary = slot.to_dict()
+	pre_careiro.erase("careiroChapter")
+	restored = SaveState.from_dict(pre_careiro)
+	expect.call(restored.position == slot.position and not restored.careiro.arrived,
+		"the lit lighthouse opens the new reach and a missing arrival flag starts clean")
+	expect.call(not CareiroChapter.from_dict({"arrived": 1}).arrived,
+		"a wrongly typed arrival flag starts clean")
+	var careiro: CareiroChapter = CareiroChapter.from_dict({"arrived": true, "fairDone": "true"})
+	expect.call(careiro.arrived and not careiro.fair_done, "a malformed feira flag preserves the arrival")
+	careiro = CareiroChapter.from_dict({"fairDone": true})
+	expect.call(careiro.arrived and careiro.fair_done, "a saved feira milestone implies prior arrival")
+	careiro = CareiroChapter.new()
+	var fair_expedition: ExpeditionState = ExpeditionState.new()
+	fair_expedition.story.encontro_lit = true
+	expect.call(not careiro.complete_fair(fair_expedition), "the feira cannot pay before arrival")
+	careiro.arrived = true
+	var before_coins: float = fair_expedition.coins
+	var before_respect: float = fair_expedition.respect
+	expect.call(careiro.complete_fair(fair_expedition) and not careiro.complete_fair(fair_expedition)
+		and fair_expedition.coins == before_coins + CareiroChapter.REWARD_COINS
+		and fair_expedition.respect == before_respect + CareiroChapter.REWARD_RESPECT
+		and not fair_expedition.story.careiro_lit, "the feira milestone pays once and leaves its lighthouse dark")
 
 	var expedition: ExpeditionState = ExpeditionState.new()
 	var crossing: RiverTravel = RiverTravel.from_dict({"departed": true, "arrived": true})

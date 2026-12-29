@@ -23,6 +23,7 @@ var question: ChapterQuestionPanel = ChapterQuestionPanel.new()
 var title: TitlePanel = TitlePanel.new()
 var menu: MenuPanel = MenuPanel.new()
 var diagnostics: DiagnosticsOverlay = hud.diagnostics
+var radio: BoatRadio = BoatRadio.new()
 
 var _stories: StorySlots
 var _new_story_band: String = GradeBands.DEFAULT_BAND
@@ -44,6 +45,7 @@ var _landmark_new: bool = false
 func _ready() -> void:
 	_stories = StorySlots.new(store)
 	state = _stories.load_initial()
+	add_child(radio)
 	_build_interface()
 	_connect_signals()
 	get_viewport().size_changed.connect(_fit_screen)
@@ -165,6 +167,8 @@ func run_action() -> void:
 			_ask_encontro_survey()
 		Interactions.LIGHT_ENCONTRO:
 			_light_encontro()
+		Interactions.CAREIRO_FAIR:
+			_ask(Interactions.CAREIRO_FAIR, "Feira de Careiro", "", CareiroChapter.fair_questions())
 		Interactions.EMBARK:
 			_set_aboard(true)
 		Interactions.DISEMBARK:
@@ -231,6 +235,7 @@ func _connect_signals() -> void:
 	hud.touch.camera_dragged.connect(player.camera.drag)
 	hud.pause_requested.connect(_set_mode.bind(Mode.PAUSED))
 	hud.action_requested.connect(run_action)
+	hud.radio_requested.connect(_cycle_radio)
 	dialog.accepted.connect(_on_dialog_accepted)
 	dialog.closed.connect(_on_dialog_closed)
 	challenge.attempted.connect(save)
@@ -254,6 +259,7 @@ func _set_mode(new_mode: Mode) -> void:
 	player.controls_enabled = walking
 	player.touch_input = Vector2.ZERO
 	hud.set_active(walking)
+	_sync_radio()
 	dialog.visible = mode == Mode.DIALOG
 	challenge.visible = mode == Mode.CHALLENGE
 	question.visible = mode == Mode.QUESTION
@@ -286,16 +292,15 @@ func _update_action() -> void:
 	var travel: RiverTravel = state.river_travel if story.manaus_lit else null
 	var sailing: bool = state.is_sailing()
 	var spot: Vector2 = base.boat.spot() if sailing else player.spot()
-	_action = Interactions.available(spot, state.aboard, state.chapter, travel, state.encontro, story.encontro_lit)
+	_action = Interactions.available(
+		spot, state.aboard, state.chapter, travel, state.encontro, story.encontro_lit, state.careiro
+	)
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(spot, state.aboard))
 	hud.minimap.track(spot, player.facing_yaw(), sailing)
 	var river_objective: String = ""
-	if story.encontro_lit and not story.careiro_lit:
-		river_objective = "Próximo capítulo: Careiro da Várzea"
-		hud.minimap.set_objective(EncontroChapter.CAREIRO_ROUTE_HINT, true)
-	elif story.encontro_lit:
-		hud.minimap.set_objective(Vector2.ZERO, false)
+	if story.encontro_lit:
+		river_objective = _careiro_objective(spot, sailing)
 	elif sailing:
 		river_objective = "Navegue até o Encontro das Águas"
 		if travel.arrived and WorldLayout.at_confluence(spot):
@@ -315,9 +320,32 @@ func _update_action() -> void:
 	hud.expedition_strip.refresh(state.expedition, state.chapter, river_objective)
 
 
+func _careiro_objective(spot: Vector2, sailing: bool) -> String:
+	if state.careiro.fair_done:
+		hud.minimap.set_objective(Vector2.ZERO, false)
+		return "Abastecimento concluído"
+	if not sailing and WorldLayout.CAREIRO_DECK.has_point(spot):
+		hud.minimap.set_objective(WorldLayout.CAREIRO_FAIR, true)
+		return "Planeje o abastecimento" if _action == Interactions.CAREIRO_FAIR else "Visite a feira de Careiro"
+	if sailing:
+		hud.minimap.set_objective(WorldLayout.CAREIRO_DOCK, true)
+		if WorldLayout.at_careiro_dock(spot):
+			return "Desembarque em Careiro"
+		return "Navegue até Careiro da Várzea"
+	hud.minimap.set_objective(WorldLayout.PIER_SPOT_2D, true)
+	return "Embarque rumo a Careiro"
+
+
 func _check_river_arrival() -> void:
-	if state.is_sailing() and not state.expedition.story.encontro_lit and not state.river_travel.arrived \
-			and WorldLayout.at_confluence(base.boat.spot()):
+	if not state.is_sailing():
+		return
+	var spot: Vector2 = base.boat.spot()
+	if state.expedition.story.encontro_lit:
+		if not state.careiro.arrived and WorldLayout.at_careiro_dock(spot):
+			state.careiro.arrived = true
+			hud.notify_player(CareiroChapter.ARRIVAL_TEXT, 10.0, true)
+			save()
+	elif not state.river_travel.arrived and WorldLayout.at_confluence(spot):
 		state.river_travel.arrived = true
 		hud.notify_player("Você chegou ao Encontro das Águas!", 5.0)
 		save()
@@ -393,6 +421,11 @@ func _on_question_completed(choices: Array[int]) -> void:
 		Interactions.SURVEY:
 			state.encontro.record_survey(state.river_travel, state.expedition)
 			hud.notify_player("Distâncias registradas no Atlas.")
+		Interactions.CAREIRO_FAIR:
+			if state.careiro.complete_fair(state.expedition):
+				hud.notify_player("Abastecimento planejado! R$ %d e %d de respeito." % [
+					CareiroChapter.REWARD_COINS, CareiroChapter.REWARD_RESPECT
+				], 7.0)
 	_question_kind = ""
 	_update_action()
 	save()
@@ -401,6 +434,7 @@ func _on_question_completed(choices: Array[int]) -> void:
 func _light_encontro() -> void:
 	if not state.encontro.light(state.river_travel, state.expedition):
 		return
+	base.boat.careiro_open = true
 	_show_lighthouse()
 	_update_action()
 	hud.notify_player("O Farol do Encontro está aceso! R$ %d e %d de respeito." % [
@@ -449,6 +483,9 @@ func _place_player() -> void:
 	if sailing:
 		state.river_travel.departed = true
 	var boat_spot: Vector2 = Vector2(state.position.x, state.position.z) if sailing else WorldLayout.BOAT_DOCK
+	if not sailing and WorldLayout.CAREIRO_DECK.has_point(Vector2(state.position.x, state.position.z)):
+		boat_spot = WorldLayout.CAREIRO_DOCK
+	base.boat.careiro_open = state.expedition.story.encontro_lit
 	base.boat.restore(boat_spot, state.yaw if sailing else WorldLayout.BOAT_DOCK_YAW)
 	base.boat.set_aboard(state.aboard, sailing)
 	player.boat = base.boat if sailing else null
@@ -456,6 +493,7 @@ func _place_player() -> void:
 	player.teleport(base.boat.helm_position() if sailing else state.position, state.yaw)
 	crowd.set_open_chunks(streamer.ready_chunks(), player.spot(), true)
 	_show_lighthouse()
+	_sync_radio()
 
 
 func _apply_story() -> void:
@@ -467,25 +505,50 @@ func _apply_story() -> void:
 
 
 func _set_aboard(aboard: bool) -> void:
+	var at_careiro: bool = state.expedition.story.encontro_lit and (
+		WorldLayout.CAREIRO_DECK.has_point(player.spot())
+		or (state.is_sailing() and WorldLayout.at_careiro_dock(base.boat.spot()))
+	)
 	state.aboard = aboard
 	var notice: String
 	if state.is_sailing():
 		state.river_travel.departed = true
-		state.position = WorldLayout.BOAT_CENTER
+		var dock: Vector2 = WorldLayout.CAREIRO_DOCK if at_careiro else WorldLayout.BOAT_DOCK
+		state.position = Vector3(dock.x, WorldLayout.WATER_Y, dock.y)
 		state.yaw = WorldLayout.BOAT_DOCK_YAW
 		notice = "Avance para navegar. Use os lados para virar."
 	elif aboard:
 		state.position = WorldLayout.DECK_SPOT
 		state.yaw = WorldLayout.BOAT_DOCK_YAW
 		notice = "Bem-vindo a bordo!"
+	elif at_careiro:
+		var landing: Vector2 = WorldLayout.CAREIRO_LANDING
+		state.position = Vector3(landing.x, WorldLayout.CAREIRO_DECK_Y, landing.y)
+		state.yaw = PI
+		state.careiro.arrived = true
+		notice = CareiroChapter.ARRIVAL_TEXT
 	else:
 		state.position = WorldLayout.PIER_SPOT
 		state.yaw = PI
 		notice = "De volta ao porto."
 	_place_player()
 	_update_action()
-	hud.notify_player(notice, 5.0 if state.is_sailing() else 2.5)
+	hud.notify_player(notice, 10.0 if at_careiro and not aboard else 5.0 if state.is_sailing() else 2.5, at_careiro and not aboard)
 	save()
+
+
+func _cycle_radio() -> void:
+	if mode == Mode.WALKING and state.aboard:
+		radio.cycle()
+		_sync_radio()
+		hud.notify_player("Rádio: " + radio.station_name(), 2.5)
+
+
+func _sync_radio() -> void:
+	if not is_node_ready():
+		return
+	radio.set_audible(mode == Mode.WALKING and state.aboard)
+	hud.set_radio(state.aboard, radio.station_name(), radio.station != RadioLoops.Station.OFF)
 
 
 func _show_lighthouse() -> void:

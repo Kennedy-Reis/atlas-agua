@@ -6,6 +6,9 @@ extends RefCounted
 static func run(host: SmokeTest) -> void:
 	print("River travel")
 	var game: Game = host._game
+	var radio_button: TouchButton = host._button(game.hud, "BoatRadio") as TouchButton
+	host._expect(not radio_button.visible and game.radio.station == RadioLoops.Station.OFF,
+		"the radio starts off and its control is hidden on land")
 	await host._place(WorldLayout.PIER_SPOT_2D, 0.0)
 	host._expect(game.hud.action_text().begins_with("Embarcar"), "the lit chapter offers departure at the pier")
 	host._expect(game.hud.minimap._objective == WorldLayout.BOAT_DOCK, "gold diamond marks the boat")
@@ -14,6 +17,22 @@ static func run(host: SmokeTest) -> void:
 	var boat: RiverBoat = game.base.boat
 	host._expect(game.state.is_sailing() and game.state.river_travel.departed, "boarding enables sailing")
 	host._expect(game.hud.minimap._objective == WorldLayout.ARRIVAL, "gold diamond marks the confluence")
+	var passengers: BoatPassengers = boat.passengers
+	var lookout: Figure = passengers.get_node("BowLookout0")
+	var walker: Figure = passengers.get_node("DeckWalker0")
+	var swing: Node3D = passengers.get_node("SwingingHammock0")
+	var sleeping: Figure = swing.get_node("RestingPassenger")
+	var bow_before: Vector3 = lookout.global_position
+	var walker_before: float = walker.position.x
+	var swing_before: float = swing.rotation.x
+	var hull_name: bool = false
+	for label: Label3D in boat.find_children("*", "Label3D", true, false):
+		hull_name = hull_name or label.text == "COMANDANTE KENNEDY"
+	host._expect(hull_name and sleeping != null
+		and passengers.has_node("BowLookout1") and passengers.has_node("DeckWalker1")
+		and passengers.has_node("SwingingHammock1/RestingPassenger"),
+		"the named boat carries two resting, two walking and two bow passengers")
+	await _check_radio(host, radio_button)
 	var screen: Rect2 = host.root.get_visible_rect()
 	var stick: Vector2 = Vector2(150, screen.size.y - 150)
 	var diagonal: Vector2 = Vector2(16, -62)
@@ -24,6 +43,10 @@ static func run(host: SmokeTest) -> void:
 	await host._frames(3)
 	host._expect(boat.position.x > WorldLayout.BOAT_DOCK.x and boat.heading < WorldLayout.BOAT_DOCK_YAW,
 		"the joystick moves and steers the boat")
+	host._expect(not lookout.global_position.is_equal_approx(bow_before)
+		and not is_equal_approx(walker_before, walker.position.x)
+		and not is_equal_approx(swing_before, swing.rotation.x),
+		"the passengers ride with the hull while walkers and hammocks animate")
 	await _turn(host, WorldLayout.BOAT_DOCK_YAW)
 	await _sail_to_x(host, 104.0, 18)
 	host._expect(boat.position.x >= 104.0 and game.player.position.is_equal_approx(boat.helm_position()),
@@ -42,7 +65,8 @@ static func run(host: SmokeTest) -> void:
 	host._expect("trechos de 50 m" in game.question.feedback_text() and not game.state.river_travel.scale_done,
 		"a scale mistake explains the proportion and allows a retry")
 	_answer(host, 1)
-	host._expect(game.state.river_travel.scale_done and game.state.expedition.coins == coins,
+	host._expect(game.state.river_travel.scale_done and game.state.expedition.coins == coins
+		and "7,2 km" in game.question.feedback_text(),
 		"the correct scale answer is recorded without a premature reward")
 	host._press_key(KEY_E)
 	host._expect(game.state.is_sailing() and game.hud.action_text().is_empty(),
@@ -67,6 +91,8 @@ static func run(host: SmokeTest) -> void:
 	boat = game.base.boat
 	host._button(game.title, "Play").pressed.emit()
 	await host._until_built()
+	host._expect(game.radio.station == RadioLoops.Station.OFF and game.radio.stream == null,
+		"a fresh game session reloads with the radio off")
 	host._expect(game.state.is_sailing() and midriver.distance_to(boat.spot()) < 0.1
 		and is_equal_approx(heading, boat.heading), "reload resumes the crossing at the saved pose")
 	host._expect(game.state.river_travel.scale_done and not game.state.river_travel.arrived
@@ -98,9 +124,12 @@ static func run(host: SmokeTest) -> void:
 	host._expect(game.state.expedition.coins == saved.expedition.coins + EncontroChapter.REWARD_COINS
 		and game.state.expedition.respect == saved.expedition.respect + EncontroChapter.REWARD_RESPECT,
 		"measuring temperature again pays neither reward again")
+	await _check_careiro_route(host)
+	game = host._game
+	boat = game.base.boat
 	var to_port: Vector2 = WorldLayout.BOAT_DOCK - boat.spot()
 	await _turn(host, atan2(to_port.x, to_port.y))
-	await _sail_to_x(host, WorldLayout.BOAT_DOCK.x + 3.0, 88)
+	await _sail_to_x(host, WorldLayout.BOAT_DOCK.x + 3.0, 112)
 	host._expect(game.hud.action_text().begins_with("Desembarcar"), "the pier offers disembarkation on return")
 	host._press_key(KEY_E)
 	await host._frames(10)
@@ -109,9 +138,9 @@ static func run(host: SmokeTest) -> void:
 		"disembarking restores walking on the pier")
 	host._expect(boat.spot().is_equal_approx(WorldLayout.BOAT_DOCK)
 		and game.store.read().river_travel.is_complete(), "the boat is moored and crossing progress survives")
-	host._expect(host._has_label(game.hud.expedition_strip, "Próximo capítulo: Careiro da Várzea")
-		and game.hud.minimap._objective == EncontroChapter.CAREIRO_ROUTE_HINT
-		and game.state.expedition.story.encontro_lit, "disembarking keeps the next chapter objective")
+	host._expect(host._has_label(game.hud.expedition_strip, "Abastecimento concluído")
+		and not game.hud.minimap._has_objective and game.state.expedition.story.encontro_lit,
+		"returning to Manaus keeps the completed milestone")
 	await _check_legacy_slot(host)
 
 
@@ -154,9 +183,129 @@ static func _check_guardian(host: SmokeTest) -> void:
 		and saved.expedition.respect == respect + EncontroChapter.REWARD_RESPECT,
 		"lighting the second lighthouse saves one chapter reward")
 	host._expect(game.base.encontro.is_lit(), "the confluence beacon lights immediately")
-	host._expect(host._has_label(game.hud.expedition_strip, "Próximo capítulo: Careiro da Várzea")
-		and game.hud.minimap._has_objective and game.hud.minimap._objective == EncontroChapter.CAREIRO_ROUTE_HINT,
+	host._expect(host._has_label(game.hud.expedition_strip, "Navegue até Careiro da Várzea")
+		and game.hud.minimap._has_objective and game.hud.minimap._objective == WorldLayout.CAREIRO_DOCK,
 		"the objective and map point toward Careiro da Várzea")
+
+
+static func _check_radio(host: SmokeTest, button: TouchButton) -> void:
+	var game: Game = host._game
+	host._expect(button.is_visible_in_tree() and button.size.x >= UiKit.TOUCH_HEIGHT
+		and button.size.y >= UiKit.TOUCH_HEIGHT and "Desligado" in button.accessibility_name,
+		"the radio has an 80-unit touch target and a Portuguese name when off")
+	var original_size: Vector2i = host.root.size
+	host.root.size = Game.PORTRAIT_BASE
+	await host._frames(8)
+	var rect: Rect2 = button.get_global_rect()
+	host._expect(host.root.get_visible_rect().encloses(rect)
+		and not rect.intersects(game.hud.expedition_strip.get_global_rect())
+		and not rect.intersects(game.hud.minimap.get_global_rect())
+		and not rect.intersects(game.hud._pause.get_global_rect()),
+		"the radio clears the expedition strip, pause button and minimap in portrait")
+	host.root.size = original_size
+	await host._frames(8)
+	var clip_lengths: Array[int] = []
+	for station: String in ["Forró", "Sertanejo", "Boi-bumbá"]:
+		var center: Vector2 = button.get_global_rect().get_center()
+		host._finger(1, center, true)
+		host._finger(1, center, false)
+		var stream: AudioStreamWAV = game.radio.stream as AudioStreamWAV
+		host._expect(game.radio.station_name() == station and station in button.tooltip_text
+			and station in button.accessibility_name and stream != null and game.radio.playing,
+			"touch selects the %s station and starts playback" % station)
+		if stream != null:
+			var pcm: PackedByteArray = stream.data
+			clip_lengths.append(pcm.size())
+			var peak: int = 0
+			for i: int in range(0, pcm.size(), 16):
+				peak = maxi(peak, absi(pcm.decode_s16(i)))
+			host._expect(stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and stream.loop_end * 2 == pcm.size()
+				and peak > 2000 and peak < 32767
+				and pcm.decode_s16(0) == 0 and pcm.decode_s16(pcm.size() - 2) == 0,
+				"%s has a non-clipping loop with a silent seam" % station)
+	host._expect(clip_lengths.size() == 3 and clip_lengths[0] != clip_lengths[1]
+		and clip_lengths[1] != clip_lengths[2] and clip_lengths[2] != clip_lengths[0],
+		"the three station loops run at distinct tempos")
+	host._press_key(KEY_ESCAPE)
+	host._expect(not button.is_visible_in_tree() and game.radio.stream_paused, "pausing suspends the boat radio")
+	host._press_key(KEY_ESCAPE)
+	host._expect(not game.radio.stream_paused, "resuming unpauses the selected station")
+	button.activated.emit()
+	host._expect(game.radio.station == RadioLoops.Station.OFF and not game.radio.playing
+		and game.radio.stream == null, "cycling past boi-bumbá switches the radio off")
+	host._game.hud.clear_notice()
+
+
+static func _check_careiro_route(host: SmokeTest) -> void:
+	await _turn(host, WorldLayout.BOAT_DOCK_YAW)
+	await _sail_to_x(host, 608.0, 20)
+	var game: Game = host._game
+	var before: Vector2 = game.base.boat.spot()
+	var heading: float = game.base.boat.heading
+	host._expect(before.x > WorldLayout.ARRIVAL.x + 38.0 and not game.state.careiro.arrived,
+		"steering continues beyond the old river limit after the lighthouse")
+	await _reload_first_slot(host)
+	game = host._game
+	host._expect(game.state.is_sailing() and before.distance_to(game.base.boat.spot()) < 0.1
+		and is_equal_approx(heading, game.base.boat.heading)
+		and game.hud.minimap._objective == WorldLayout.CAREIRO_DOCK,
+		"reload keeps the Careiro crossing pose and objective")
+	var to_dock: Vector2 = WorldLayout.CAREIRO_DOCK - game.base.boat.spot()
+	await _turn(host, atan2(to_dock.x, to_dock.y))
+	await _sail_to_x(host, WorldLayout.CAREIRO_DOCK.x, 13)
+	host._expect(game.store.read().careiro.arrived
+		and game.hud.action_text().begins_with("Desembarcar")
+		and host._has_label(game.hud, CareiroChapter.ARRIVAL_TEXT),
+		"the approach saves arrival, explains the location, and offers disembarkation")
+	host._press_key(KEY_E)
+	await host._frames(10)
+	host._expect(not game.state.aboard and game.player.is_on_floor()
+		and game.player.spot().is_equal_approx(WorldLayout.CAREIRO_LANDING)
+		and game.hud.minimap._objective == WorldLayout.CAREIRO_FAIR,
+		"the landing is walkable and the map guides the player to the feira")
+	await _reload_first_slot(host)
+	game = host._game
+	host._expect(game.state.careiro.arrived and game.hud.action_text().begins_with("Embarcar")
+		and game.base.boat.spot().is_equal_approx(WorldLayout.CAREIRO_DOCK),
+		"reloading on the landing restores the moored boat")
+	await _check_careiro_fair(host)
+	game = host._game
+	host._press_key(KEY_E)
+	host._expect(game.state.is_sailing() and game.base.boat.spot().is_equal_approx(WorldLayout.CAREIRO_DOCK),
+		"boarding from Careiro resumes steering at the local berth")
+
+
+static func _check_careiro_fair(host: SmokeTest) -> void:
+	var game: Game = host._game
+	var coins: float = game.state.expedition.coins
+	var respect: float = game.state.expedition.respect
+	await host._hold(&"move_forward", 4.3)
+	await host._frames(15)
+	host._expect(game.player.is_on_floor() and game.hud.action_text().begins_with("Planejar o abastecimento"),
+		"walking the boardwalk reaches the supply stall")
+	host._press_key(KEY_E)
+	host._expect(game.mode == Game.Mode.QUESTION and host._has_label(game.question, "Feira de Careiro"),
+		"the feira opens the supply-run problem")
+	_answer(host, 0)
+	host._expect("subtraia 3 − 1" in game.question.feedback_text() and game.mode == Game.Mode.QUESTION
+		and not game.state.careiro.fair_done and game.state.expedition.coins == coins,
+		"a wrong answer explains relative velocity and allows a retry without penalty")
+	_answer(host, 1)
+	var saved: SaveState = game.store.read()
+	host._expect(saved.careiro.fair_done and saved.expedition.coins == coins + CareiroChapter.REWARD_COINS
+		and saved.expedition.respect == respect + CareiroChapter.REWARD_RESPECT
+		and saved.expedition.story.lit_count() == 2 and not saved.expedition.story.careiro_lit,
+		"the feira saves its reward without lighting a third lighthouse")
+	await _reload_first_slot(host)
+	game = host._game
+	host._press_key(KEY_E)
+	host._expect(game.state.careiro.fair_done and game.player.spot().distance_to(WorldLayout.CAREIRO_FAIR) < 3.0
+		and game.state.expedition.coins == saved.expedition.coins
+		and game.state.expedition.respect == saved.expedition.respect and game.mode == Game.Mode.WALKING
+		and host._has_label(game.hud.expedition_strip, "Abastecimento concluído"),
+		"reload keeps the feira pose and milestone, and interacting again cannot pay again")
+	await host._hold(&"move_back", 4.2)
+	await host._frames(15)
 
 
 static func _reload_first_slot(host: SmokeTest) -> void:
@@ -187,6 +336,7 @@ static func _check_legacy_slot(host: SmokeTest) -> void:
 	var old_data: Dictionary = old_state.to_dict()
 	old_data.erase("riverTravel")
 	old_data.erase("encontroChapter")
+	old_data.erase("careiroChapter")
 	var old_file: FileAccess = FileAccess.open(game.store.slot_path(2), FileAccess.WRITE)
 	old_file.store_string(JSON.stringify({"state": old_data, "updatedAt": 0}))
 	old_file.close()
@@ -198,13 +348,15 @@ static func _check_legacy_slot(host: SmokeTest) -> void:
 	host._expect(game.state.expedition.collected_page_ids == ["manaus_page"]
 		and not game.state.river_travel.departed
 		and not game.state.encontro.heard_guardian and not game.state.encontro.survey_done
+		and not game.state.careiro.arrived and not game.state.careiro.fair_done and not game.base.boat.careiro_open
 		and host._has_label(game.hud.expedition_strip, "Embarque no Porto Flutuante"),
 		"a pre-crossing second slot keeps its page and starts its own chapter")
 	await _reload_first_slot(host)
 	game = host._game
 	host._expect(game.state.river_travel.is_complete() and game.state.river_travel.reward_paid
-		and game.state.encontro.survey_done and game.state.expedition.story.encontro_lit and game.base.encontro.is_lit(),
-		"switching slots preserves the completed crossing and the lit lighthouse")
+		and game.state.encontro.survey_done and game.state.expedition.story.encontro_lit and game.base.encontro.is_lit()
+		and game.state.careiro.arrived and game.state.careiro.fair_done and game.base.boat.careiro_open,
+		"switching slots preserves the completed crossing, lit lighthouse and feira milestone")
 
 
 static func _turn(host: SmokeTest, heading: float) -> void:

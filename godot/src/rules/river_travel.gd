@@ -62,20 +62,19 @@ static func from_dict(data: Dictionary) -> RiverTravel:
 	return travel
 
 
-## The real distance from Porto Flutuante to Encontro das Águas is approximately
-## 10 km and needs maintainer confirmation. The 500 m route is a game distance.
+## The declared Atlas scale is approximately 36:1 in real-to-game metres.
 static func scale_questions() -> Array[Dictionary]:
 	return [{
 		"title": "A escala da travessia",
 		"question": (
-			"Do Porto Flutuante ao Encontro das Águas são cerca de 10 km no rio e 500 m no jogo. "
-			+ "Na escala do Atlas, cada 50 m navegados no jogo representam cerca de 1 km no rio. "
+			"Do Porto Flutuante ao Encontro das Águas são cerca de 18 km no rio e 500 m no jogo, uma distância cerca de 36 vezes menor. "
+			+ "Na escala do Atlas, cada 50 m navegados no jogo representam cerca de 1,8 km no rio. "
 			+ "Se você navegar 200 m no jogo, quantos quilômetros isso representa no rio?"
 		),
-		"options": ["2 km", "4 km", "10 km"],
+		"options": ["1,8 km", "7,2 km", "18 km"],
 		"correct": 1,
-		"wrong": "Divida 200 m em trechos de 50 m. Cada trecho representa cerca de 1 km no rio.",
-		"right": "200 ÷ 50 = 4. São quatro trechos de 50 m, cerca de 4 km no rio.",
+		"wrong": "Divida 200 m em trechos de 50 m. Cada trecho representa cerca de 1,8 km no rio.",
+		"right": "200 ÷ 50 = 4. São quatro trechos de 50 m, 4 × 1,8 = 7,2 km, aproximadamente.",
 	}]
 
 

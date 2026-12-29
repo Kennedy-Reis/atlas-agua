@@ -13,6 +13,8 @@ const HELM: Vector3 = Vector3(1.8, PortBuilder.FLOOR, 0.7)
 const EXPLORE_FADE: float = 0.72
 
 var heading: float = WorldLayout.BOAT_DOCK_YAW
+var careiro_open: bool = false
+var passengers: BoatPassengers = BoatPassengers.new()
 var _speed: float = 0.0
 var _visual: Node3D
 var _parts: Dictionary[String, MeshInstance3D] = {}
@@ -26,6 +28,8 @@ func _ready() -> void:
 	_visual.name = "Visual"
 	add_child(_visual)
 	_parts = BoatBuilder.build(_visual)
+	passengers.name = "Passengers"
+	_visual.add_child(passengers)
 	for part_name: String in ["Roof", "UpperDeck"]:
 		var material: StandardMaterial3D = MeshBuilder.paint().duplicate()
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -49,6 +53,7 @@ func _process(delta: float) -> void:
 	_visual.rotation.x = sin(_time * 0.7) * 0.012 + lean
 	_visual.rotation.z = sin(_time * 0.53 + 1.3) * 0.006
 	_visual.position.y = sin(_time * 0.9) * 0.035
+	passengers.animate(delta, _time)
 	for part_name: String in ["Roof", "UpperDeck"]:
 		var material: StandardMaterial3D = _parts[part_name].material_override
 		var alpha: float = move_toward(material.albedo_color.a, 1.0 - _fade_target, delta * 2.2)
@@ -93,12 +98,12 @@ func steer(input: Vector2, delta: float) -> void:
 	var before: Vector2 = spot()
 	var turn: float = wrapf(heading - input.x * TURN_RATE * delta, -PI, PI)
 	# A turning hull can slide away from a bank to make room for its bow.
-	before = WorldLayout.keep_boat_in_channel(before, turn)
+	before = WorldLayout.keep_boat_in_channel(before, turn, careiro_open)
 	var forward: Vector2 = Vector2(sin(turn), cos(turn))
 	var throttle: float = -input.y
 	var limit: float = SPEED if throttle >= 0.0 else REVERSE_SPEED
 	_speed = move_toward(_speed, throttle * limit, ACCELERATION * delta)
-	var moved: Vector2 = WorldLayout.keep_boat_in_channel(before + forward * _speed * delta, turn)
+	var moved: Vector2 = WorldLayout.keep_boat_in_channel(before + forward * _speed * delta, turn, careiro_open)
 	_speed = (moved - before).dot(forward) / delta
 	_set_pose(moved, turn)
 

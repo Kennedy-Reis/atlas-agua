@@ -16,11 +16,12 @@ var _phase: float = 0.0
 var _swing: float = 0.0
 
 
-func _init(look: FigureBuilder.Look) -> void:
+func _init(look: FigureBuilder.Look, floor_shadow: bool = true) -> void:
 	_body = _part(FigureBuilder.body(look), Vector3.ZERO)
 	for x: float in [-0.11, 0.11]:
 		_legs.append(_part(FigureBuilder.leg(look), Vector3(x, 0.78, 0)))
-	_shadow = _part(_shadow_disc(), Vector3(0, 0.06, 0))
+	if floor_shadow:
+		_shadow = _part(_shadow_disc(), Vector3(0, 0.06, 0))
 
 
 func animate(delta: float, speed: float) -> void:
@@ -44,8 +45,10 @@ func set_animated(value: bool) -> void:
 
 
 func set_draw_distance(distance: float) -> void:
-	for part: MeshInstance3D in [_body, _legs[0], _legs[1], _shadow]:
+	for part: MeshInstance3D in [_body, _legs[0], _legs[1]]:
 		part.visibility_range_end = distance
+	if _shadow != null:
+		_shadow.visibility_range_end = distance
 
 
 static func _shadow_disc() -> ArrayMesh:

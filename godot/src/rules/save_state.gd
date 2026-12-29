@@ -22,6 +22,7 @@ var expedition: ExpeditionState = ExpeditionState.new()
 var chapter: ManausChapter = ManausChapter.new()
 var river_travel: RiverTravel = RiverTravel.new()
 var encontro: EncontroChapter = EncontroChapter.new()
+var careiro: CareiroChapter = CareiroChapter.new()
 
 
 func is_sailing() -> bool:
@@ -44,6 +45,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		"manausChapter": chapter.to_dict(),
 		"riverTravel": river_travel.to_dict(),
 		"encontroChapter": encontro.to_dict(),
+		"careiroChapter": careiro.to_dict(),
 	}
 
 
@@ -70,6 +72,7 @@ static func from_dict(data: Dictionary) -> SaveState:
 	)
 	state.river_travel = RiverTravel.from_dict(JsonRead.dict(data, "riverTravel"))
 	state.encontro = EncontroChapter.from_dict(JsonRead.dict(data, "encontroChapter"))
+	state.careiro = CareiroChapter.from_dict(JsonRead.dict(data, "careiroChapter"))
 	state._read_place(data)
 	return state
 
@@ -87,7 +90,9 @@ func _read_place(data: Dictionary) -> void:
 		yaw = WorldLayout.BOAT_DOCK_YAW
 		var heading: float = wrapf(JsonRead.number(data, "yaw", yaw), -PI, PI)
 		if river_travel.departed and spot.is_finite() \
-				and spot.distance_squared_to(WorldLayout.keep_boat_in_channel(spot, heading)) <= 0.000001:
+				and spot.distance_squared_to(WorldLayout.keep_boat_in_channel(
+					spot, heading, expedition.story.encontro_lit
+				)) <= 0.000001:
 			position = Vector3(spot.x, WorldLayout.WATER_Y, spot.y)
 			yaw = heading
 		return
@@ -96,5 +101,9 @@ func _read_place(data: Dictionary) -> void:
 		return
 	if not WorldLayout.is_walkable(spot):
 		return
+	if WorldLayout.CAREIRO_DECK.has_point(spot):
+		if not expedition.story.encontro_lit:
+			return
+		careiro.arrived = true
 	position = Vector3(spot.x, WorldLayout.height_at(spot), spot.y)
 	yaw = JsonRead.number(data, "yaw", WorldLayout.SPAWN_YAW)
