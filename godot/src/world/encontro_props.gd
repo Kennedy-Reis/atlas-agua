@@ -7,7 +7,6 @@ const DEEP_JADE: Color = Color("24685f")
 const SAND: Color = Color("e2c488")
 const LENS_GLOW: Color = Color("ffd680")
 const SIDES: int = 14
-const GUARDIAN_ANCHOR: Vector3 = Vector3(548, 0, 83)
 const SPINE: Array[Vector3] = [
 	Vector3(31, -2.3, -6), Vector3(27, -1.45, -6), Vector3(23, -0.5, -3),
 	Vector3(18, -0.2, 1), Vector3(13, -0.65, -0.5), Vector3(10, -0.7, -5),
@@ -30,7 +29,7 @@ func _ready() -> void:
 	_build_buoys(builder, EncontroChapter.SOLIMOES_SURVEY, Color("ffac5b"))
 	add_child(builder.instance("SurveyAndLighthouse"))
 	_guardian.name = "CobraGrande"
-	_guardian.position = GUARDIAN_ANCHOR
+	_guardian.position = Vector3(EncontroChapter.GUARDIAN_SPOT.x, 0, EncontroChapter.GUARDIAN_SPOT.y)
 	_build_guardian()
 	add_child(_guardian)
 	set_progress(false, false)

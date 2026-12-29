@@ -12,15 +12,21 @@ static func run(expect: Callable) -> void:
 		"measured": false,
 		"reward_paid": false,
 	}, "missing travel data starts a new crossing")
-	expect.call(travel.objective_text().contains("Embarque"), "crossing starts at the port")
+	var encontro: EncontroChapter = EncontroChapter.new()
+	expect.call(travel.objective(WorldLayout.PIER_SPOT_2D, false, encontro).short_text.contains("Embarque"),
+		"crossing starts at the port")
 	travel.departed = true
-	expect.call(travel.objective_text().contains("Navegue"), "departure leads to navigation")
+	expect.call(travel.objective(WorldLayout.BOAT_DOCK, true, encontro).short_text.contains("Navegue"),
+		"departure leads to navigation")
 	travel.arrived = true
-	expect.call(travel.objective_text().contains("escala"), "arrival prompts an unfinished scale exercise")
+	expect.call(travel.objective(WorldLayout.ARRIVAL, true, encontro).short_text.contains("escala"),
+		"arrival prompts an unfinished scale exercise")
 	travel.scale_done = true
-	expect.call(travel.objective_text().contains("Meça"), "scale completion leads to measurement")
+	expect.call(travel.objective(WorldLayout.ARRIVAL, true, encontro).short_text.contains("Meça"),
+		"scale completion leads to measurement")
 	travel.measured = true
-	expect.call(travel.objective_text().contains("Cobra Grande"), "measurement leads to the guardian")
+	expect.call(travel.objective(WorldLayout.ARRIVAL, true, encontro).short_text.contains("Cobra Grande"),
+		"measurement leads to the guardian")
 	travel.reward_paid = true
 	var saved: Dictionary = travel.to_dict()
 	var data: Variant = JSON.parse_string(JSON.stringify(saved))
@@ -40,10 +46,11 @@ static func run(expect: Callable) -> void:
 			"wrongly typed travel flag falls back independently: %s" % field)
 
 	var mid_crossing: RiverTravel = RiverTravel.from_dict({"departed": true, "scale_done": true})
-	expect.call(mid_crossing.scale_done and mid_crossing.objective_text().contains("Navegue"),
+	expect.call(mid_crossing.scale_done
+		and mid_crossing.objective(WorldLayout.BOAT_DOCK, true, encontro).short_text.contains("Navegue"),
 		"solving the scale during the crossing still leads to arrival")
 	mid_crossing.arrived = true
-	expect.call(mid_crossing.objective_text().contains("Meça"),
+	expect.call(mid_crossing.objective(WorldLayout.ARRIVAL, true, encontro).short_text.contains("Meça"),
 		"arrival keeps an already completed scale exercise")
 
 	var scale: Dictionary = RiverTravel.scale_questions()[0]

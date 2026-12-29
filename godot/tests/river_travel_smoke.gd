@@ -11,12 +11,17 @@ static func run(host: SmokeTest) -> void:
 		"the radio starts off and its control is hidden on land")
 	await host._place(WorldLayout.PIER_SPOT_2D, 0.0)
 	host._expect(game.hud.action_text().begins_with("Embarcar"), "the lit chapter offers departure at the pier")
-	host._expect(game.hud.minimap._objective == WorldLayout.BOAT_DOCK, "gold diamond marks the boat")
+	GuidanceSmoke.check(host, "Embarque no Porto Flutuante",
+		["prancha de embarque", "em Manaus", "Embarcar para assumir o leme"],
+		"Porto Flutuante", WorldLayout.PIER_SPOT_2D)
 	host._press_key(KEY_E)
 	await host._frames(5)
 	var boat: RiverBoat = game.base.boat
 	host._expect(game.state.is_sailing() and game.state.river_travel.departed, "boarding enables sailing")
-	host._expect(game.hud.minimap._objective == WorldLayout.ARRIVAL, "gold diamond marks the confluence")
+	GuidanceSmoke.check(host, "Navegue até o Encontro das Águas",
+		["a leste do Porto Flutuante", "Aproxime o barco", "o Negro e o Solimões se encontram"],
+		"Encontro das Águas", WorldLayout.ARRIVAL)
+	var outbound_distance: int = game.hud.expedition_strip._last_distance
 	var passengers: BoatPassengers = boat.passengers
 	var lookout: Figure = passengers.get_node("BowLookout0")
 	var walker: Figure = passengers.get_node("DeckWalker0")
@@ -51,6 +56,8 @@ static func run(host: SmokeTest) -> void:
 	await _sail_to_x(host, 104.0, 18)
 	host._expect(boat.position.x >= 104.0 and game.player.position.is_equal_approx(boat.helm_position()),
 		"keyboard sails east along the shore with the player at the helm")
+	host._expect(game.hud.expedition_strip._last_distance < outbound_distance
+		and game.hud.minimap._objective_bearing.x > 0.0, "sailing east updates the distance and edge arrow")
 	var camera_offset: float = absf(wrapf(
 		game.player.camera.yaw - boat.heading - PI, -PI, PI))
 	host._expect(camera_offset > 0.35 and camera_offset < 0.8,
@@ -99,8 +106,17 @@ static func run(host: SmokeTest) -> void:
 		and game.hud.minimap._objective == WorldLayout.ARRIVAL, "reload keeps the scale answer and outbound objective")
 	await _sail_to_x(host, WorldLayout.ARRIVAL.x, 49)
 	host._expect(game.state.river_travel.arrived, "sailing east reaches the Encontro das Águas")
-	host._expect(host._has_label(game.hud.expedition_strip, "Meça a temperatura dos rios")
-		and game.hud.minimap._objective == WorldLayout.ARRIVAL, "the confluence objective leads to measurement")
+	# Also check the arrival guidance for players who have yet to open the Atlas.
+	game.state.river_travel.scale_done = false
+	game._update_action()
+	GuidanceSmoke.check(host, "Resolva a escala no Atlas",
+		["junto à faixa das duas águas", "Abrir o Atlas", "converter a distância"],
+		"Encontro das Águas", WorldLayout.ARRIVAL)
+	game.state.river_travel.scale_done = true
+	game._update_action()
+	GuidanceSmoke.check(host, "Meça a temperatura dos rios",
+		["onde o Negro encontra o Solimões", "Medir os rios", "termômetro"],
+		"Encontro das Águas", WorldLayout.ARRIVAL)
 	host._expect(game.hud.action_text().begins_with("Medir os rios"), "both rivers can be measured at the confluence")
 	host._press_key(KEY_E)
 	_answer(host, 1)
@@ -109,8 +125,9 @@ static func run(host: SmokeTest) -> void:
 	_choose(host, 0)
 	host._expect("mito" in game.question.feedback_text(), "the measured difference puts the myth in context")
 	host._button(game.question, "Next").pressed.emit()
-	host._expect(host._has_label(game.hud.expedition_strip, "Ouça a Cobra Grande")
-		and game.hud.minimap._objective == WorldLayout.ARRIVAL, "the HUD and map guide the guardian encounter")
+	GuidanceSmoke.check(host, "Ouça a Cobra Grande",
+		["no Encontro das Águas", "perto das boias", "Ouvir a Cobra Grande"],
+		"Cobra Grande", EncontroChapter.GUARDIAN_SPOT)
 	var saved: SaveState = game.store.read()
 	host._expect(saved.river_travel.is_complete() and saved.river_travel.reward_paid
 		and saved.expedition.coins == coins + RiverTravel.REWARD_COINS
@@ -131,6 +148,8 @@ static func run(host: SmokeTest) -> void:
 	await _turn(host, atan2(to_port.x, to_port.y))
 	await _sail_to_x(host, WorldLayout.BOAT_DOCK.x + 3.0, 112)
 	host._expect(game.hud.action_text().begins_with("Desembarcar"), "the pier offers disembarkation on return")
+	GuidanceSmoke.check(host, "Desembarque em Manaus",
+		["cais do Porto Flutuante", "escolha Desembarcar"], "Porto Flutuante", WorldLayout.BOAT_DOCK)
 	host._press_key(KEY_E)
 	await host._frames(10)
 	host._expect(not game.state.aboard and game.player.is_on_floor()
@@ -138,9 +157,9 @@ static func run(host: SmokeTest) -> void:
 		"disembarking restores walking on the pier")
 	host._expect(boat.spot().is_equal_approx(WorldLayout.BOAT_DOCK)
 		and game.store.read().river_travel.is_complete(), "the boat is moored and crossing progress survives")
-	host._expect(host._has_label(game.hud.expedition_strip, "Abastecimento concluído")
-		and not game.hud.minimap._has_objective and game.state.expedition.story.encontro_lit,
-		"returning to Manaus keeps the completed milestone")
+	GuidanceSmoke.check(host, "Explore a orla de Manaus",
+		["abastecimento planejado em Careiro", "explore a pé a orla de Manaus"], "Orla de Manaus")
+	host._expect(game.state.expedition.story.encontro_lit, "returning to Manaus keeps the second lighthouse lit")
 	await _check_legacy_slot(host)
 
 
@@ -168,7 +187,10 @@ static func _check_guardian(host: SmokeTest) -> void:
 	await _reload_first_slot(host)
 	game = host._game
 	host._expect(game.hud.action_text().begins_with("Medir entre as boias")
-		and game.hud.minimap._objective == WorldLayout.ARRIVAL, "reload resumes the survey at the confluence")
+		and game.hud.minimap._objective == EncontroChapter.SURVEY_SPOT, "reload resumes the survey at the confluence")
+	GuidanceSmoke.check(host, "Meça entre as boias",
+		["boias do Negro e do Solimões", "Medir entre as boias", "escala do Atlas"],
+		"Boias dos dois rios", EncontroChapter.SURVEY_SPOT)
 	host._press_key(KEY_E)
 	_answer(host, 1)
 	host._expect(game.store.read().encontro.survey_done and not game.state.expedition.story.encontro_lit,
@@ -176,6 +198,9 @@ static func _check_guardian(host: SmokeTest) -> void:
 	await _reload_first_slot(host)
 	game = host._game
 	host._expect(game.hud.action_text().begins_with("Acender o farol"), "reload resumes at the lighthouse action")
+	GuidanceSmoke.check(host, "Acenda o Farol do Encontro",
+		["a bordo junto às boias", "Acender o farol", "na margem"],
+		"Farol do Encontro", EncontroChapter.SURVEY_SPOT)
 	host._press_key(KEY_E)
 	var saved: SaveState = game.store.read()
 	host._expect(saved.expedition.story.encontro_lit and saved.expedition.story.lit_count() == 2
@@ -183,9 +208,9 @@ static func _check_guardian(host: SmokeTest) -> void:
 		and saved.expedition.respect == respect + EncontroChapter.REWARD_RESPECT,
 		"lighting the second lighthouse saves one chapter reward")
 	host._expect(game.base.encontro.is_lit(), "the confluence beacon lights immediately")
-	host._expect(host._has_label(game.hud.expedition_strip, "Navegue até Careiro da Várzea")
-		and game.hud.minimap._has_objective and game.hud.minimap._objective == WorldLayout.CAREIRO_DOCK,
-		"the objective and map point toward Careiro da Várzea")
+	GuidanceSmoke.check(host, "Navegue até Careiro da Várzea",
+		["a leste do Encontro das Águas", "atracadouro de madeira", "palafitas"],
+		"Careiro da Várzea", WorldLayout.CAREIRO_DOCK)
 
 
 static func _check_radio(host: SmokeTest, button: TouchButton) -> void:
@@ -257,6 +282,9 @@ static func _check_careiro_route(host: SmokeTest) -> void:
 		and game.hud.action_text().begins_with("Desembarcar")
 		and host._has_label(game.hud, CareiroChapter.ARRIVAL_TEXT),
 		"the approach saves arrival, explains the location, and offers disembarkation")
+	GuidanceSmoke.check(host, "Desembarque em Careiro",
+		["atracadouro de Careiro da Várzea", "junto às palafitas", "escolha Desembarcar"],
+		"Atracadouro de Careiro", WorldLayout.CAREIRO_DOCK)
 	host._press_key(KEY_E)
 	await host._frames(10)
 	host._expect(not game.state.aboard and game.player.is_on_floor()
@@ -273,14 +301,23 @@ static func _check_careiro_route(host: SmokeTest) -> void:
 	host._press_key(KEY_E)
 	host._expect(game.state.is_sailing() and game.base.boat.spot().is_equal_approx(WorldLayout.CAREIRO_DOCK),
 		"boarding from Careiro resumes steering at the local berth")
+	GuidanceSmoke.check(host, "Volte ao Porto Flutuante",
+		["a oeste de Careiro", "Encontro das Águas", "Porto Flutuante em Manaus"],
+		"Porto Flutuante", WorldLayout.BOAT_DOCK)
 
 
 static func _check_careiro_fair(host: SmokeTest) -> void:
 	var game: Game = host._game
 	var coins: float = game.state.expedition.coins
 	var respect: float = game.state.expedition.respect
+	GuidanceSmoke.check(host, "Planeje o abastecimento na feira",
+		["pela passarela", "barracas da Feira de Careiro", "Planejar o abastecimento"],
+		"Feira de Careiro", WorldLayout.CAREIRO_FAIR)
+	var walked_distance: int = game.hud.expedition_strip._last_distance
 	await host._hold(&"move_forward", 4.3)
 	await host._frames(15)
+	host._expect(game.hud.expedition_strip._last_distance < walked_distance,
+		"walking the passarela updates distance to the feira")
 	host._expect(game.player.is_on_floor() and game.hud.action_text().begins_with("Planejar o abastecimento"),
 		"walking the boardwalk reaches the supply stall")
 	host._press_key(KEY_E)
@@ -298,11 +335,14 @@ static func _check_careiro_fair(host: SmokeTest) -> void:
 		"the feira saves its reward without lighting a third lighthouse")
 	await _reload_first_slot(host)
 	game = host._game
+	GuidanceSmoke.check(host, "Reembarque em Careiro",
+		["Volte pela passarela", "atracadouro de Careiro", "Embarcar para retornar a Manaus"],
+		"Atracadouro de Careiro", WorldLayout.CAREIRO_LANDING)
 	host._press_key(KEY_E)
 	host._expect(game.state.careiro.fair_done and game.player.spot().distance_to(WorldLayout.CAREIRO_FAIR) < 3.0
 		and game.state.expedition.coins == saved.expedition.coins
 		and game.state.expedition.respect == saved.expedition.respect and game.mode == Game.Mode.WALKING
-		and host._has_label(game.hud.expedition_strip, "Abastecimento concluído"),
+		and host._has_label(game.hud.expedition_strip, "Reembarque em Careiro"),
 		"reload keeps the feira pose and milestone, and interacting again cannot pay again")
 	await host._hold(&"move_back", 4.2)
 	await host._frames(15)
@@ -351,6 +391,12 @@ static func _check_legacy_slot(host: SmokeTest) -> void:
 		and not game.state.careiro.arrived and not game.state.careiro.fair_done and not game.base.boat.careiro_open
 		and host._has_label(game.hud.expedition_strip, "Embarque no Porto Flutuante"),
 		"a pre-crossing second slot keeps its page and starts its own chapter")
+	game.state.expedition.story.encontro_lit = true
+	game._update_action()
+	GuidanceSmoke.check(host, "Embarque rumo a Careiro",
+		["prancha de embarque", "Porto Flutuante, em Manaus", "Embarcar para partir rumo a Careiro"],
+		"Porto Flutuante", WorldLayout.PIER_SPOT_2D)
+	game.state.expedition.story.encontro_lit = false
 	await _reload_first_slot(host)
 	game = host._game
 	host._expect(game.state.river_travel.is_complete() and game.state.river_travel.reward_paid

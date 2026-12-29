@@ -5,6 +5,27 @@ extends RefCounted
 const REWARD_COINS: int = 40
 const REWARD_RESPECT: int = 30
 
+static var _board: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Embarque no Porto Flutuante",
+	"Vá até a prancha de embarque no cais do Porto Flutuante, em Manaus. Escolha Embarcar para assumir o leme.",
+	"Porto Flutuante", WorldLayout.PIER_SPOT_2D
+)
+static var _sail: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Navegue até o Encontro das Águas",
+	"Avance e vire para seguir rio abaixo, a leste do Porto Flutuante. Aproxime o barco da faixa onde o Negro e o Solimões se encontram.",
+	"Encontro das Águas", WorldLayout.ARRIVAL
+)
+static var _scale: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Resolva a escala no Atlas",
+	"No barco, junto à faixa das duas águas, escolha Abrir o Atlas. Use a escala para converter a distância do jogo em quilômetros no rio.",
+	"Encontro das Águas", WorldLayout.ARRIVAL
+)
+static var _temperature: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Meça a temperatura dos rios",
+	"No barco, onde o Negro encontra o Solimões, escolha Medir os rios. Compare as duas temperaturas no termômetro.",
+	"Encontro das Águas", WorldLayout.ARRIVAL
+)
+
 var departed: bool = false
 var arrived: bool = false
 var scale_done: bool = false
@@ -12,16 +33,16 @@ var measured: bool = false
 var reward_paid: bool = false
 
 
-func objective_text() -> String:
-	if not departed:
-		return "Embarque no Porto Flutuante"
-	if not arrived:
-		return "Navegue até o Encontro das Águas"
+func objective(spot: Vector2, sailing: bool, encontro: EncontroChapter) -> ObjectiveGuidance:
+	if not sailing:
+		return _board
+	if not arrived or not WorldLayout.at_confluence(spot):
+		return _sail
 	if not scale_done:
-		return "Resolva a escala no Atlas"
+		return _scale
 	if not measured:
-		return "Meça a temperatura dos rios"
-	return "Ouça a Cobra Grande"
+		return _temperature
+	return encontro.objective()
 
 
 func is_complete() -> bool:
