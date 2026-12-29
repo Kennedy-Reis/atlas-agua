@@ -117,6 +117,7 @@ func _test_title() -> void:
 	_button(_game.title, "Band1").pressed.emit()
 	_press_key(KEY_ENTER)
 	_expect(_game.mode == Game.Mode.WALKING, "starts the walk")
+	ManausChapterSmoke.check_start_notice(self)
 	var slot: Dictionary = _game.store.read_slot(1)
 	_expect(JsonRead.text(slot, "status", "") == "ready", "new story writes a ready slot")
 	_expect(str(_game.store.read_active_slot_id()) == "1", "new story becomes active")
@@ -132,8 +133,6 @@ func _test_title() -> void:
 	await _frames(10)
 	_expect(before.distance_to(_game.player.position) > 3.0, "the joystick walks")
 
-
-
 func _test_expedition_hud() -> void:
 	print("Expedition HUD")
 	var expedition: ExpeditionState = _game.state.expedition
@@ -148,13 +147,14 @@ func _test_expedition_hud() -> void:
 	await _place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
 	var strip: ExpeditionStrip = _game.hud.expedition_strip
 	_expect(_has_label(strip, "172") and _has_label(strip, "1/4"), "HUD: coin and seal numbers")
-	_expect(_has_label(strip, "2/6") and _has_label(strip, "Abastecimento concluído"), "collapsed HUD: lighthouse number, short objective")
+	_expect(_has_label(strip, "2/6") and _has_label(strip, "Explore a orla de Manaus"), "collapsed HUD: lighthouse number, short objective")
 	_expect(not strip.is_expanded(), "mission panel starts collapsed")
 	var toggle: TouchButton = _button(strip, "MissionToggle") as TouchButton
 	_expect(toggle != null and toggle.size.y >= UiKit.TOUCH_HEIGHT, "toggle keeps touch minimum")
 	toggle.activated.emit(); await _frames(4)
 	_expect(strip.is_expanded(), "mission toggle expands the panel")
-	_expect(_has_label(strip, "História · Careiro da Várzea — Abastecimento concluído\nGuardião Cartógrafo · Selos 1/4 · Faróis 2/6 · R$ 172"), "expanded panel: full mission text")
+	_expect(strip._detail.text.contains("explore a pé a orla de Manaus")
+		and strip._status.text == "Guardião Cartógrafo · Selos 1/4 · Faróis 2/6 · R$ 172", "expanded panel: full mission text")
 	toggle.activated.emit(); await _frames(4)
 	_expect(not strip.is_expanded(), "mission toggle collapses the panel")
 	var original: Vector2i = root.size

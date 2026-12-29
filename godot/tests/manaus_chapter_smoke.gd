@@ -4,9 +4,21 @@ extends RefCounted
 ## gauge, forecast, landmark visits, hold, lighthouse and reload resume.
 
 
+static func check_start_notice(host: SmokeTest) -> void:
+	var hud: Hud = host._game.hud
+	host._expect(hud.notice_panel.visible and hud._notice.text.contains("Dona Raimunda")
+		and hud._notice.text.contains("em frente ao Mercado Adolpho Lisboa")
+		and hud._notice.text.contains("Conversar para receber o Atlas das Águas"),
+		"the opening notice tells the player how to receive the Atlas")
+	GuidanceSmoke.check(host, "Receba o Atlas com Dona Raimunda",
+		["Dona Raimunda", "em frente ao Mercado Adolpho Lisboa", "Conversar para receber o Atlas das Águas"],
+		"Dona Raimunda", WorldLayout.VENDOR)
+
+
 static func run(host: SmokeTest) -> void:
 	var _game: Game = host._game
 	print("Manaus chapter")
+	var strip: ExpeditionStrip = _game.hud.expedition_strip
 	await host._place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
 	host._expect(_game.hud.action_text().begins_with("Conversar"), "chapter starts with a talk")
 	_game.run_action()
@@ -15,20 +27,20 @@ static func run(host: SmokeTest) -> void:
 		_game.dialog.next()
 	host._expect(_game.state.chapter.step == ManausChapter.STEP_GAUGE, "Atlas received, gauge is next")
 	host._expect(_game.state.expedition.story.atlas_received, "Atlas flag is set")
-	host._expect(host._has_label(_game.hud.expedition_strip, "Leia a régua do rio no porto"),
-		"objective points at the gauge")
-	var strip: ExpeditionStrip = _game.hud.expedition_strip
+	GuidanceSmoke.check(host, "Leia a régua do rio no porto",
+		["cais do Porto Flutuante", "Ler a régua", "quanto o rio subiu"],
+		"Régua do rio", ManausChapter.GAUGE_SPOT)
 	strip.show_chips()
 	host._expect(strip.chips_visible(), "metric chips show after a change")
 	strip.advance_idle(ExpeditionStrip.CHIP_HOLD_SECONDS + ExpeditionStrip.CHIP_FADE_SECONDS + 1.0)
 	host._expect(not strip.chips_visible(), "metric chips fade while nothing changes")
 	var coins_before: float = _game.state.expedition.coins
 	_game.state.expedition.coins = 999
-	strip.refresh(_game.state.expedition, _game.state.chapter)
+	_game._update_action()
 	host._expect(strip.chips_visible() and host._has_label(strip, "999"),
 		"a coin change brings the chips back")
 	_game.state.expedition.coins = coins_before
-	strip.refresh(_game.state.expedition, _game.state.chapter)
+	_game._update_action()
 	_game.hud.set_action("Conhecer: Porto Flutuante")
 	for child: Node in _game.hud.find_children("*", "TouchButton", true, false):
 		var action_button: TouchButton = child as TouchButton
@@ -49,6 +61,9 @@ static func run(host: SmokeTest) -> void:
 	host._button(_game.question, "Next").pressed.emit()
 	host._expect(_game.mode == Game.Mode.WALKING, "gauge answer returns to the walk")
 	host._expect(_game.state.chapter.step == ManausChapter.STEP_FORECAST, "forecast is next")
+	GuidanceSmoke.check(host, "Registre a previsão com o guarda",
+		["Guarda do Porto", "régua do rio no cais flutuante", "Registrar previsão"],
+		"Guarda do Porto", ManausChapter.GUARD_SPOT)
 	host._expect(_game.hud.action_text().begins_with("Registrar previsão"), "guard offers the forecast")
 	_game.run_action()
 	await _press_option(host, _game, 0)
@@ -70,6 +85,9 @@ static func run(host: SmokeTest) -> void:
 		"forecast survives reload")
 	for entry: Dictionary in ManausChapter.LANDMARKS:
 		await host._place(entry["spot"] as Vector2, 0.0)
+		var target: String = str(entry["name"])
+		GuidanceSmoke.check(host, "Visite: " + target, [target, str(entry["cue"]), "escolha Conhecer"],
+			target, entry["spot"] as Vector2)
 		host._expect(_game.hud.action_text().begins_with("Conhecer: " + str(entry["name"])),
 			"landmark offers a visit: %s" % entry["id"])
 		_game.run_action()
@@ -82,10 +100,15 @@ static func run(host: SmokeTest) -> void:
 				close_count += 1
 		host._expect(close_count == 1, "landmark dialog has one Fechar: %s" % entry["id"])
 		_game.dialog.next()
+		host._expect(_game.hud.minimap._objective_label.text != target,
+			"the objective moves on after visiting " + target)
 	host._expect(_game.state.chapter.visited_count() == ManausChapter.LANDMARKS.size(),
 		"all landmarks counted")
 	host._expect(_game.state.chapter.step == ManausChapter.STEP_HOLD, "hold is next")
 	await host._place(ManausChapter.HOLD_SPOT, 0.0)
+	GuidanceSmoke.check(host, "Carregue o porão no Porto Flutuante",
+		["caixas no cais do Porto Flutuante", "Carregar o porão", "acender o Farol de Manaus"],
+		"Caixas do porão", ManausChapter.HOLD_SPOT)
 	host._expect(_game.hud.action_text().begins_with("Carregar o porão"), "pier offers the hold")
 	_game.run_action()
 	await _answer_hold(host, _game, true)

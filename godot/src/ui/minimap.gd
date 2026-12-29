@@ -1,10 +1,9 @@
 class_name Minimap
 extends Control
 ## A north-up view of the shared layout. Distant landmarks stay on the rim.
-## Clean-gameplay HUD: coloured pins only, no fixed legend text; the names
-## live in the accessibility name and tooltip.
+## Coloured landmark pins and a single label for the current objective.
 
-const SIZE: Vector2 = Vector2(190, 166)
+const SIZE: Vector2 = Vector2(190, 186)
 const PLOT: Rect2 = Rect2(8, 28, 174, 130)
 const METRE_SCALE: float = 1.5
 const PIN_RADIUS: float = 6.0
@@ -29,6 +28,9 @@ const COLORS: Array[Color] = [Color("8cdbf2"), UiKit.HUD_HINT, Color("f6b3c3"), 
 var _player: Vector2
 var _objective: Vector2
 var _has_objective: bool = false
+var _objective_bearing: Vector2
+var _objective_marker: Control = Control.new()
+var _objective_label: Label = UiKit.label("", 16, UiKit.HUD_ACCENT)
 var _sailing: bool = false
 var _careiro: bool = false
 var _yaw: float
@@ -41,6 +43,18 @@ func _ready() -> void:
 	accessibility_name = tooltip_text
 	_panel.set_border_width_all(1)
 	_panel.border_color = Color(UiKit.HUD_TEXT, 0.32)
+	_objective_marker.mouse_filter = Control.MOUSE_FILTER_PASS
+	_objective_marker.size = Vector2(24, 24)
+	add_child(_objective_marker)
+	_objective_marker.hide()
+	_objective_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_objective_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_objective_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_objective_label.position = Vector2(PLOT.position.x, PLOT.end.y + 2.0)
+	_objective_label.size.x = PLOT.size.x
+	add_child(_objective_label)
+	_objective_label.hide()
 
 
 func track(player: Vector2, yaw: float, sailing: bool = false) -> void:
@@ -53,15 +67,37 @@ func track(player: Vector2, yaw: float, sailing: bool = false) -> void:
 			_careiro = near_careiro
 			tooltip_text = "Mapa: Atracadouro, Feira do Careiro" if _careiro else "Mapa: Porto, Mercado, Teatro, Feira"
 			accessibility_name = tooltip_text
+		_update_objective_marker()
 		queue_redraw()
 
 
-## Gold diamond where the current chapter step happens; hidden when done.
-func set_objective(spot: Vector2, shown: bool) -> void:
-	if _has_objective != shown or (shown and _objective != spot):
-		_objective = spot
-		_has_objective = shown
-		queue_redraw()
+func set_objective(objective: ObjectiveGuidance) -> void:
+	var shown: bool = objective.has_position()
+	var target: String = objective.target_name if shown else ""
+	if _has_objective == shown and _objective == objective.target_position and _objective_label.text == target:
+		return
+	_has_objective = shown
+	_objective = objective.target_position
+	_objective_label.text = target
+	_objective_label.visible = shown
+	_objective_marker.visible = shown
+	_objective_marker.tooltip_text = "Objetivo: " + target if shown else ""
+	_objective_marker.accessibility_name = _objective_marker.tooltip_text
+	var font: Font = _objective_label.get_theme_font("font")
+	var width: float = font.get_string_size(target, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	_objective_label.add_theme_font_size_override("font_size", 16 if width <= PLOT.size.x else 14)
+	_update_objective_marker()
+	queue_redraw()
+
+
+func _update_objective_marker() -> void:
+	_objective_bearing = Vector2.ZERO
+	if not _has_objective:
+		return
+	var at: Vector2 = marker_position(_objective, _player)
+	_objective_marker.position = at - _objective_marker.size * 0.5
+	if not at.is_equal_approx(project(_objective, _player)):
+		_objective_bearing = (_objective - _player).normalized()
 
 
 static func project(spot: Vector2, player: Vector2) -> Vector2:
@@ -115,6 +151,11 @@ func _draw() -> void:
 
 	var pins: Array[Vector2] = CAREIRO_LANDMARKS.values() if _careiro else landmarks.values()
 	var drawn: Array[Vector2] = []
+	var objective_at: Vector2 = _objective_marker.get_rect().get_center()
+	var objective_offset: float = objective_at.distance_to(PLOT.get_center())
+	var close_objective: bool = _has_objective and objective_offset < 19.0
+	if _has_objective:
+		drawn.append(objective_at)
 	for spot: Vector2 in pins:
 		var at: Vector2 = project(spot, _player)
 		if marker_position(spot, _player).is_equal_approx(at):
@@ -126,6 +167,9 @@ func _draw() -> void:
 		if distant:
 			at = _space_rim_marker(at, drawn)
 			drawn.append(at)
+		var clearance: float = 18.0 + objective_offset if close_objective else 14.0
+		if _has_objective and at.distance_to(objective_at) < clearance:
+			continue
 		var color: Color = COLORS[i]
 		var radius: float = 12.0 if at.distance_to(PLOT.get_center()) < 14.0 else PIN_RADIUS
 		draw_circle(at, radius + 2.0, UiKit.HUD_DARK, true, -1.0, true)
@@ -133,17 +177,27 @@ func _draw() -> void:
 		if distant:
 			draw_circle(at, radius - 3.0, UiKit.HUD_DARK, true, -1.0, true)
 
+	var player_scale: float = 0.7 if _has_objective and objective_offset < 24.0 else 1.0
+	_arrow(PLOT.get_center(), direction(_yaw), UiKit.HUD_TEXT, player_scale)
 	if _has_objective:
-		var at: Vector2 = marker_position(_objective, _player)
-		var diamond: PackedVector2Array = PackedVector2Array([
-			at + Vector2(0, -9), at + Vector2(7, 0), at + Vector2(0, 9), at + Vector2(-7, 0),
-		])
-		draw_colored_polygon(diamond, UiKit.HUD_ACCENT)
-		draw_polyline(
-			PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]),
-			UiKit.HUD_DARK, 2.0, true
-		)
-	_arrow(PLOT.get_center(), direction(_yaw), UiKit.HUD_TEXT, 1.0)
+		_draw_objective(objective_at, 12.0 + objective_offset if close_objective else 0.0)
+
+
+func _draw_objective(at: Vector2, ring_radius: float) -> void:
+	if _objective_bearing != Vector2.ZERO:
+		_arrow(at, _objective_bearing, UiKit.HUD_ACCENT, 0.66)
+		return
+	if ring_radius > 0.0:
+		draw_arc(at, ring_radius, 0.0, TAU, 32, UiKit.HUD_DARK, 4.0, true)
+		draw_arc(at, ring_radius, 0.0, TAU, 32, UiKit.HUD_ACCENT, 2.0, true)
+		return
+	var diamond: PackedVector2Array = [
+		at + Vector2.UP * 9.0, at + Vector2.RIGHT * 7.0,
+		at + Vector2.DOWN * 9.0, at + Vector2.LEFT * 7.0,
+	]
+	draw_colored_polygon(diamond, UiKit.HUD_ACCENT)
+	diamond.append(diamond[0])
+	draw_polyline(diamond, UiKit.HUD_DARK, 2.0, true)
 
 
 func _patch(world: Rect2, color: Color) -> void:
