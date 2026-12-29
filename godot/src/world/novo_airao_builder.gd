@@ -53,7 +53,7 @@ static func _islands(mesh: MeshBuilder) -> void:
 		mesh.prism(Vector3(at.x, WorldLayout.WATER_Y + 1.4, at.z), radius * 0.78, radius * 0.45, 2.4, 10, Palette.DARK_LEAF)
 		for j: int in 7:
 			var angle: float = TAU * float(j) / 7.0 + float(i)
-			var tree: Vector3 = at + Vector3(cos(angle) * radius * 0.45, 2.8, sin(angle) * radius * 0.35)
+			var tree: Vector3 = at + Vector3(cos(angle) * radius * 0.45, 1.6, sin(angle) * radius * 0.35)
 			mesh.box(tree, Vector3(0.35, 3.2, 0.35), Palette.DARK_WOOD)
 			mesh.prism(tree + Vector3.UP * 3.0, 1.8, 0.4, 2.6, 8, Palette.LEAF)
 
