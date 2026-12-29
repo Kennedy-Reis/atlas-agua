@@ -28,6 +28,10 @@ static func run(host: SmokeTest) -> void:
 	await _sail_to_x(host, 104.0, 18)
 	host._expect(boat.position.x >= 104.0 and game.player.position.is_equal_approx(boat.helm_position()),
 		"keyboard sails east along the shore with the player at the helm")
+	var camera_offset: float = absf(wrapf(
+		game.player.camera.yaw - boat.heading - PI, -PI, PI))
+	host._expect(camera_offset > 0.35 and camera_offset < 0.8,
+		"the sailing camera keeps an elevated rear-quarter view of the hull")
 	var coins: float = game.state.expedition.coins
 	var respect: float = game.state.expedition.respect
 	host._expect(game.hud.action_text().begins_with("Abrir o Atlas"), "the Atlas is reachable while sailing")

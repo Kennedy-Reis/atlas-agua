@@ -143,6 +143,7 @@ static func _main_deck(builder: MeshBuilder) -> void:
 			)
 	# Aft cabin block on the main deck, with door and windows.
 	builder.box(Vector3(-8.6, FLOOR, 0), Vector3(2.2, 2.25, 3.5), Palette.WHITE)
+	_corner_posts(builder, -8.6, FLOOR, 2.2, 3.5, 2.25)
 	builder.box(Vector3(-8.6, FLOOR + 2.25, 0), Vector3(2.35, 0.14, 3.65), Palette.BOAT_BLUE, true)
 	for turn: int in [0, 2]:
 		var mirror: float = 1.0 if turn == 0 else -1.0
@@ -177,9 +178,9 @@ static func _upper_deck(builder: MeshBuilder) -> void:
 	var center_x: float = (DECK_X0 + DECK_X1) / 2.0
 	var length: float = DECK_X1 - DECK_X0
 	# Slab: white underside, blue edge, planked top.
-	builder.box(Vector3(center_x, UPPER - 0.16, 0), Vector3(length, 0.16, DECK_HALF * 2.0), Palette.WHITE, true)
-	builder.box(Vector3(center_x, UPPER - 0.05, 0), Vector3(length + 0.12, 0.1, DECK_HALF * 2.0 + 0.12), Palette.BOAT_BLUE, true)
-	builder.box(Vector3(center_x, UPPER + 0.02, 0), Vector3(length - 0.2, 0.05, DECK_HALF * 2.0 - 0.2), Palette.WOOD, true)
+	_chamfered_slab(builder, center_x, UPPER - 0.16, length, DECK_HALF * 2.0, 0.16, Palette.WHITE, 0.85)
+	_chamfered_slab(builder, center_x, UPPER - 0.05, length + 0.12, DECK_HALF * 2.0 + 0.12, 0.1, Palette.BOAT_BLUE, 0.9)
+	_chamfered_slab(builder, center_x, UPPER + 0.02, length - 0.2, DECK_HALF * 2.0 - 0.2, 0.05, Palette.WOOD, 0.8)
 	for i: int in 13:
 		builder.box(
 			Vector3(DECK_X0 + 0.7 + i * 1.22, UPPER + 0.05, 0),
@@ -187,6 +188,7 @@ static func _upper_deck(builder: MeshBuilder) -> void:
 		)
 	# Aft cabins with windows, portholes and a door to the open deck.
 	builder.box(Vector3(-6.6, UPPER, 0), Vector3(5.4, 2.2, 3.5), Palette.WHITE)
+	_corner_posts(builder, -6.6, UPPER, 5.4, 3.5, 2.2)
 	builder.box(Vector3(-6.6, UPPER + 2.2, 0), Vector3(5.55, 0.13, 3.65), Palette.BOAT_BLUE, true)
 	for turn: int in [0, 2]:
 		var mirror: float = 1.0 if turn == 0 else -1.0
@@ -212,6 +214,7 @@ static func _upper_deck(builder: MeshBuilder) -> void:
 
 static func _wheelhouse(builder: MeshBuilder) -> void:
 	builder.box(Vector3(4.5, UPPER, 0), Vector3(3.1, 2.2, 3.5), Palette.WHITE)
+	_corner_posts(builder, 4.5, UPPER, 3.1, 3.5, 2.2)
 	builder.box(Vector3(4.5, UPPER + 2.2, 0), Vector3(3.25, 0.13, 3.65), Palette.BOAT_BLUE, true)
 	# Slanted glass front and side windows.
 	builder.frame = Transform3D(
@@ -250,16 +253,16 @@ static func _roof(builder: MeshBuilder) -> void:
 				Vector3(x, UPPER, side * 2.18), Vector3(0.12, ROOF_Y - UPPER, 0.12), Palette.WHITE
 			)
 	# Slab with blue fascia, white top and a shallow raised centre.
-	builder.box(Vector3(center_x, ROOF_Y, 0), Vector3(length, 0.14, 5.15), Palette.BOAT_BLUE, true)
-	builder.box(Vector3(center_x, ROOF_Y + 0.14, 0), Vector3(length - 0.25, 0.1, 4.9), Palette.WHITE, true)
-	builder.box(Vector3(center_x, ROOF_Y + 0.24, 0), Vector3(length - 3.5, 0.16, 2.2), Palette.WHITE, true)
-	builder.box(Vector3(center_x, ROOF_Y + 0.4, 0), Vector3(length - 3.5, 0.06, 0.5), Palette.BOAT_BLUE, true)
+	_chamfered_slab(builder, center_x, ROOF_Y, length, 5.15, 0.14, Palette.BOAT_BLUE, 1.05)
+	_chamfered_slab(builder, center_x, ROOF_Y + 0.14, length - 0.25, 4.9, 0.1, Palette.WHITE, 0.95)
+	_chamfered_slab(builder, center_x, ROOF_Y + 0.24, length - 3.5, 2.2, 0.16, Palette.WHITE, 0.75)
+	_chamfered_slab(builder, center_x, ROOF_Y + 0.4, length - 3.5, 0.5, 0.06, Palette.BOAT_BLUE, 0.24)
 	for i: int in 9:
 		builder.box(
 			Vector3(DECK_X0 + 0.6 + i * 1.95, ROOF_Y + 0.245, 0),
 			Vector3(0.09, 0.02, 4.85), Palette.BOAT_BLUE
 		)
-	builder.box(Vector3(center_x, ROOF_Y - 0.06, 0), Vector3(length + 0.06, 0.05, 5.18), Palette.BOAT_BLUE, true)
+	_chamfered_slab(builder, center_x, ROOF_Y - 0.06, length + 0.06, 5.18, 0.05, Palette.BOAT_BLUE, 1.05)
 	# Funnel aft, mast and flag forward.
 	builder.prism(Vector3(-7.6, ROOF_Y + 0.2, 0), 0.34, 0.3, 1.15, 10, Palette.BOAT_BLUE)
 	builder.prism(Vector3(-7.6, ROOF_Y + 1.2, 0), 0.32, 0.32, 0.18, 10, Palette.HULL_RED)
@@ -419,39 +422,92 @@ static func _mooring_ropes(builder: MeshBuilder) -> void:
 			previous = point
 
 
-## Foam wake trailing the stern; scaled and faded by speed at runtime.
+## Broken foam dispersing astern in a V. Patches grow, separate and fade
+## with distance; nothing runs in a continuous line along the hull.
 static func wake(builder: MeshBuilder) -> void:
+	var foam: Color = Color("d9e6dd")
+	# The two arms of the V, opening from the stern quarters.
 	for side: float in [1.0, -1.0]:
-		for i: int in 5:
-			var t0: float = i / 5.0
-			var t1: float = (i + 1) / 5.0
-			var shade: Color = FOAM.darkened(t0 * 0.35)
-			var a: Vector3 = Vector3(-10.4 - t0 * 6.5, 0.22, side * (0.8 + t0 * 3.0))
-			var b: Vector3 = Vector3(-10.4 - t1 * 6.5, 0.22, side * (0.8 + t1 * 3.0))
-			var c: Vector3 = Vector3(-10.4 - t1 * 6.5, 0.22, side * (0.25 + t1 * 1.5))
-			var d: Vector3 = Vector3(-10.4 - t0 * 6.5, 0.22, side * (0.25 + t0 * 1.5))
-			builder.quad(a, b, c, d, shade)
-			builder.quad(d, c, b, a, shade)
-	# Foam along the hull sides, visible from the sailing camera.
+		for i: int in 18:
+			if i > 5 and i % 4 == 3:
+				continue
+			var t: float = i / 17.0
+			var jitter: float = sin(i * 12.9898 + side * 4.7) * 0.22
+			var center: Vector3 = Vector3(
+				-10.7 - t * 17.5, 0.20, side * (0.8 + t * 6.1) + jitter
+			)
+			_foam_patch(
+				builder, center, 0.55 + t * 1.25, 0.24 + t * 0.55,
+				side * 0.34 + jitter * 0.18, foam.darkened(0.38 + t * 0.40)
+			)
+	# Short broken flecks where the bow and hull sides push water aside.
 	for side: float in [1.0, -1.0]:
-		for i: int in 6:
-			var x0: float = -9.6 + i * 3.0
-			var x1: float = x0 + 2.1
-			var shade: Color = FOAM.darkened(0.12 * (i % 2))
-			var a: Vector3 = Vector3(x0, 0.22, side * (_half_beam(x0) + 0.42))
-			var b: Vector3 = Vector3(x1, 0.22, side * (_half_beam(x1) + 0.42))
-			var c: Vector3 = Vector3(x1, 0.22, side * (_half_beam(x1) + 0.08))
-			var d: Vector3 = Vector3(x0, 0.22, side * (_half_beam(x0) + 0.08))
-			builder.quad(a, b, c, d, shade)
-			builder.quad(d, c, b, a, shade)
-	builder.quad(
-		Vector3(-10.4, 0.22, 0.8), Vector3(-13.5, 0.22, 0.35),
-		Vector3(-13.5, 0.22, -0.35), Vector3(-10.4, 0.22, -0.8), FOAM
-	)
-	builder.quad(
-		Vector3(-10.4, 0.22, -0.8), Vector3(-13.5, 0.22, -0.35),
-		Vector3(-13.5, 0.22, 0.35), Vector3(-10.4, 0.22, 0.8), FOAM
-	)
+		for i: int in 9:
+			if i % 3 == 2:
+				continue
+			var x: float = 8.8 - i * 2.25
+			var center: Vector3 = Vector3(
+				x, 0.20, side * (_half_beam(x) + 0.38 + sin(i * 5.3) * 0.08)
+			)
+			_foam_patch(
+				builder, center, 0.8, 0.22, side * 0.10,
+				foam.darkened(0.34 + 0.05 * (i % 2))
+			)
+
+
+## One flat foam fleck, drawn both ways so it reads from either bank.
+static func _foam_patch(
+	builder: MeshBuilder, center: Vector3, length: float, width: float,
+	angle: float, color: Color
+) -> void:
+	var along: Vector3 = Vector3(cos(angle), 0, sin(angle)) * length * 0.5
+	var across: Vector3 = Vector3(-sin(angle), 0, cos(angle)) * width * 0.5
+	# Tapered ends keep a fleck from reading as a painted dash.
+	var a: Vector3 = center - along - across * 0.68
+	var b: Vector3 = center + along - across
+	var c: Vector3 = center + along + across
+	var d: Vector3 = center - along + across * 0.68
+	builder.quad(a, b, c, d, color)
+	builder.quad(d, c, b, a, color)
+
+
+## A slab with cut corners, so deck and roof silhouettes read less boxy.
+static func _chamfered_slab(
+	builder: MeshBuilder, center_x: float, base_y: float, length: float,
+	width: float, height: float, color: Color, chamfer: float
+) -> void:
+	var lx: float = length * 0.5
+	var wz: float = width * 0.5
+	var cut: float = minf(chamfer, minf(lx, wz) * 0.9)
+	var outline: Array[Vector2] = [
+		Vector2(-lx + cut, wz), Vector2(lx - cut, wz), Vector2(lx, wz - cut),
+		Vector2(lx, -wz + cut), Vector2(lx - cut, -wz), Vector2(-lx + cut, -wz),
+		Vector2(-lx, -wz + cut), Vector2(-lx, wz - cut),
+	]
+	var center_top: Vector3 = Vector3(center_x, base_y + height, 0)
+	var center_bottom: Vector3 = Vector3(center_x, base_y, 0)
+	for i: int in outline.size():
+		var a: Vector2 = outline[i]
+		var b: Vector2 = outline[(i + 1) % outline.size()]
+		var low_a: Vector3 = Vector3(center_x + a.x, base_y, a.y)
+		var low_b: Vector3 = Vector3(center_x + b.x, base_y, b.y)
+		var high_a: Vector3 = low_a + Vector3.UP * height
+		var high_b: Vector3 = low_b + Vector3.UP * height
+		builder.triangle(center_top, high_a, high_b, color)
+		builder.triangle(center_bottom, low_b, low_a, color)
+		builder.quad(low_a, low_b, high_b, high_a, color)
+
+
+## Slim rounded posts over a cabin block's vertical corners.
+static func _corner_posts(
+	builder: MeshBuilder, center_x: float, base_y: float, length: float,
+	width: float, height: float
+) -> void:
+	for dx: float in [-length * 0.5, length * 0.5]:
+		for dz: float in [-width * 0.5, width * 0.5]:
+			builder.prism(
+				Vector3(center_x + dx, base_y, dz), 0.17, 0.15, height, 8, Palette.WHITE
+			)
 
 
 ## A square beam between two points, for rails, ropes and stringers.
