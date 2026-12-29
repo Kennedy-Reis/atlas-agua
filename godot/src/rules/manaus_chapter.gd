@@ -31,28 +31,53 @@ const LANDMARKS: Array[Dictionary] = [
 	{
 		"id": "mercado_adolpho_lisboa",
 		"name": "Mercado Adolpho Lisboa",
+		"cue": "na fachada voltada para a orla",
 		"spot": Vector2(-21, 28.5),
 		"info": "O Mercado Adolpho Lisboa abriu em 1883, na beira do Rio Negro. Suas peças de ferro vieram da Europa de navio e foram montadas aqui.",
 	},
 	{
 		"id": "feira_manaus_moderna",
 		"name": "Feira da Manaus Moderna",
+		"cue": "entre as barracas a leste do Mercado",
 		"spot": Vector2(11.5, 19.5),
 		"info": "Banana, farinha, tucumã e peixe fresco chegam à feira de barco. Quem compara o preço por quilo compra melhor!",
 	},
 	{
 		"id": "teatro_amazonas",
 		"name": "Teatro Amazonas",
+		"cue": "no Largo de São Sebastião, em frente à escadaria",
 		"spot": Vector2(27, -75.4),
 		"info": "O Teatro Amazonas abriu em 1896, no tempo da borracha. Sua cúpula tem cerca de 36 mil peças de cerâmica, com as cores da bandeira do Brasil!",
 	},
 	{
 		"id": "porto_flutuante",
 		"name": "Porto Flutuante",
+		"cue": "no cais, ao fim da rampa da orla",
 		"spot": Vector2(21, 52),
 		"info": "O cais do Porto de Manaus flutua: ele sobe quando o Rio Negro enche e desce quando o rio seca. Entre a cheia e a seca, a água costuma variar cerca de 10 metros!",
 	},
 ]
+
+static var _atlas: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Receba o Atlas com Dona Raimunda",
+	"Procure Dona Raimunda, a feirante nas bancas em frente ao Mercado Adolpho Lisboa. Aproxime-se e escolha Conversar para receber o Atlas das Águas.",
+	DialogFlow.SPEAKER, WorldLayout.VENDOR
+)
+static var _gauge: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Leia a régua do rio no porto",
+	"Vá ao cais do Porto Flutuante e escolha Ler a régua junto ao guarda. Compare as marcas para calcular quanto o rio subiu.",
+	"Régua do rio", GAUGE_SPOT
+)
+static var _forecast: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Registre a previsão com o guarda",
+	"Fale com o Guarda do Porto junto à régua do rio no cais flutuante. Escolha Registrar previsão e diga se espera chuva à tarde.",
+	"Guarda do Porto", GUARD_SPOT
+)
+static var _hold: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Carregue o porão no Porto Flutuante",
+	"Vá até as caixas no cais do Porto Flutuante e escolha Carregar o porão. Calcule quantas caixas cabem sem exceder o limite para acender o Farol de Manaus.",
+	"Caixas do porão", HOLD_SPOT
+)
 
 var step: String = STEP_ATLAS
 var forecast: String = ""
@@ -74,44 +99,38 @@ static func landmark(landmark_id: String) -> Dictionary:
 	return {}
 
 
-## Short objective for the expedition strip while the chapter runs.
-func objective_text() -> String:
+func objective(player: Vector2) -> ObjectiveGuidance:
 	match step:
 		STEP_ATLAS:
-			return "História · Manaus — Receba o Atlas com a Dona Raimunda"
+			return _atlas
 		STEP_GAUGE:
-			return "História · Manaus — Leia a régua do rio no porto"
+			return _gauge
 		STEP_FORECAST:
-			return "História · Manaus — Registre a previsão de chuva com o guarda"
+			return _forecast
 		STEP_LANDMARKS:
-			return "História · Manaus — Conheça o centro (%d/%d)" % [visited_count(), LANDMARKS.size()]
-		STEP_HOLD:
-			return "História · Manaus — Carregue o porão e acenda o Farol de Manaus"
-	return ""
+			return _landmark_objective(player)
+	return _hold
 
 
-## Where the objective marker points; the nearest unvisited landmark wins
-## during the visit step. Returns false once the chapter is done.
-func objective_spot(player: Vector2) -> Vector2:
-	match step:
-		STEP_ATLAS:
-			return WorldLayout.VENDOR
-		STEP_GAUGE, STEP_FORECAST:
-			return GAUGE_SPOT
-		STEP_LANDMARKS:
-			var best: Vector2 = HOLD_SPOT
-			var best_distance: float = INF
-			for entry: Dictionary in LANDMARKS:
-				if visited.has(entry["id"]):
-					continue
-				var spot: Vector2 = entry["spot"]
-				if player.distance_to(spot) < best_distance:
-					best_distance = player.distance_to(spot)
-					best = spot
-			return best
-		STEP_HOLD:
-			return HOLD_SPOT
-	return player
+func _landmark_objective(player: Vector2) -> ObjectiveGuidance:
+	var nearest: Dictionary = {}
+	var best_distance: float = INF
+	for entry: Dictionary in LANDMARKS:
+		if visited.has(entry["id"]):
+			continue
+		var distance: float = player.distance_squared_to(entry["spot"] as Vector2)
+		if distance < best_distance:
+			best_distance = distance
+			nearest = entry
+	if nearest.is_empty():
+		return _hold
+	var target: String = str(nearest["name"])
+	return ObjectiveGuidance.new(
+		"Visite: " + target,
+		"Procure %s %s. Ao chegar, escolha Conhecer. Marcos visitados: %d de %d." % [
+			target, nearest["cue"], visited_count(), LANDMARKS.size(),
+		], target, nearest["spot"] as Vector2
+	)
 
 
 func receive_atlas(expedition: ExpeditionState) -> bool:
@@ -200,7 +219,7 @@ static func atlas_dialog() -> Array[String]:
 
 func reminder_dialog() -> Array[String]:
 	return [
-		"O Atlas já está nas suas mãos. " + objective_text().trim_prefix("História · Manaus — ") + ".",
+		"O Atlas já está nas suas mãos. " + objective(WorldLayout.VENDOR).guidance,
 		"Medir certo é mais rápido do que adivinhar.",
 	]
 

@@ -140,7 +140,8 @@ func _start_walking() -> void:
 	hud.clear_notice()
 	_update_action()
 	_set_mode(Mode.WALKING)
-	# No start notice: the strip already shows the objective once.
+	if not state.expedition.story.manaus_lit and state.chapter.step == ManausChapter.STEP_ATLAS:
+		hud.notify_player(state.chapter.objective(player.spot()).guidance, 8.0)
 
 
 ## Runs what the action button offers at this moment.
@@ -298,42 +299,15 @@ func _update_action() -> void:
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(spot, state.aboard))
 	hud.minimap.track(spot, player.facing_yaw(), sailing)
-	var river_objective: String = ""
+	var objective: ObjectiveGuidance
 	if story.encontro_lit:
-		river_objective = _careiro_objective(spot, sailing)
-	elif sailing:
-		river_objective = "Navegue até o Encontro das Águas"
-		if travel.arrived and WorldLayout.at_confluence(spot):
-			match _action:
-				Interactions.SURVEY:
-					river_objective = "Meça entre as boias"
-				Interactions.LIGHT_ENCONTRO:
-					river_objective = "Acenda o farol do Encontro"
-				_:
-					river_objective = travel.objective_text()
-		hud.minimap.set_objective(WorldLayout.ARRIVAL, true)
+		objective = state.careiro.objective(spot, sailing)
 	elif travel != null:
-		river_objective = "Embarque no Porto Flutuante"
-		hud.minimap.set_objective(WorldLayout.BOAT_DOCK, true)
+		objective = travel.objective(spot, sailing, state.encontro)
 	else:
-		hud.minimap.set_objective(state.chapter.objective_spot(spot), not state.chapter.is_done())
-	hud.expedition_strip.refresh(state.expedition, state.chapter, river_objective)
-
-
-func _careiro_objective(spot: Vector2, sailing: bool) -> String:
-	if state.careiro.fair_done:
-		hud.minimap.set_objective(Vector2.ZERO, false)
-		return "Abastecimento concluído"
-	if not sailing and WorldLayout.CAREIRO_DECK.has_point(spot):
-		hud.minimap.set_objective(WorldLayout.CAREIRO_FAIR, true)
-		return "Planeje o abastecimento" if _action == Interactions.CAREIRO_FAIR else "Visite a feira de Careiro"
-	if sailing:
-		hud.minimap.set_objective(WorldLayout.CAREIRO_DOCK, true)
-		if WorldLayout.at_careiro_dock(spot):
-			return "Desembarque em Careiro"
-		return "Navegue até Careiro da Várzea"
-	hud.minimap.set_objective(WorldLayout.PIER_SPOT_2D, true)
-	return "Embarque rumo a Careiro"
+		objective = state.chapter.objective(spot)
+	hud.minimap.set_objective(objective)
+	hud.expedition_strip.refresh(state.expedition, objective, spot)
 
 
 func _check_river_arrival() -> void:

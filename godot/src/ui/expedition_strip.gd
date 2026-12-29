@@ -13,7 +13,9 @@ var _coins: Label = UiKit.label("", UiKit.HUD_TINY, UiKit.HUD_ACCENT)
 var _seals: Label = UiKit.label("", UiKit.HUD_TINY, UiKit.HUD_TEXT)
 var _lights: Label = UiKit.label("", UiKit.HUD_TINY, UiKit.HUD_TEXT)
 var _objective: Label = UiKit.label("", UiKit.HUD_SMALL, UiKit.HUD_ACCENT)
-var _detail: Label = UiKit.label("", UiKit.HUD_SMALL, UiKit.HUD_TEXT)
+var _detail: Label = UiKit.label("", UiKit.HUD_SMALL)
+var _distance: Label = UiKit.label("", UiKit.HUD_TINY, UiKit.HEADING_COLOR)
+var _status: Label = UiKit.label("", UiKit.HUD_TINY)
 var _detail_panel: PanelContainer
 var _toggle: TouchButton = TouchButton.new()
 var _chevron: HudIcon = HudIcon.new(HudIcon.Kind.CHEVRON_DOWN, UiKit.HUD_TEXT)
@@ -24,8 +26,7 @@ var _last_coins: float = -INF
 var _last_respect: float = -INF
 var _last_seals: int = -1
 var _last_lit: int = -1
-var _last_objective: String
-var _last_detail: String
+var _last_distance: int = -1
 
 
 func _ready() -> void:
@@ -59,7 +60,12 @@ func _ready() -> void:
 	objective_row.add_child(_toggle)
 	body.add_child(objective_row)
 
-	_detail_panel = UiKit.hud_card(_detail, 8.0)
+	var details: VBoxContainer = UiKit.column(6)
+	details.add_child(_detail)
+	details.add_child(_distance)
+	details.add_child(_status)
+	_distance.hide()
+	_detail_panel = UiKit.card(details, 10.0)
 	_detail_panel.hide()
 	body.add_child(_detail_panel)
 	add_child(body)
@@ -104,7 +110,7 @@ func preferred_width(cap: float) -> float:
 	if _metrics.visible:
 		wanted = maxf(wanted, 320.0)
 	if _expanded:
-		wanted = maxf(wanted, 400.0)
+		wanted = maxf(wanted, 500.0)
 	return minf(wanted, cap)
 
 
@@ -137,9 +143,7 @@ func _chip(kind: HudIcon.Kind, value: Label, spoken_name: String) -> PanelContai
 	return panel
 
 
-func refresh(
-	expedition: ExpeditionState, chapter: ManausChapter = null, river_objective: String = ""
-) -> void:
+func refresh(expedition: ExpeditionState, objective: ObjectiveGuidance, spot: Vector2) -> void:
 	var changed: bool = false
 	if expedition.coins != _last_coins:
 		changed = true
@@ -163,35 +167,20 @@ func refresh(
 		_last_lit = lit
 		_lights.text = "%d/6" % lit
 		_lights.accessibility_name = "Faróis acesos: %d de 6" % lit
-	_last_respect = expedition.respect
-
-	var short_objective: String
-	var detail: String
-	if not river_objective.is_empty():
-		short_objective = river_objective
-		var chapter_name: String = "Careiro da Várzea" if expedition.story.encontro_lit else "Encontro das Águas"
-		detail = "História · %s — %s" % [chapter_name, river_objective]
-	elif chapter != null and not chapter.is_done():
-		var full: String = chapter.objective_text()
-		short_objective = full.trim_prefix("História · Manaus — ")
-		detail = full
-		if chapter.step == ManausChapter.STEP_LANDMARKS:
-			detail += "\nMarcos conhecidos: %d de %d" % [
-				chapter.visited_count(), ManausChapter.LANDMARKS.size()
-			]
-	else:
-		var story_objective: Dictionary = Story.get_story_objective(expedition.story)
-		short_objective = str(story_objective["title"])
-		detail = "%s\n%s" % [story_objective["title"], story_objective["text"]]
-	detail += "\n%s · Selos %d/4 · Faróis %d/6 · R$ %s" % [
-		Mission.get_rank_title(_last_respect), seals, lit, NumberFormat.plain(_last_coins)
-	]
-	if short_objective != _last_objective:
-		_last_objective = short_objective
-		_objective.text = short_objective
-		_objective.accessibility_name = "Objetivo: " + short_objective
-	if detail != _last_detail:
-		_last_detail = detail
-		_detail.text = detail
+	if changed or expedition.respect != _last_respect:
+		_last_respect = expedition.respect
+		_status.text = "%s · Selos %d/4 · Faróis %d/6 · R$ %s" % [
+			Mission.get_rank_title(_last_respect), seals, lit, _coins.text
+		]
+	if objective.short_text != _objective.text:
+		_objective.text = objective.short_text
+		_objective.accessibility_name = "Objetivo: " + objective.short_text
+	if objective.guidance != _detail.text:
+		_detail.text = objective.guidance
+	var metres: int = roundi(spot.distance_to(objective.target_position)) if objective.has_position() else -1
+	if metres != _last_distance:
+		_last_distance = metres
+		_distance.text = "Distância em linha reta: %d m" % metres if metres >= 0 else ""
+		_distance.visible = metres >= 0
 	if changed:
 		show_chips()

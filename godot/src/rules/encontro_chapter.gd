@@ -5,11 +5,36 @@ extends RefCounted
 
 const REWARD_COINS: int = 60
 const REWARD_RESPECT: int = 45
+const GUARDIAN_SPOT: Vector2 = Vector2(548, 83)
 const NEGRO_SURVEY: Array[Vector2] = [Vector2(538, 59), Vector2(558, 59)]
 const SOLIMOES_SURVEY: Array[Vector2] = [Vector2(532, 89), Vector2(562, 89)]
+const SURVEY_SPOT: Vector2 = (NEGRO_SURVEY[0] + NEGRO_SURVEY[1] + SOLIMOES_SURVEY[0] + SOLIMOES_SURVEY[1]) / 4.0
+
+static var _guardian: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Ouça a Cobra Grande",
+	"Fique a bordo no Encontro das Águas, perto das boias dos dois rios. Escolha Ouvir a Cobra Grande e aceite medir com o Atlas.",
+	"Cobra Grande", GUARDIAN_SPOT
+)
+static var _survey: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Meça entre as boias",
+	"No barco, junto às boias do Negro e do Solimões, escolha Medir entre as boias. Compare os trechos e use a escala do Atlas.",
+	"Boias dos dois rios", SURVEY_SPOT
+)
+## The lighthouse is activated from the river, beside the survey buoys.
+static var _light: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Acenda o Farol do Encontro",
+	"Fique a bordo junto às boias do Encontro das Águas e escolha Acender o farol para ligar o Farol do Encontro na margem.",
+	"Farol do Encontro", SURVEY_SPOT
+)
 
 var heard_guardian: bool = false
 var survey_done: bool = false
+
+
+func objective() -> ObjectiveGuidance:
+	if not heard_guardian:
+		return _guardian
+	return _light if survey_done else _survey
 
 
 func hear_guardian(travel: RiverTravel, expedition: ExpeditionState) -> void:

@@ -16,6 +16,7 @@ extends SceneTree
 ## Add `-- --camera-water` for the sailing camera and river surface views.
 ## Add `-- --cobra-grande` for the guardian, survey and lighthouse views.
 ## Add `-- --careiro` for the Careiro and boat-life views.
+## Add `-- --guidance` for the objective, distance and marker views.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -51,15 +52,19 @@ func _run() -> void:
 	var camera_water_views: bool = OS.get_cmdline_user_args().has("--camera-water")
 	var cobra_views: bool = OS.get_cmdline_user_args().has("--cobra-grande")
 	var careiro_views: bool = OS.get_cmdline_user_args().has("--careiro")
-	if ui_views or river_views or boat_views or camera_water_views or cobra_views or careiro_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
+	var guidance_views: bool = OS.get_cmdline_user_args().has("--guidance")
+	if ui_views or river_views or boat_views or camera_water_views or cobra_views or careiro_views or guidance_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
 		root.size = Vector2i(1152, 648)
 	if ui_views:
 		_seed_story()
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
-	if careiro_views:
-		await CareiroCapture.run(self)
+	if careiro_views or guidance_views:
+		if guidance_views:
+			await GuidanceCapture.run(self)
+		else:
+			await CareiroCapture.run(self)
 		_clear_saves()
 		_game.queue_free()
 		await _frames(3)
