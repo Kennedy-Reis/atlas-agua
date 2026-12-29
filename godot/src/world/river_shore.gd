@@ -27,8 +27,13 @@ static func _bank(
 		var b: Vector2 = bank[i + 1]
 		var mesh: MeshBuilder = MeshBuilder.new()
 		_strip(mesh, a, b, inland, Vector2(0, 6), Vector2(-1.7, 0.0), SOIL)
-		_strip(mesh, a, b, inland, Vector2(6, 45), Vector2(0, 3), GRASS)
-		_strip(mesh, a, b, inland, Vector2(45, 230), Vector2(3, 9), GRASS.darkened(0.14))
+		# Manaus sits on flat ground at y=0. The rising grass bank would cut
+		# through the market and bury people to the waist, so it starts only
+		# beyond the city segment of the north bank.
+		var city_segment: bool = inland < 0.0 and a.x >= -78.0 and b.x <= 78.0
+		if not city_segment:
+			_strip(mesh, a, b, inland, Vector2(6, 45), Vector2(0, 3), GRASS)
+			_strip(mesh, a, b, inland, Vector2(45, 230), Vector2(3, 9), GRASS.darkened(0.14))
 		if inland < 0.0 and a.x < 237.0:
 			_settlement(mesh, a, b, rng)
 			_forest(mesh, a, b, inland, 24.0, rng)
