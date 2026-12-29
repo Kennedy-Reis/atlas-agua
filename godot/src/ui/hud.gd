@@ -131,9 +131,11 @@ func set_place(text: String) -> void:
 		_fit_place()
 
 
-func set_radio(aboard: bool, station: String, enabled: bool) -> void:
+func set_radio(aboard: bool, station: String, enabled: bool, loading: bool) -> void:
 	_radio.visible = aboard
 	var caption: String = "Rádio do barco: %s. Trocar estação" % station
+	if loading:
+		caption = "Rádio do barco: carregando %s… Trocar estação" % station
 	_radio.tooltip_text = caption
 	_radio.accessibility_name = caption
 	_radio_icon.kind = HudIcon.Kind.RADIO if enabled else HudIcon.Kind.RADIO_OFF

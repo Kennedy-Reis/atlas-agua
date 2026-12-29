@@ -34,6 +34,28 @@ function emitPngIcons(): Plugin {
   };
 }
 
+/** Publishes the station files next to the Godot web preview. */
+function copyGodotRadioTracks(): Plugin {
+  return {
+    name: 'copy-godot-radio-tracks',
+    apply: 'build',
+    closeBundle(error?: Error): void {
+      const srcDir = path.resolve(__dirname, 'godot/assets/radio');
+      const distDir = path.resolve(__dirname, 'dist');
+      if (error || !fs.existsSync(srcDir) || !fs.existsSync(distDir)) {
+        return;
+      }
+      const radioDir = path.join(distDir, 'radio');
+      fs.mkdirSync(radioDir, {recursive: true});
+      for (const entry of fs.readdirSync(srcDir, {withFileTypes: true})) {
+        if (entry.isFile() && entry.name.endsWith('.ogg.b64')) {
+          fs.copyFileSync(path.join(srcDir, entry.name), path.join(radioDir, entry.name));
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig(() => {
   // Same id in the bundle and in version.json: the running game compares both.
   const buildId = String(Date.now());
@@ -47,6 +69,7 @@ export default defineConfig(() => {
       tailwindcss(),
       emitVersionJson(buildId),
       emitPngIcons(),
+      copyGodotRadioTracks(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

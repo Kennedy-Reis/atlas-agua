@@ -229,19 +229,29 @@ static func _check_radio(host: SmokeTest, button: TouchButton) -> void:
 		"the radio clears the expedition strip, pause button and minimap in portrait")
 	host.root.size = original_size
 	await host._frames(8)
-	var clip_hashes: Array[int] = []
+	host._expect(is_equal_approx(game.radio.volume_db, -21.0), "the radio plays at -21 dB")
+	host._expect(RadioLoops.file_name(RadioLoops.Station.OFF).is_empty()
+		and RadioLoops.file_name(RadioLoops.Station.PISEIRO) == "piseiro.ogg.b64"
+		and RadioLoops.file_name(RadioLoops.Station.SERTANEJO) == "sertanejo.ogg.b64"
+		and RadioLoops.file_name(RadioLoops.Station.BOI_BUMBA) == "boi_bumba.ogg.b64",
+		"the station file names match the published tracks and off has no file")
+	var clip_hashes: Array[String] = []
+	var first_stream: AudioStream
 	for station: String in ["Piseiro", "Sertanejo", "Boi-bumbá"]:
 		var center: Vector2 = button.get_global_rect().get_center()
 		host._finger(1, center, true)
 		host._finger(1, center, false)
-		var stream: AudioStreamMP3 = game.radio.stream as AudioStreamMP3
+		var stream: AudioStreamOggVorbis = game.radio.stream as AudioStreamOggVorbis
 		host._expect(game.radio.station_name() == station and station in button.tooltip_text
 			and station in button.accessibility_name and stream != null and game.radio.playing,
 			"touch selects the %s station and starts playback" % station)
 		if stream != null:
-			clip_hashes.append(hash(stream.data))
-			host._expect(stream.loop
-				and stream.get_length() > 60.0 and stream.data.size() > 1000000,
+			if first_stream == null:
+				first_stream = stream
+			var file: String = RadioLoops.EMBEDDED_DIR + RadioLoops.file_name(game.radio.station)
+			clip_hashes.append(FileAccess.get_sha256(file))
+			var encoded_size: int = FileAccess.get_size(file)
+			host._expect(stream.loop and stream.get_length() > 60.0 and encoded_size > 1000000,
 				"%s plays a full recorded track on loop" % station)
 	host._expect(clip_hashes.size() == 3 and clip_hashes[0] != clip_hashes[1]
 		and clip_hashes[1] != clip_hashes[2] and clip_hashes[2] != clip_hashes[0],
@@ -250,10 +260,64 @@ static func _check_radio(host: SmokeTest, button: TouchButton) -> void:
 	host._expect(not button.is_visible_in_tree() and game.radio.stream_paused, "pausing suspends the boat radio")
 	host._press_key(KEY_ESCAPE)
 	host._expect(not game.radio.stream_paused, "resuming unpauses the selected station")
+	game.radio.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	host._expect(game.radio.stream_paused, "losing focus pauses the selected station")
+	game.radio.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	host._expect(not game.radio.stream_paused, "regaining focus resumes the selected station")
 	button.activated.emit()
 	host._expect(game.radio.station == RadioLoops.Station.OFF and not game.radio.playing
 		and game.radio.stream == null, "cycling past boi-bumbá switches the radio off")
-	host._game.hud.clear_notice()
+	button.activated.emit()
+	host._expect(first_stream != null and game.radio.stream == first_stream,
+		"revisiting a station reuses its decoded stream")
+	for step: int in range(3):
+		button.activated.emit()
+	_check_radio_downloads(host, button)
+	game.hud.clear_notice()
+
+
+static func _check_radio_downloads(host: SmokeTest, button: TouchButton) -> void:
+	var game: Game = host._game
+	var radio: BoatRadio = game.radio
+	var file: String = RadioLoops.EMBEDDED_DIR + RadioLoops.file_name(RadioLoops.Station.PISEIRO)
+	var encoded: String = FileAccess.get_file_as_string(file)
+	# Feed a completed response directly to keep the smoke test offline.
+	for response_code: int in [404, 200]:
+		var request: HTTPRequest = _stage_radio_download(radio)
+		var body: String = encoded if response_code == 404 else "bm90IE9nZw=="
+		radio._on_download_completed(
+			HTTPRequest.RESULT_SUCCESS, response_code, PackedStringArray(), body.to_ascii_buffer(),
+			request
+		)
+		host._expect(radio.station == RadioLoops.Station.OFF and not radio.is_loading()
+			and radio.stream == null and "Desligado" in button.accessibility_name
+			and host._has_label(game.hud, "Rádio indisponível agora."),
+			"a non-200 or undecodable response (%d) turns the radio off and shows a notice" % response_code)
+	var pending: HTTPRequest = _stage_radio_download(radio)
+	host._expect("carregando Piseiro" in button.accessibility_name
+		and host._has_label(game.hud, "Carregando rádio: Piseiro…"),
+		"the pending station announces that it is loading")
+	host._press_key(KEY_ESCAPE)
+	radio._on_download_completed(
+		HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), encoded.to_ascii_buffer(), pending
+	)
+	host._expect(not radio.is_loading() and radio.stream != null and not radio.playing,
+		"a download can finish while paused without starting playback")
+	host._press_key(KEY_ESCAPE)
+	host._expect(radio.playing and host._has_label(game.hud, "Rádio: Piseiro")
+		and "carregando" not in button.accessibility_name,
+		"resuming starts the downloaded station and clears its loading message")
+	for step: int in range(3):
+		button.activated.emit()
+
+
+static func _stage_radio_download(radio: BoatRadio) -> HTTPRequest:
+	var request: HTTPRequest = HTTPRequest.new()
+	radio.add_child(request)
+	radio._request = request
+	radio.station = RadioLoops.Station.PISEIRO
+	radio.selection_changed.emit()
+	return request
 
 
 static func _check_careiro_route(host: SmokeTest) -> void:

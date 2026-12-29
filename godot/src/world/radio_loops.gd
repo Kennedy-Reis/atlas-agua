@@ -1,20 +1,34 @@
 class_name RadioLoops
 extends RefCounted
-## Recorded station tracks, stored base64 so they travel as text in the repo.
-## Each station decodes once to a looping MP3 stream.
+## Owner-supplied generated recordings. Base64 supports text-only publishing.
+## Switching to binary assets requires a maintainer to push them locally.
 
 enum Station { OFF, PISEIRO, SERTANEJO, BOI_BUMBA }
 
-const PATHS: Dictionary[Station, String] = {
-	Station.PISEIRO: "res://assets/radio/piseiro.mp3.b64",
-	Station.SERTANEJO: "res://assets/radio/sertanejo.mp3.b64",
-	Station.BOI_BUMBA: "res://assets/radio/boi_bumba.mp3.b64",
+const EMBEDDED_DIR: String = "res://assets/radio/"
+const FILE_NAMES: Dictionary[Station, String] = {
+	Station.PISEIRO: "piseiro.ogg.b64",
+	Station.SERTANEJO: "sertanejo.ogg.b64",
+	Station.BOI_BUMBA: "boi_bumba.ogg.b64",
 }
 
 
-static func render(station: Station) -> AudioStreamMP3:
-	var encoded: String = FileAccess.get_file_as_string(PATHS[station])
-	var stream: AudioStreamMP3 = AudioStreamMP3.new()
-	stream.data = Marshalls.base64_to_raw(encoded)
-	stream.loop = true
+static func file_name(station: Station) -> String:
+	return FILE_NAMES.get(station, "")
+
+
+static func decode(encoded: String) -> AudioStreamOggVorbis:
+	var data: PackedByteArray = Marshalls.base64_to_raw(encoded)
+	if data.size() < 4 or data.slice(0, 4).get_string_from_ascii() != "OggS":
+		return null
+	var stream: AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_buffer(data)
+	if stream != null:
+		stream.loop = true
 	return stream
+
+
+static func load_embedded(station: Station) -> AudioStreamOggVorbis:
+	var name: String = file_name(station)
+	if name.is_empty():
+		return null
+	return decode(FileAccess.get_file_as_string(EMBEDDED_DIR + name))
