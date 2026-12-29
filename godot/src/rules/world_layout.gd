@@ -53,6 +53,11 @@ const NOVO_DECK_Y: float = 0.95
 const NOVO_DOCK: Vector2 = Vector2(-288, 59)
 const NOVO_LANDING: Vector2 = Vector2(-288, 50)
 const NOVO_FISH: Vector2 = Vector2(-288, 27)
+const ITA_DECK: Rect2 = Rect2(900, 16, 44, 37)
+const ITA_DECK_Y: float = 0.95
+const ITA_DOCK: Vector2 = Vector2(922, 59)
+const ITA_LANDING: Vector2 = Vector2(922, 50)
+const ITA_PORT: Vector2 = Vector2(922, 27)
 
 ## Bank points run west to east, with the second coordinate measured southward.
 const NORTH_BANK: Array[Vector2] = [
@@ -62,7 +67,8 @@ const NORTH_BANK: Array[Vector2] = [
 	Vector2(305, 32), Vector2(336, 40), Vector2(369, 35), Vector2(402, 29),
 	Vector2(428, 33), Vector2(461, 40), Vector2(495, 32), Vector2(531, 30),
 	Vector2(565, 39), Vector2(600, 37), Vector2(620, 32), Vector2(700, 33),
-	Vector2(742, 39), Vector2(820, 31),
+	Vector2(742, 39), Vector2(820, 31), Vector2(880, 36), Vector2(940, 32),
+	Vector2(1010, 36),
 ]
 const SOUTH_BANK: Array[Vector2] = [
 	Vector2(-360, 150), Vector2(-310, 142),
@@ -72,7 +78,7 @@ const SOUTH_BANK: Array[Vector2] = [
 	Vector2(326, 140), Vector2(352, 133), Vector2(387, 135), Vector2(424, 148),
 	Vector2(455, 158), Vector2(486, 156), Vector2(521, 147), Vector2(552, 140),
 	Vector2(584, 143), Vector2(626, 153), Vector2(682, 149), Vector2(744, 157),
-	Vector2(820, 151),
+	Vector2(820, 151), Vector2(890, 145), Vector2(960, 152), Vector2(1010, 148),
 ]
 
 const SPAWN: Vector3 = Vector3(-14, 0, 37)
@@ -205,7 +211,7 @@ static func props(spots: Array[Vector2], chunk: int) -> Array[Vector2]:
 static func is_walkable(spot: Vector2, margin: float = 0.3) -> bool:
 	if not is_finite(spot.x) or not is_finite(spot.y):
 		return false
-	if NOVO_DECK.has_point(spot):
+	if NOVO_DECK.has_point(spot) or ITA_DECK.has_point(spot):
 		return true
 	if CAREIRO_DECK.has_point(spot):
 		for stall: Rect2 in CAREIRO_STALLS:
@@ -226,6 +232,8 @@ static func is_walkable(spot: Vector2, margin: float = 0.3) -> bool:
 static func height_at(spot: Vector2) -> float:
 	if NOVO_DECK.has_point(spot):
 		return NOVO_DECK_Y
+	if ITA_DECK.has_point(spot):
+		return ITA_DECK_Y
 	if CAREIRO_DECK.has_point(spot):
 		return CAREIRO_DECK_Y
 	if spot.y <= GANGWAY.position.y:
@@ -243,8 +251,9 @@ static func bank_z(bank: Array[Vector2], x: float) -> float:
 
 
 ## Limit the hull to the channel, keeping room to slide along a bank.
-static func keep_boat_in_channel(spot: Vector2, heading: float, careiro_open: bool = false, novo_open: bool = false) -> Vector2:
-	var x: float = clampf(spot.x, NOVO_DOCK.x - 68.0 if novo_open else 8.0, CAREIRO_DOCK.x + 68.0 if careiro_open else ARRIVAL.x + 38.0)
+static func keep_boat_in_channel(spot: Vector2, heading: float, careiro_open: bool = false, novo_open: bool = false, ita_open: bool = false) -> Vector2:
+	var east: float = ITA_DOCK.x + 68.0 if ita_open else CAREIRO_DOCK.x + 68.0 if careiro_open else ARRIVAL.x + 38.0
+	var x: float = clampf(spot.x, NOVO_DOCK.x - 68.0 if novo_open else 8.0, east)
 	var half_span: float = BOAT_HALF_LENGTH * absf(cos(heading)) + 2.4 * absf(sin(heading))
 	var north: float = -INF
 	var south: float = INF
@@ -257,6 +266,8 @@ static func keep_boat_in_channel(spot: Vector2, heading: float, careiro_open: bo
 	north = lerpf(maxf(north, CAREIRO_DECK.end.y), north, smoothstep(0.0, 12.0, careiro_gap))
 	var novo_gap: float = maxf(NOVO_DECK.position.x - x, x - NOVO_DECK.end.x) - BOAT_HALF_LENGTH
 	north = lerpf(maxf(north, NOVO_DECK.end.y), north, smoothstep(0.0, 12.0, novo_gap))
+	var ita_gap: float = maxf(ITA_DECK.position.x - x, x - ITA_DECK.end.x) - BOAT_HALF_LENGTH
+	north = lerpf(maxf(north, ITA_DECK.end.y), north, smoothstep(0.0, 12.0, ita_gap))
 	return Vector2(x, clampf(spot.y, north + half_span + 0.5, south - half_span - 0.5))
 
 
@@ -272,8 +283,14 @@ static func at_novo_dock(spot: Vector2) -> bool:
 	return spot.distance_squared_to(NOVO_DOCK) <= DOCK_RANGE * DOCK_RANGE
 
 
+static func at_ita_dock(spot: Vector2) -> bool:
+	return spot.distance_squared_to(ITA_DOCK) <= DOCK_RANGE * DOCK_RANGE
+
+
 ## Name shown on screen for the place around the player.
 static func place_name(spot: Vector2, aboard: bool) -> String:
+	if ITA_DECK.has_point(spot) or (aboard and at_ita_dock(spot)):
+		return "Itacoatiara"
 	if NOVO_DECK.has_point(spot) or (aboard and at_novo_dock(spot)):
 		return "Novo Airão"
 	if CAREIRO_DECK.has_point(spot) or (aboard and at_careiro_dock(spot)):
