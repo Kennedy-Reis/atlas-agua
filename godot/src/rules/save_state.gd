@@ -24,6 +24,7 @@ var river_travel: RiverTravel = RiverTravel.new()
 var encontro: EncontroChapter = EncontroChapter.new()
 var careiro: CareiroChapter = CareiroChapter.new()
 var novo: NovoAiraoChapter = NovoAiraoChapter.new()
+var pirate: PirateRace = PirateRace.new()
 
 
 func is_sailing() -> bool:
@@ -48,6 +49,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		"encontroChapter": encontro.to_dict(),
 		"careiroChapter": careiro.to_dict(),
 		"novoAiraoChapter": novo.to_dict(),
+		"pirateRace": pirate.to_dict(),
 	}
 
 
@@ -76,6 +78,7 @@ static func from_dict(data: Dictionary) -> SaveState:
 	state.encontro = EncontroChapter.from_dict(JsonRead.dict(data, "encontroChapter"))
 	state.careiro = CareiroChapter.from_dict(JsonRead.dict(data, "careiroChapter"))
 	state.novo = NovoAiraoChapter.from_dict(JsonRead.dict(data, "novoAiraoChapter"))
+	state.pirate = PirateRace.from_dict(JsonRead.dict(data, "pirateRace"))
 	state._read_place(data)
 	return state
 

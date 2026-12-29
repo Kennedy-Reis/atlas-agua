@@ -142,7 +142,7 @@ func run_action() -> void:
 		Interactions.TALK:
 			_talk()
 		Interactions.GAUGE:
-			_ask("gauge", "Guarda do Porto", "A régua mede a altura do rio todo dia, no mesmo lugar. Leia as marcas comigo.", ManausChapter.gauge_questions())
+			_ask("gauge", "Guarda do Porto", ManauaraCulture.GUARD_LINE + " A régua mede a altura do rio todo dia, no mesmo lugar.", ManausChapter.gauge_questions())
 		Interactions.FORECAST:
 			_ask("forecast", "Guarda do Porto", "Anoto a chuva da tarde há dez dias. Vamos olhar a conta e registrar sua previsão.", ManausChapter.forecast_questions())
 		Interactions.HOLD:
@@ -164,9 +164,18 @@ func run_action() -> void:
 		Interactions.LIGHT_CAREIRO:
 			_light_careiro()
 		Interactions.NOVO_FISH:
-			_ask(Interactions.NOVO_FISH, "Iara pescadora", "Aqui o boto se observa de longe, sem tocar. Com peixe, a gente mede primeiro: no defeso, quem não atingiu o tamanho volta para crescer.", NovoAiraoChapter.fish_questions())
+			_ask(Interactions.NOVO_FISH, "Iara pescadora", ManauaraCulture.IARA_LINE, NovoAiraoChapter.fish_questions())
 		Interactions.LIGHT_NOVO:
 			_light_novo()
+		Interactions.CUSTOMIZE:
+			var style_text: String = state.pirate.cycle_style()
+			base.boat.apply_style(state.pirate.style)
+			hud.notify_player(ManauaraCulture.CUSTOM_LINE + " " + style_text + ". Toca de novo para trocar.", 8.0)
+			save()
+		Interactions.PIRATE_RACE:
+			_ask(Interactions.PIRATE_RACE, "Piratas do Rio", ManauaraCulture.PIRATE_LINE, PirateRace.race_questions())
+		Interactions.PIRATE_ESCAPE:
+			_ask(Interactions.PIRATE_ESCAPE, "Fuga dos piratas", "Revanche sem violência: escolhe o canal mais rápido entre as ilhas e deixa a lancha pirata para trás.", PirateRace.escape_questions())
 		Interactions.EMBARK:
 			_set_aboard(true)
 		Interactions.DISEMBARK:
@@ -195,7 +204,6 @@ func _ask(kind: String, panel_title: String, intro: String, questions: Array[Dic
 func _ask_encontro_survey() -> void:
 	_ask(Interactions.SURVEY, "Medição com a Cobra Grande", "", EncontroChapter.survey_questions())
 
-
 func _visit_landmark(landmark_id: String) -> void:
 	var entry: Dictionary = ManausChapter.landmark(landmark_id)
 	if entry.is_empty():
@@ -207,7 +215,6 @@ func _visit_landmark(landmark_id: String) -> void:
 	_set_mode(Mode.DIALOG)
 	save()
 
-
 func _delete_story(slot_id: int) -> void:
 	var deleting_active: bool = slot_id == _stories.active_id
 	if _entering_story or not _stories.delete(slot_id):
@@ -217,13 +224,11 @@ func _delete_story(slot_id: int) -> void:
 		_apply_story()
 	_set_mode(Mode.TITLE)
 
-
 func _build_interface() -> void:
 	_screen.theme = UiKit.theme()
 	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for panel: Control in [hud, dialog, challenge, question, title, menu]:
 		_screen.add_child(panel)
-
 
 func _connect_signals() -> void:
 	streamer.open_chunks_changed.connect(_on_chunks_changed)
@@ -247,7 +252,6 @@ func _connect_signals() -> void:
 	menu.diagnostics_toggled.connect(_set_diagnostics)
 	menu.delete_requested.connect(_delete_story)
 
-
 func _set_mode(new_mode: Mode) -> void:
 	mode = new_mode
 	var walking: bool = mode == Mode.WALKING
@@ -266,7 +270,6 @@ func _set_mode(new_mode: Mode) -> void:
 		menu.open(state, _stories.active_id)
 		save()
 
-
 func _go_back() -> void:
 	match mode:
 		Mode.TITLE:
@@ -281,7 +284,6 @@ func _go_back() -> void:
 		Mode.DIALOG:
 			_on_dialog_closed()
 
-
 func _update_action() -> void:
 	var story: ExpeditionState.StoryState = state.expedition.story
 	var travel: RiverTravel = state.river_travel if story.manaus_lit else null
@@ -289,13 +291,15 @@ func _update_action() -> void:
 	var spot: Vector2 = base.boat.spot() if sailing else player.spot()
 	_action = Interactions.available(
 		spot, state.aboard, state.chapter, travel, state.encontro, story.encontro_lit, state.careiro,
-		story.careiro_lit, state.novo, story.novo_airao_lit
+		story.careiro_lit, state.novo, story.novo_airao_lit, state.pirate
 	)
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(spot, state.aboard))
 	hud.minimap.track(spot, player.facing_yaw(), sailing)
 	var objective: ObjectiveGuidance
-	if story.careiro_lit:
+	if story.novo_airao_lit and not state.pirate.escape_done:
+		objective = state.pirate.objective()
+	elif story.careiro_lit:
 		objective = state.novo.objective(spot, sailing, story.novo_airao_lit)
 	elif story.encontro_lit:
 		objective = state.careiro.objective(spot, sailing, story.careiro_lit)
@@ -305,7 +309,6 @@ func _update_action() -> void:
 		objective = state.chapter.objective(spot)
 	hud.minimap.set_objective(objective)
 	hud.expedition_strip.refresh(state.expedition, objective, spot)
-
 
 func _check_river_arrival() -> void:
 	if not state.is_sailing():
@@ -326,7 +329,6 @@ func _check_river_arrival() -> void:
 		hud.notify_player("Você chegou ao Encontro das Águas!", 5.0)
 		save()
 
-
 func _on_dialog_accepted() -> void:
 	if _dialog_kind == Interactions.GUARDIAN:
 		state.encontro.hear_guardian(state.river_travel, state.expedition)
@@ -339,7 +341,6 @@ func _on_dialog_accepted() -> void:
 	challenge.open(ChallengeSession.new(state.band, state.adaptive))
 	_set_mode(Mode.CHALLENGE)
 	save()
-
 
 func _on_dialog_closed() -> void:
 	# Reaching the offer counts as having heard the whole dialog.
@@ -361,7 +362,6 @@ func _on_dialog_closed() -> void:
 	_dialog_kind = ""
 	_update_action()
 	save()
-
 
 func _on_question_completed(choices: Array[int]) -> void:
 	_set_mode(Mode.WALKING)
@@ -401,45 +401,41 @@ func _on_question_completed(choices: Array[int]) -> void:
 			if state.careiro.complete_fair(state.expedition): _reward("Abastecimento planejado!", CareiroChapter.REWARD_COINS, CareiroChapter.REWARD_RESPECT)
 		Interactions.NOVO_FISH:
 			if state.novo.complete_fish(state.expedition): _reward("Peixe solto para crescer!", NovoAiraoChapter.REWARD_COINS, NovoAiraoChapter.REWARD_RESPECT)
+		Interactions.PIRATE_RACE:
+			if state.pirate.complete_race(state.expedition): _reward("Corrida vencida na conta!", PirateRace.RACE_REWARD_COINS, PirateRace.RACE_REWARD_RESPECT)
+		Interactions.PIRATE_ESCAPE:
+			if state.pirate.complete_escape(state.expedition): _reward("Escapou dos piratas sem briga!", PirateRace.ESCAPE_REWARD_COINS, PirateRace.ESCAPE_REWARD_RESPECT)
 	_question_kind = ""
 	_update_action()
 	save()
 
-
 func _reward(text: String, coins: int, respect: int) -> void:
 	hud.notify_player("%s R$ %d e %d de respeito." % [text, coins, respect], 7.0)
-
 
 func _light_encontro() -> void:
 	if state.encontro.light(state.river_travel, state.expedition):
 		base.boat.careiro_open = true
 		_show_lighthouse(); _update_action(); _reward("O Farol do Encontro está aceso!", EncontroChapter.REWARD_COINS, EncontroChapter.REWARD_RESPECT); save()
 
-
 func _light_careiro() -> void:
 	if state.careiro.light(state.expedition):
 		_show_lighthouse(); _update_action(); _reward("O Farol de Careiro está aceso!", CareiroChapter.LIGHT_REWARD_COINS, CareiroChapter.LIGHT_REWARD_RESPECT); save()
-
 
 func _light_novo() -> void:
 	if state.novo.light(state.expedition):
 		_show_lighthouse(); _update_action(); _reward("O Farol de Novo Airão está aceso!", NovoAiraoChapter.LIGHT_REWARD_COINS, NovoAiraoChapter.LIGHT_REWARD_RESPECT); save()
 
-
 func _on_challenge_completed() -> void:
 	state.challenge_done = true
 	save()
-
 
 func _on_band_chosen(band: String) -> void:
 	state.band = GradeBands.normalize(band)
 	state.expedition = GradeBands.change_expedition_band(state.expedition, state.band)
 	save()
 
-
 func _on_new_story_band_chosen(band: String) -> void:
 	_new_story_band = band
-
 
 func _on_quality_chosen(choice: int) -> void:
 	state.quality_choice = choice
@@ -447,19 +443,16 @@ func _on_quality_chosen(choice: int) -> void:
 	_apply_quality()
 	save()
 
-
 func _set_diagnostics(shown: bool) -> void:
 	state.diagnostics = shown
 	diagnostics.visible = shown
 	menu.set_diagnostics(shown)
 	save()
 
-
 func _on_chunks_changed(open_chunks: Array[int]) -> void:
 	crowd.set_open_chunks(open_chunks, player.spot())
 	_apply_detail_distance()
 	_show_lighthouse()
-
 
 func _place_player() -> void:
 	var sailing: bool = state.is_sailing()
@@ -481,14 +474,13 @@ func _place_player() -> void:
 	_show_lighthouse()
 	_sync_radio()
 
-
 func _apply_story() -> void:
 	_since_save = 0.0
 	policy.choose(state.quality_choice)
 	_apply_quality()
 	diagnostics.visible = state.diagnostics
+	base.boat.apply_style(state.pirate.style)
 	_place_player()
-
 
 func _set_aboard(aboard: bool) -> void:
 	var at_careiro: bool = state.expedition.story.encontro_lit and (
@@ -532,20 +524,17 @@ func _set_aboard(aboard: bool) -> void:
 	hud.notify_player(notice, 10.0 if (at_careiro or at_novo) and not aboard else 5.0 if state.is_sailing() else 2.5, (at_careiro or at_novo) and not aboard)
 	save()
 
-
 func _cycle_radio() -> void:
 	if mode == Mode.WALKING and state.aboard:
 		radio.cycle()
 		_sync_radio()
 		hud.notify_player("Rádio: " + radio.station_name(), 2.5)
 
-
 func _sync_radio() -> void:
 	if not is_node_ready():
 		return
 	radio.set_audible(mode == Mode.WALKING and state.aboard)
 	hud.set_radio(state.aboard, radio.station_name(), radio.station != RadioLoops.Station.OFF)
-
 
 func _show_lighthouse() -> void:
 	var encontro_lit: bool = state.expedition.story.encontro_lit
@@ -556,7 +545,6 @@ func _show_lighthouse() -> void:
 	if waterfront != null:
 		waterfront.set_lighthouse_lit(state.expedition.story.manaus_lit)
 
-
 func _apply_quality() -> void:
 	var level: QualityPolicy.Level = policy.settings()
 	_apply_resolution()
@@ -565,20 +553,17 @@ func _apply_quality() -> void:
 	crowd.set_quality(level, player.spot())
 	_apply_detail_distance()
 
-
 func _apply_resolution() -> void:
 	var window_size: Vector2i = get_window().size
 	var short_side: float = maxf(1.0, minf(window_size.x, window_size.y))
 	var cap: float = minf(1.0, MAX_SHORT_SIDE / short_side)
 	get_viewport().scaling_3d_scale = policy.settings().resolution_scale * cap
 
-
 func _apply_detail_distance() -> void:
 	var distance: float = policy.settings().detail_distance
 	for node: Node in get_tree().get_nodes_in_group(SignLabel.GROUP):
 		var sign_label: SignLabel = node
 		sign_label.visibility_range_end = distance
-
 
 ## Keeps text readable in portrait and clear of the camera notch.
 func _fit_screen() -> void:

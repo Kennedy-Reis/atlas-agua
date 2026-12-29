@@ -12,6 +12,7 @@ var boat: RiverBoat = RiverBoat.new()
 var encontro: EncontroProps = EncontroProps.new()
 var careiro: CareiroProps = CareiroProps.new()
 var novo: NovoAiraoProps = NovoAiraoProps.new()
+var pirate: PirateProps = PirateProps.new()
 
 
 func _ready() -> void:
@@ -29,6 +30,8 @@ func _ready() -> void:
 	add_child(careiro)
 	novo.name = "NovoAiraoProps"
 	add_child(novo)
+	pirate.name = "PirateProps"
+	add_child(pirate)
 	_add_plaza()
 	_add_gates()
 	_add_floor_colliders()
