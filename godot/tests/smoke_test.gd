@@ -13,10 +13,8 @@ var _game: Game
 var _checks: int = 0
 var _failures: int = 0
 
-
 func _initialize() -> void:
 	_run()
-
 
 func _run() -> void:
 	_clear_saves()
@@ -39,7 +37,6 @@ func _run() -> void:
 	_clear_saves()
 	print("Smoke: %d checks passed, %d failed" % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
-
 
 func _expect(condition: bool, label: String) -> void:
 	_checks += 1
