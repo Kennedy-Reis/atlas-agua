@@ -7,12 +7,16 @@ const BARRIER_LAYER: int = 2
 
 var _environment: Environment
 var _backdrops: Array[MeshInstance3D] = []
+var boat: RiverBoat = RiverBoat.new()
 
 
 func _ready() -> void:
 	_add_light()
 	_add_ground()
 	_add_water()
+	RiverShore.build(self)
+	boat.name = "RiverBoat"
+	add_child(boat)
 	_add_plaza()
 	_add_gates()
 	_add_floor_colliders()
@@ -111,8 +115,11 @@ func _street(builder: MeshBuilder, rect: Rect2, color: Color) -> void:
 
 func _add_water() -> void:
 	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(700, 340)
-	_add_shaded_plane("River", plane, Vector3(0, WorldLayout.WATER_Y, 209), "river")
+	plane.size = WorldLayout.RIVER_WATER.size
+	var middle: Vector2 = WorldLayout.RIVER_WATER.get_center()
+	_add_shaded_plane("River", plane, Vector3(middle.x, WorldLayout.WATER_Y, middle.y), "river")
+	var material: ShaderMaterial = plane.material as ShaderMaterial
+	material.set_shader_parameter("meeting", WorldLayout.MEETING)
 
 
 func _add_plaza() -> void:

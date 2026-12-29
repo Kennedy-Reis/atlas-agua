@@ -2,7 +2,7 @@ class_name PortBuilder
 extends RefCounted
 ## Floating pier and the white regional riverboat with blue trim.
 
-const BOAT_HALF_LENGTH: float = 11.0
+const BOAT_HALF_LENGTH: float = WorldLayout.BOAT_HALF_LENGTH
 const HULL_TOP: float = 1.75
 const FLOOR: float = WorldLayout.DECK_Y - WorldLayout.WATER_Y
 
@@ -94,7 +94,6 @@ static func _office(builder: MeshBuilder, parent: Node3D) -> void:
 
 ## Hull, main deck and hammocks: what stays visible while aboard.
 static func hull(builder: MeshBuilder) -> void:
-	builder.frame = Transform3D(Basis.IDENTITY, WorldLayout.BOAT_CENTER)
 	# Outline from stern to bow as [x, half beam]
 	var outline: Array[Vector2] = [
 		Vector2(-BOAT_HALF_LENGTH, 1.9), Vector2(-9.0, 2.3), Vector2(6.0, 2.3), Vector2(9.0, 1.4),
@@ -163,7 +162,6 @@ static func _hammock(builder: MeshBuilder, center: Vector3, color: Color) -> voi
 
 ## Upper deck, wheelhouse and roof: hidden while the player walks below them.
 static func superstructure(builder: MeshBuilder) -> void:
-	builder.frame = Transform3D(Basis.IDENTITY, WorldLayout.BOAT_CENTER)
 	var upper: float = FLOOR + 2.4
 	for level: float in [FLOOR, upper]:
 		for x: float in [-9.0, -6.0, -3.0, 0.0, 3.0, 5.6]:
@@ -182,20 +180,14 @@ static func superstructure(builder: MeshBuilder) -> void:
 	builder.box(Vector3(-6.0, upper + 0.2, 0), Vector3(5.0, 2.1, 3.4), Palette.WHITE)
 	builder.box(Vector3(4.4, upper + 0.2, 0), Vector3(3.0, 2.1, 3.4), Palette.WHITE)
 	for turn: int in [0, 2]:
-		builder.frame = (
-			Transform3D(Basis.IDENTITY, WorldLayout.BOAT_CENTER)
-			* MeshBuilder.facing(Vector3.ZERO, turn)
-		)
+		builder.frame = MeshBuilder.facing(Vector3.ZERO, turn)
 		var mirror: float = 1.0 if turn == 0 else -1.0
 		for x: float in [-7.6, -6.0, -4.4, 3.7, 5.1]:
 			builder.panel(Vector3(x * mirror, upper + 1.0, 1.72), 0.9, 0.8, Palette.BOAT_BLUE)
 			builder.panel(Vector3(x * mirror, upper + 1.08, 1.74), 0.74, 0.64, Palette.GLASS)
-	builder.frame = (
-		Transform3D(Basis.IDENTITY, WorldLayout.BOAT_CENTER)
-		* MeshBuilder.facing(Vector3(5.92, upper + 1.0, 0), 1)
-	)
+	builder.frame = MeshBuilder.facing(Vector3(5.92, upper + 1.0, 0), 1)
 	builder.panel(Vector3.ZERO, 2.8, 0.9, Palette.GLASS)
-	builder.frame = Transform3D(Basis.IDENTITY, WorldLayout.BOAT_CENTER)
+	builder.frame = Transform3D.IDENTITY
 	builder.prism(Vector3(-4.0, upper + 2.5, 0), 0.35, 0.3, 1.4, 8, Palette.BOAT_BLUE)
 	builder.prism(Vector3(4.4, upper + 2.5, 0), 0.05, 0.04, 2.2, 5, Palette.STEEL)
 
@@ -205,7 +197,7 @@ static func boat_name(parent: Node3D) -> void:
 		var out: float = 2.36 if turn == 0 else -2.36
 		parent.add_child(
 			SignLabel.create(
-				MeshBuilder.facing(WorldLayout.BOAT_CENTER + Vector3(3.6, 0.95, out), turn),
+				MeshBuilder.facing(Vector3(3.6, 0.95, out), turn),
 				"RIO NEGRO", 0.42, Palette.BOAT_BLUE
 			)
 		)

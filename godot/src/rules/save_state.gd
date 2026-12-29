@@ -7,6 +7,7 @@ const VERSION: int = 2
 const PREVIOUS_VERSION: int = 1
 
 var band: String = GradeBands.DEFAULT_BAND
+## The boat's centre and heading while sailing, the player's pose otherwise.
 var position: Vector3 = WorldLayout.SPAWN
 var yaw: float = WorldLayout.SPAWN_YAW
 var aboard: bool = false
@@ -19,6 +20,11 @@ var diagnostics: bool = false
 var expedition: ExpeditionState = ExpeditionState.new()
 ## Godot-only chapter progress; older saves simply do not carry it.
 var chapter: ManausChapter = ManausChapter.new()
+var river_travel: RiverTravel = RiverTravel.new()
+
+
+func is_sailing() -> bool:
+	return aboard and expedition.story.manaus_lit
 
 
 func to_dict() -> Dictionary[String, Variant]:
@@ -35,6 +41,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		"diagnostics": diagnostics,
 		"expedition": expedition.to_dict(),
 		"manausChapter": chapter.to_dict(),
+		"riverTravel": river_travel.to_dict(),
 	}
 
 
@@ -59,6 +66,7 @@ static func from_dict(data: Dictionary) -> SaveState:
 	state.chapter = ManausChapter.restored(
 		JsonRead.dict(data, "manausChapter"), state.expedition.story.manaus_lit
 	)
+	state.river_travel = RiverTravel.from_dict(JsonRead.dict(data, "riverTravel"))
 	state._read_place(data)
 	return state
 
@@ -66,16 +74,23 @@ static func from_dict(data: Dictionary) -> SaveState:
 ## A place the player cannot stand on, such as inside a wall, becomes the start.
 func _read_place(data: Dictionary) -> void:
 	aboard = JsonRead.boolean(data, "aboard", false)
-	if aboard:
-		position = WorldLayout.DECK_SPOT
-		return
 	var saved: Array = JsonRead.array(data, "position")
-	if saved.size() != 3:
-		return
-	var axes: Dictionary = {"x": saved[0], "z": saved[2]}
+	var axes: Dictionary = {"x": saved[0], "z": saved[2]} if saved.size() == 3 else {}
 	var spot: Vector2 = Vector2(
 		JsonRead.number(axes, "x", INF), JsonRead.number(axes, "z", INF)
 	)
+	if is_sailing():
+		position = WorldLayout.BOAT_CENTER
+		yaw = WorldLayout.BOAT_DOCK_YAW
+		var heading: float = wrapf(JsonRead.number(data, "yaw", yaw), -PI, PI)
+		if river_travel.departed and spot.is_finite() \
+				and spot.distance_squared_to(WorldLayout.keep_boat_in_channel(spot, heading)) <= 0.000001:
+			position = Vector3(spot.x, WorldLayout.WATER_Y, spot.y)
+			yaw = heading
+		return
+	if aboard:
+		position = WorldLayout.DECK_SPOT
+		return
 	if not WorldLayout.is_walkable(spot):
 		return
 	position = Vector3(spot.x, WorldLayout.height_at(spot), spot.y)

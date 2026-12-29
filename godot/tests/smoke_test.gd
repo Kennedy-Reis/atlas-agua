@@ -22,14 +22,15 @@ func _run() -> void:
 	_clear_saves()
 	await _start_game()
 	await _test_title()
-	await ManausChapterSmoke.run(self)
-	await _test_expedition_hud()
 	await _test_touch()
+	await _test_boat()
+	await ManausChapterSmoke.run(self)
+	await RiverTravelSmoke.run(self)
+	await _test_expedition_hud()
 	await _test_walls()
 	await _test_character_collisions()
 	await _test_dialog_and_challenge()
 	await _test_boundary()
-	await _test_boat()
 	await _test_people()
 	await _test_reload()
 	await _test_reset()
@@ -84,7 +85,6 @@ func _until_built() -> void:
 		await process_frame
 
 
-## Walks for some seconds with a key held down.
 func _hold(action: StringName, seconds: float) -> void:
 	Input.action_press(action)
 	await _frames(roundi(seconds * FPS))
