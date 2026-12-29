@@ -21,6 +21,7 @@ func _init() -> void:
 	_test_dialog()
 	_test_challenge()
 	_test_save()
+	_test_pirate()
 	ExpeditionSaveTests.run(_expect)
 	EconomyRuleTests.run(_expect)
 	MissionRuleTests.run(_expect)
@@ -275,3 +276,16 @@ func _test_font() -> void:
 	for character: String in seen:
 		if character > " ":
 			_expect(font.has_char(character.unicode_at(0)), "the font has %s" % character)
+
+func _test_pirate() -> void:
+	var expedition: ExpeditionState = ExpeditionState.new()
+	var pirate: PirateRace = PirateRace.new()
+	_expect(not pirate.complete_race(expedition), "race waits for Novo Airão lighthouse")
+	expedition.story.novo_airao_lit = true
+	_expect(pirate.complete_race(expedition) and not pirate.complete_race(expedition), "race rewards once")
+	_expect(pirate.complete_escape(expedition) and not pirate.complete_escape(expedition), "escape rewards once")
+	_expect(pirate.cycle_style().contains("GAROTÃO"), "custom style cycles to garotão")
+	_expect(PirateRace.from_dict(pirate.to_dict()).escape_done, "pirate state survives save")
+	_expect(Interactions.available(PirateRace.CUSTOM_SPOT, false, ManausChapter.new()) == Interactions.CUSTOMIZE, "customize at pier")
+	_expect(ManauaraCulture.GLOSSARY.size() >= 20 and ManauaraCulture.GLOSSARY.has("tu sacou?"), "manauara glossary explained")
+	_expect(ManausChapter.atlas_dialog()[0].contains("Égua"), "Raimunda speaks manauara")
