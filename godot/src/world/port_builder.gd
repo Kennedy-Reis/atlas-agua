@@ -1,6 +1,6 @@
 class_name PortBuilder
 extends RefCounted
-## Floating pier and the white regional riverboat with blue trim.
+## Floating pier; the boat itself is modelled in BoatBuilder.
 
 const BOAT_HALF_LENGTH: float = WorldLayout.BOAT_HALF_LENGTH
 const HULL_TOP: float = 1.75
@@ -90,106 +90,6 @@ static func _office(builder: MeshBuilder, parent: Node3D) -> void:
 			"PASSAGENS", Vector2(2.8, 0.55), 0.32, Palette.BOAT_BLUE
 		)
 	)
-
-
-## Hull, main deck and hammocks: what stays visible while aboard.
-static func hull(builder: MeshBuilder) -> void:
-	# Outline from stern to bow as [x, half beam]
-	var outline: Array[Vector2] = [
-		Vector2(-BOAT_HALF_LENGTH, 1.9), Vector2(-9.0, 2.3), Vector2(6.0, 2.3), Vector2(9.0, 1.4),
-		Vector2(BOAT_HALF_LENGTH, 0.05),
-	]
-	var bands: Array[Vector3] = [
-		# bottom, top and share of the beam at the bottom
-		Vector3(-0.5, 0.25, 0.8), Vector3(0.25, 1.3, 0.88), Vector3(1.3, HULL_TOP, 1.0)
-	]
-	var colors: Array[Color] = [Palette.HULL_RED, Palette.WHITE, Palette.BOAT_BLUE]
-	for b: int in bands.size():
-		var low: float = bands[b].x
-		var high: float = bands[b].y
-		var in_low: float = bands[b].z
-		var in_high: float = bands[b + 1].z if b + 1 < bands.size() else 1.0
-		for i: int in outline.size() - 1:
-			var p: Vector2 = outline[i]
-			var q: Vector2 = outline[i + 1]
-			builder.quad(
-				Vector3(p.x, low, p.y * in_low), Vector3(q.x, low, q.y * in_low),
-				Vector3(q.x, high, q.y * in_high), Vector3(p.x, high, p.y * in_high), colors[b]
-			)
-			builder.quad(
-				Vector3(q.x, low, -q.y * in_low), Vector3(p.x, low, -p.y * in_low),
-				Vector3(p.x, high, -p.y * in_high), Vector3(q.x, high, -q.y * in_high), colors[b]
-			)
-			# Inner side of the bulwark
-			if b == 2:
-				builder.quad(
-					Vector3(q.x, FLOOR, q.y * 0.97), Vector3(p.x, FLOOR, p.y * 0.97),
-					Vector3(p.x, high, p.y), Vector3(q.x, high, q.y), Palette.WHITE
-				)
-				builder.quad(
-					Vector3(p.x, FLOOR, -p.y * 0.97), Vector3(q.x, FLOOR, -q.y * 0.97),
-					Vector3(q.x, high, -q.y), Vector3(p.x, high, -p.y), Palette.WHITE
-				)
-				builder.quad(
-					Vector3(p.x, FLOOR, p.y), Vector3(q.x, FLOOR, q.y), Vector3(q.x, FLOOR, -q.y),
-					Vector3(p.x, FLOOR, -p.y), Palette.WOOD
-				)
-		var stern: Vector2 = outline[0]
-		builder.quad(
-			Vector3(stern.x, low, -stern.y * in_low), Vector3(stern.x, low, stern.y * in_low),
-			Vector3(stern.x, high, stern.y * in_high), Vector3(stern.x, high, -stern.y * in_high),
-			colors[b]
-		)
-	var slings: Array[Color] = [
-		Palette.MOSAIC_RED, Palette.MOSAIC_YELLOW, Palette.MOSAIC_BLUE, Palette.MOSAIC_GREEN
-	]
-	for i: int in slings.size():
-		_hammock(builder, Vector3(0.2 + i * 1.3, FLOOR + 1.45, -0.9), slings[i])
-
-
-static func _hammock(builder: MeshBuilder, center: Vector3, color: Color) -> void:
-	var previous: Vector3 = center + Vector3(0, 0, -1.1)
-	for i: int in range(1, 7):
-		var t: float = i / 6.0
-		var point: Vector3 = center + Vector3(0, -sin(t * PI) * 0.75, lerpf(-1.1, 1.1, t))
-		var half: Vector3 = Vector3(0.12 + sin(t * PI) * 0.3, 0, 0)
-		builder.quad(point - half, point + half, previous + half, previous - half, color)
-		builder.quad(
-			previous - half, previous + half, point + half, point - half, color.darkened(0.2)
-		)
-		previous = point
-
-
-## Upper deck, wheelhouse and roof: hidden while the player walks below them.
-static func superstructure(builder: MeshBuilder) -> void:
-	var upper: float = FLOOR + 2.4
-	for level: float in [FLOOR, upper]:
-		for x: float in [-9.0, -6.0, -3.0, 0.0, 3.0, 5.6]:
-			for z: float in [-2.1, 2.1]:
-				builder.box(Vector3(x, level, z), Vector3(0.12, 2.4, 0.12), Palette.WHITE)
-	for y: float in [upper, upper + 2.3]:
-		builder.box(Vector3(-1.6, y, 0), Vector3(16.0, 0.14, 4.7), Palette.WHITE, true)
-		builder.box(Vector3(-1.6, y + 0.02, 0), Vector3(16.1, 0.24, 4.8), Palette.BOAT_BLUE, true)
-	# Rails of the upper deck
-	for z: float in [-2.2, 2.2]:
-		for y: float in [0.55, 0.95]:
-			builder.box(
-				Vector3(-1.6, upper + y, z), Vector3(15.6, 0.07, 0.07), Palette.BOAT_BLUE, true
-			)
-	# Cabins aft, wheelhouse ahead
-	builder.box(Vector3(-6.0, upper + 0.2, 0), Vector3(5.0, 2.1, 3.4), Palette.WHITE)
-	builder.box(Vector3(4.4, upper + 0.2, 0), Vector3(3.0, 2.1, 3.4), Palette.WHITE)
-	for turn: int in [0, 2]:
-		builder.frame = MeshBuilder.facing(Vector3.ZERO, turn)
-		var mirror: float = 1.0 if turn == 0 else -1.0
-		for x: float in [-7.6, -6.0, -4.4, 3.7, 5.1]:
-			builder.panel(Vector3(x * mirror, upper + 1.0, 1.72), 0.9, 0.8, Palette.BOAT_BLUE)
-			builder.panel(Vector3(x * mirror, upper + 1.08, 1.74), 0.74, 0.64, Palette.GLASS)
-	builder.frame = MeshBuilder.facing(Vector3(5.92, upper + 1.0, 0), 1)
-	builder.panel(Vector3.ZERO, 2.8, 0.9, Palette.GLASS)
-	builder.frame = Transform3D.IDENTITY
-	builder.prism(Vector3(-4.0, upper + 2.5, 0), 0.35, 0.3, 1.4, 8, Palette.BOAT_BLUE)
-	builder.prism(Vector3(4.4, upper + 2.5, 0), 0.05, 0.04, 2.2, 5, Palette.STEEL)
 
 
 static func boat_name(parent: Node3D) -> void:

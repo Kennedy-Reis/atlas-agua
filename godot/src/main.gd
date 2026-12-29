@@ -407,7 +407,7 @@ func _place_player() -> void:
 		state.river_travel.departed = true
 	var boat_spot: Vector2 = Vector2(state.position.x, state.position.z) if sailing else WorldLayout.BOAT_DOCK
 	base.boat.restore(boat_spot, state.yaw if sailing else WorldLayout.BOAT_DOCK_YAW)
-	base.boat.set_aboard(state.aboard)
+	base.boat.set_aboard(state.aboard, sailing)
 	player.boat = base.boat if sailing else null
 	player.camera.set_aboard(state.aboard, sailing)
 	player.teleport(base.boat.helm_position() if sailing else state.position, state.yaw)
