@@ -23,10 +23,14 @@ function readConstants(): Map<string, unknown> {
   return values;
 }
 
-/** Only for the dialog, which the control scene does not have, or written in another form. */
-const NOT_COPIED = ['TALK_RANGE', 'PIER_SPOT_2D'];
+/** The control scene covers walking in Manaus. The river course is Godot-only. */
+const NOT_COPIED = [
+  'TALK_RANGE', 'PIER_SPOT_2D',
+  'BOAT_DOCK', 'BOAT_DOCK_YAW', 'BOAT_HALF_LENGTH', 'ARRIVAL', 'ARRIVAL_RANGE',
+  'DOCK_RANGE', 'MEETING', 'RIVER_WATER', 'NORTH_BANK', 'SOUTH_BANK',
+];
 
-test('every constant of the Godot layout has the same value here', () => {
+test('the shared Manaus layout constants match Godot', () => {
   const constants = readConstants();
   assert.ok(constants.size > 35, `only ${constants.size} constants read`);
   const here = layout as unknown as Record<string, unknown>;

@@ -62,8 +62,8 @@ func _process(delta: float) -> void:
 		_apply_quality()
 	if mode == Mode.WALKING:
 		player.touch_input = hud.touch.direction
+		_check_river_arrival()
 		_update_action()
-		hud.expedition_strip.refresh(state.expedition, state.chapter)
 		_since_save += delta
 		if _since_save >= AUTOSAVE_SECONDS:
 			save()
@@ -108,9 +108,13 @@ func save() -> void:
 	_since_save = 0.0
 	if state == null or not is_node_ready() or _stories.active_id == StorySlots.NO_SLOT:
 		return
-	if mode != Mode.TITLE and player.is_on_floor():
-		state.position = player.position
-		state.yaw = player.facing_yaw()
+	if mode != Mode.TITLE:
+		if state.is_sailing():
+			state.position = base.boat.position
+			state.yaw = base.boat.heading
+		elif player.is_on_floor():
+			state.position = player.position
+			state.yaw = player.facing_yaw()
 	_stories.save(state)
 
 
@@ -133,7 +137,6 @@ func _start_walking() -> void:
 	_entering_story = false
 	hud.clear_notice()
 	_update_action()
-	hud.expedition_strip.refresh(state.expedition, state.chapter)
 	_set_mode(Mode.WALKING)
 	# No start notice: the strip already shows the objective once.
 
@@ -150,6 +153,10 @@ func run_action() -> void:
 			_ask("forecast", "Guarda do Porto", "Anoto a chuva da tarde há dez dias. Vamos olhar a conta e registrar sua previsão.", ManausChapter.forecast_questions())
 		Interactions.HOLD:
 			_ask("hold", "Carregar o porão", ManausChapter.hold_intro(), ManausChapter.hold_questions(func() -> float: return randf()))
+		Interactions.SCALE:
+			_ask(Interactions.SCALE, "Atlas das Águas", "", RiverTravel.scale_questions())
+		Interactions.MEASURE:
+			_ask(Interactions.MEASURE, "Medição no Encontro", "Aqui, a Cobra Grande é lembrada como guardiã das águas.", RiverTravel.temperature_questions())
 		Interactions.EMBARK:
 			_set_aboard(true)
 		Interactions.DISEMBARK:
@@ -263,13 +270,36 @@ func _go_back() -> void:
 
 
 func _update_action() -> void:
-	_action = Interactions.available(player.spot(), state.aboard, state.chapter)
+	var travel: RiverTravel = state.river_travel if state.expedition.story.manaus_lit else null
+	var sailing: bool = state.is_sailing()
+	var spot: Vector2 = base.boat.spot() if sailing else player.spot()
+	_action = Interactions.available(spot, state.aboard, state.chapter, travel)
 	hud.set_action(Interactions.prompt(_action))
-	hud.set_place(WorldLayout.place_name(player.spot(), state.aboard))
-	hud.minimap.track(player.spot(), player.facing_yaw())
-	hud.minimap.set_objective(
-		state.chapter.objective_spot(player.spot()), not state.chapter.is_done()
-	)
+	hud.set_place(WorldLayout.place_name(spot, state.aboard))
+	hud.minimap.track(spot, player.facing_yaw(), sailing)
+	var river_objective: String = ""
+	if sailing and travel.is_complete():
+		river_objective = "Desembarque no Porto Flutuante" if _action == Interactions.DISEMBARK else "Volte ao Porto Flutuante"
+		hud.minimap.set_objective(WorldLayout.BOAT_DOCK, true)
+	elif sailing:
+		river_objective = "Navegue até o Encontro das Águas"
+		if travel.arrived and WorldLayout.at_confluence(spot):
+			river_objective = travel.objective_text()
+		hud.minimap.set_objective(WorldLayout.ARRIVAL, true)
+	elif travel != null and not state.expedition.story.encontro_lit:
+		river_objective = travel.objective_text() if travel.is_complete() else "Embarque no Porto Flutuante"
+		hud.minimap.set_objective(WorldLayout.BOAT_DOCK, not travel.is_complete())
+	else:
+		hud.minimap.set_objective(state.chapter.objective_spot(spot), not state.chapter.is_done())
+	hud.expedition_strip.refresh(state.expedition, state.chapter, river_objective)
+
+
+func _check_river_arrival() -> void:
+	if state.is_sailing() and not state.river_travel.arrived \
+			and WorldLayout.at_confluence(base.boat.spot()):
+		state.river_travel.arrived = true
+		hud.notify_player("Você chegou ao Encontro das Águas!", 5.0)
+		save()
 
 
 func _on_dialog_accepted() -> void:
@@ -298,7 +328,6 @@ func _on_dialog_closed() -> void:
 			)
 	_dialog_kind = ""
 	_update_action()
-	hud.expedition_strip.refresh(state.expedition, state.chapter)
 	save()
 
 
@@ -318,14 +347,22 @@ func _on_question_completed(choices: Array[int]) -> void:
 				)
 		"hold":
 			var granted: bool = state.chapter.complete_hold(state.expedition)
-			_show_boat_deck()
+			_show_lighthouse()
 			hud.notify_player(
 				"O Farol de Manaus está aceso! R$ 80 e 60 de respeito." if granted
 				else "Porão carregado sem passar do limite.", 7.0
 			)
+		Interactions.SCALE, Interactions.MEASURE:
+			var is_scale: bool = _question_kind == Interactions.SCALE
+			var granted: bool = state.river_travel.record_answer(is_scale, state.expedition)
+			if granted:
+				hud.notify_player("Travessia registrada! R$ %d e %d de respeito." % [
+					RiverTravel.REWARD_COINS, RiverTravel.REWARD_RESPECT
+				], 7.0)
+			else:
+				hud.notify_player("Escala registrada no Atlas." if is_scale else "Medição registrada no Atlas.")
 	_question_kind = ""
 	_update_action()
-	hud.expedition_strip.refresh(state.expedition, state.chapter)
 	save()
 
 
@@ -361,14 +398,21 @@ func _set_diagnostics(shown: bool) -> void:
 func _on_chunks_changed(open_chunks: Array[int]) -> void:
 	crowd.set_open_chunks(open_chunks, player.spot())
 	_apply_detail_distance()
-	_show_boat_deck()
+	_show_lighthouse()
 
 
 func _place_player() -> void:
-	player.teleport(state.position, state.yaw)
+	var sailing: bool = state.is_sailing()
+	if sailing:
+		state.river_travel.departed = true
+	var boat_spot: Vector2 = Vector2(state.position.x, state.position.z) if sailing else WorldLayout.BOAT_DOCK
+	base.boat.restore(boat_spot, state.yaw if sailing else WorldLayout.BOAT_DOCK_YAW)
+	base.boat.set_aboard(state.aboard)
+	player.boat = base.boat if sailing else null
+	player.camera.set_aboard(state.aboard, sailing)
+	player.teleport(base.boat.helm_position() if sailing else state.position, state.yaw)
 	crowd.set_open_chunks(streamer.ready_chunks(), player.spot(), true)
-	player.camera.set_aboard(state.aboard)
-	_show_boat_deck()
+	_show_lighthouse()
 
 
 func _apply_story() -> void:
@@ -381,21 +425,29 @@ func _apply_story() -> void:
 
 func _set_aboard(aboard: bool) -> void:
 	state.aboard = aboard
-	if aboard:
-		player.teleport(WorldLayout.DECK_SPOT, PI / 2.0)
+	var notice: String
+	if state.is_sailing():
+		state.river_travel.departed = true
+		state.position = WorldLayout.BOAT_CENTER
+		state.yaw = WorldLayout.BOAT_DOCK_YAW
+		notice = "Avance para navegar. Use os lados para virar."
+	elif aboard:
+		state.position = WorldLayout.DECK_SPOT
+		state.yaw = WorldLayout.BOAT_DOCK_YAW
+		notice = "Bem-vindo a bordo!"
 	else:
-		player.teleport(WorldLayout.PIER_SPOT, PI)
-	player.camera.set_aboard(aboard)
-	_show_boat_deck()
-	hud.notify_player("Bem-vindo a bordo!" if aboard else "De volta ao porto.", 2.5)
-	state.position = player.position
+		state.position = WorldLayout.PIER_SPOT
+		state.yaw = PI
+		notice = "De volta ao porto."
+	_place_player()
+	_update_action()
+	hud.notify_player(notice, 5.0 if state.is_sailing() else 2.5)
 	save()
 
 
-func _show_boat_deck() -> void:
+func _show_lighthouse() -> void:
 	var waterfront: MapChunk = streamer.get_chunk(WorldLayout.CHUNK_WATERFRONT)
 	if waterfront != null:
-		waterfront.set_boat_open(state.aboard)
 		waterfront.set_lighthouse_lit(state.expedition.story.manaus_lit)
 
 

@@ -19,6 +19,7 @@ var _intro: Label = UiKit.label("", UiKit.SMALL)
 var _step_title: Label = UiKit.section_heading("")
 var _question: Label = UiKit.label()
 var _options: GridContainer = GridContainer.new()
+var _scroll: ScrollContainer
 var _feedback: Label = UiKit.label("", UiKit.SMALL)
 var _hint_text: Label = UiKit.label("", UiKit.SMALL, UiKit.HINT)
 var _hint_button: Button
@@ -47,7 +48,8 @@ func _ready() -> void:
 	_feedback.accessibility_live = AccessibilityServer.LIVE_POLITE
 	body.add_child(_feedback)
 	body.add_child(_hint_text)
-	layout.add_child(UiKit.scroll(body))
+	_scroll = UiKit.scroll(body)
+	layout.add_child(_scroll)
 	var footer: HBoxContainer = UiKit.row()
 	layout.add_child(footer)
 	_hint_button = UiKit.button("Dica", _show_hint)
@@ -145,6 +147,7 @@ func _show_hint() -> void:
 func _say(text: String, color: Color) -> void:
 	_feedback.text = text
 	_feedback.add_theme_color_override("font_color", color)
+	_scroll.ensure_control_visible.call_deferred(_feedback)
 
 
 func _fit() -> void:

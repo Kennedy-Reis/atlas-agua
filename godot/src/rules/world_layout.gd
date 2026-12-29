@@ -32,6 +32,34 @@ const PIER_SPOT: Vector3 = Vector3(24, PIER_Y, 55.6)
 const PIER_SPOT_2D: Vector2 = Vector2(24, 55.6)
 const EMBARK_RANGE: float = 3.2
 
+const BOAT_DOCK: Vector2 = Vector2(BOAT_CENTER.x, BOAT_CENTER.z)
+const BOAT_DOCK_YAW: float = PI / 2.0
+const BOAT_HALF_LENGTH: float = 11.0
+const ARRIVAL: Vector2 = Vector2(537, 70)
+const ARRIVAL_RANGE: float = 26.0
+const DOCK_RANGE: float = 14.0
+const MEETING: Vector2 = Vector2(510, 68)
+const RIVER_WATER: Rect2 = Rect2(-350, 25, 1230, 364)
+
+## Bank points run west to east, with the second coordinate measured southward.
+const NORTH_BANK: Array[Vector2] = [
+	Vector2(-78, 40), Vector2(78, 40), Vector2(103, 38), Vector2(136, 29),
+	Vector2(169, 33), Vector2(206, 41), Vector2(237, 38), Vector2(269, 29),
+	Vector2(305, 32), Vector2(336, 40), Vector2(369, 35), Vector2(402, 29),
+	Vector2(428, 33), Vector2(461, 40), Vector2(495, 32), Vector2(531, 30),
+	Vector2(565, 39), Vector2(600, 37), Vector2(633, 29), Vector2(680, 33),
+	Vector2(742, 39), Vector2(820, 31),
+]
+const SOUTH_BANK: Array[Vector2] = [
+	Vector2(-250, 145), Vector2(-160, 134), Vector2(-70, 133), Vector2(-9, 142),
+	Vector2(42, 135), Vector2(82, 130), Vector2(116, 135), Vector2(151, 142),
+	Vector2(190, 137), Vector2(226, 126), Vector2(261, 128), Vector2(292, 137),
+	Vector2(326, 140), Vector2(352, 133), Vector2(387, 135), Vector2(424, 148),
+	Vector2(455, 158), Vector2(486, 156), Vector2(521, 147), Vector2(552, 140),
+	Vector2(584, 143), Vector2(626, 153), Vector2(682, 149), Vector2(744, 157),
+	Vector2(820, 151),
+]
+
 const SPAWN: Vector3 = Vector3(-14, 0, 37)
 ## Facing north-west, toward the market front.
 const SPAWN_YAW: float = PI + 0.35
@@ -179,9 +207,38 @@ static func height_at(spot: Vector2) -> float:
 	return PIER_Y * clampf((spot.y - GANGWAY.position.y) / GANGWAY.size.y, 0.0, 1.0)
 
 
+static func bank_z(bank: Array[Vector2], x: float) -> float:
+	for i: int in range(1, bank.size()):
+		if x <= bank[i].x:
+			var start: Vector2 = bank[i - 1]
+			var end: Vector2 = bank[i]
+			return lerpf(start.y, end.y, clampf(inverse_lerp(start.x, end.x, x), 0.0, 1.0))
+	return bank[bank.size() - 1].y
+
+
+## Limit the hull to the channel, keeping room to slide along a bank.
+static func keep_boat_in_channel(spot: Vector2, heading: float) -> Vector2:
+	var x: float = clampf(spot.x, 8.0, ARRIVAL.x + 38.0)
+	var half_span: float = BOAT_HALF_LENGTH * absf(cos(heading)) + 2.4 * absf(sin(heading))
+	var north: float = -INF
+	var south: float = INF
+	for sample_x: float in [x - BOAT_HALF_LENGTH, x, x + BOAT_HALF_LENGTH]:
+		north = maxf(north, bank_z(NORTH_BANK, sample_x))
+		south = minf(south, bank_z(SOUTH_BANK, sample_x))
+	var pier_gap: float = maxf(PONTOON.position.x - x, x - PONTOON.end.x) - BOAT_HALF_LENGTH
+	north = lerpf(maxf(north, PONTOON.end.y), north, smoothstep(0.0, 16.0, pier_gap))
+	return Vector2(x, clampf(spot.y, north + half_span + 0.5, south - half_span - 0.5))
+
+
+static func at_confluence(spot: Vector2) -> bool:
+	return spot.distance_squared_to(ARRIVAL) <= ARRIVAL_RANGE * ARRIVAL_RANGE
+
+
 ## Name shown on screen for the place around the player.
 static func place_name(spot: Vector2, aboard: bool) -> String:
 	if aboard:
+		if at_confluence(spot):
+			return "Encontro das Águas"
 		return "Barco regional · Rio Negro"
 	if spot.y > 40.0:
 		return "Porto Flutuante"

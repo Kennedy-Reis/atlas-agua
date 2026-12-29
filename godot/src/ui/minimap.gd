@@ -25,6 +25,7 @@ const COLORS: Array[Color] = [Color("8cdbf2"), UiKit.HUD_HINT, Color("f6b3c3"), 
 var _player: Vector2
 var _objective: Vector2
 var _has_objective: bool = false
+var _sailing: bool = false
 var _yaw: float
 var _panel: StyleBoxFlat = UiKit.box(UiKit.HUD_PANEL, 14, 0.0)
 
@@ -37,10 +38,11 @@ func _ready() -> void:
 	_panel.border_color = Color(UiKit.HUD_TEXT, 0.32)
 
 
-func track(player: Vector2, yaw: float) -> void:
-	if _player != player or _yaw != yaw:
+func track(player: Vector2, yaw: float, sailing: bool = false) -> void:
+	if _player != player or _yaw != yaw or _sailing != sailing:
 		_player = player
 		_yaw = yaw
+		_sailing = sailing
 		queue_redraw()
 
 
@@ -72,13 +74,19 @@ static func marker_position(spot: Vector2, player: Vector2) -> Vector2:
 func _draw() -> void:
 	draw_style_box(_panel, Rect2(Vector2.ZERO, size))
 	draw_rect(PLOT, UiKit.HUD_DARK)
-	var bank: float = clampf(project(WorldLayout.GROUND.end, _player).y, PLOT.position.y, PLOT.end.y)
-	if bank < PLOT.end.y:
-		draw_rect(Rect2(PLOT.position.x, bank, PLOT.size.x, PLOT.end.y - bank), WATER)
+	if _sailing:
+		draw_rect(PLOT, WATER)
+		_draw_bank(WorldLayout.NORTH_BANK, PLOT.position.y)
+		_draw_bank(WorldLayout.SOUTH_BANK, PLOT.end.y)
+	else:
+		var bank: float = clampf(project(WorldLayout.GROUND.end, _player).y, PLOT.position.y, PLOT.end.y)
+		if bank < PLOT.end.y:
+			draw_rect(Rect2(PLOT.position.x, bank, PLOT.size.x, PLOT.end.y - bank), WATER)
 	_patch(WorldLayout.GROUND, LAND)
 	_patch(WorldLayout.GANGWAY, PAVING)
 	_patch(WorldLayout.PONTOON, PAVING)
-	_patch(WorldLayout.DECK, PAVING)
+	if not _sailing:
+		_patch(WorldLayout.DECK, PAVING)
 	_patch(WorldLayout.PLAZA, PAVING)
 	for block: Rect2 in WorldLayout.BLOCKS_WATERFRONT + WorldLayout.BLOCKS_INLAND:
 		_patch(block, BUILDING)
@@ -130,6 +138,26 @@ func _patch(world: Rect2, color: Color) -> void:
 	var clipped: Rect2 = PLOT.intersection(on_map)
 	if clipped.has_area():
 		draw_rect(clipped, color)
+
+
+func _draw_bank(bank: Array[Vector2], edge: float) -> void:
+	var margin: float = PLOT.size.x / (2.0 * METRE_SCALE)
+	var left: float = _player.x - margin
+	var right: float = _player.x + margin
+	var outside: float = edge - PLOT.size.y * 2.0 if edge == PLOT.position.y else edge + PLOT.size.y * 2.0
+	var polygon: PackedVector2Array = [Vector2(PLOT.position.x, outside)]
+	polygon.append(project(Vector2(left, WorldLayout.bank_z(bank, left)), _player))
+	for point: Vector2 in bank:
+		if point.x > left and point.x < right:
+			polygon.append(project(point, _player))
+	polygon.append(project(Vector2(right, WorldLayout.bank_z(bank, right)), _player))
+	polygon.append(Vector2(PLOT.end.x, outside))
+	var plot_outline: PackedVector2Array = [
+		PLOT.position, Vector2(PLOT.end.x, PLOT.position.y), PLOT.end, Vector2(PLOT.position.x, PLOT.end.y),
+	]
+	for clipped: PackedVector2Array in Geometry2D.intersect_polygons(polygon, plot_outline):
+		if not Geometry2D.triangulate_polygon(clipped).is_empty():
+			draw_colored_polygon(clipped, LAND)
 
 
 func _space_rim_marker(at: Vector2, drawn: Array[Vector2]) -> Vector2:

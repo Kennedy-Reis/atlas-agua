@@ -137,7 +137,9 @@ func _chip(kind: HudIcon.Kind, value: Label, spoken_name: String) -> PanelContai
 	return panel
 
 
-func refresh(expedition: ExpeditionState, chapter: ManausChapter = null) -> void:
+func refresh(
+	expedition: ExpeditionState, chapter: ManausChapter = null, river_objective: String = ""
+) -> void:
 	var changed: bool = false
 	if expedition.coins != _last_coins:
 		changed = true
@@ -165,7 +167,10 @@ func refresh(expedition: ExpeditionState, chapter: ManausChapter = null) -> void
 
 	var short_objective: String
 	var detail: String
-	if chapter != null and not chapter.is_done():
+	if not river_objective.is_empty():
+		short_objective = river_objective
+		detail = "História · Encontro das Águas — " + river_objective
+	elif chapter != null and not chapter.is_done():
 		var full: String = chapter.objective_text()
 		short_objective = full.trim_prefix("História · Manaus — ")
 		detail = full
