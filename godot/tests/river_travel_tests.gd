@@ -106,6 +106,18 @@ static func run(expect: Callable) -> void:
 		and fair_expedition.coins == before_coins + CareiroChapter.REWARD_COINS
 		and fair_expedition.respect == before_respect + CareiroChapter.REWARD_RESPECT
 		and not fair_expedition.story.careiro_lit, "the feira milestone pays once and leaves its lighthouse dark")
+	var light_coins: float = fair_expedition.coins
+	var light_respect: float = fair_expedition.respect
+	expect.call(careiro.light(fair_expedition) and not careiro.light(fair_expedition)
+		and fair_expedition.story.careiro_lit and fair_expedition.seals["careiro"]
+		and fair_expedition.coins == light_coins + CareiroChapter.LIGHT_REWARD_COINS
+		and fair_expedition.respect == light_respect + CareiroChapter.LIGHT_REWARD_RESPECT
+		and fair_expedition.story.lit_count() == 2,
+		"lighting Careiro pays once, seals the chapter and counts the third lighthouse")
+	expect.call(careiro.objective(WorldLayout.CAREIRO_FAIR, false, false).short_text
+		== "Acenda o Farol de Careiro"
+		and careiro.objective(WorldLayout.CAREIRO_FAIR, false, true).short_text
+		== "Reembarque em Careiro", "the objective leads from the feira to the lighthouse, then home")
 
 	var expedition: ExpeditionState = ExpeditionState.new()
 	var crossing: RiverTravel = RiverTravel.from_dict({"departed": true, "arrived": true})

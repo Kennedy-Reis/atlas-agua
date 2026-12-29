@@ -170,6 +170,8 @@ func run_action() -> void:
 			_light_encontro()
 		Interactions.CAREIRO_FAIR:
 			_ask(Interactions.CAREIRO_FAIR, "Feira de Careiro", "", CareiroChapter.fair_questions())
+		Interactions.LIGHT_CAREIRO:
+			_light_careiro()
 		Interactions.EMBARK:
 			_set_aboard(true)
 		Interactions.DISEMBARK:
@@ -294,14 +296,15 @@ func _update_action() -> void:
 	var sailing: bool = state.is_sailing()
 	var spot: Vector2 = base.boat.spot() if sailing else player.spot()
 	_action = Interactions.available(
-		spot, state.aboard, state.chapter, travel, state.encontro, story.encontro_lit, state.careiro
+		spot, state.aboard, state.chapter, travel, state.encontro, story.encontro_lit, state.careiro,
+		story.careiro_lit
 	)
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(spot, state.aboard))
 	hud.minimap.track(spot, player.facing_yaw(), sailing)
 	var objective: ObjectiveGuidance
 	if story.encontro_lit:
-		objective = state.careiro.objective(spot, sailing)
+		objective = state.careiro.objective(spot, sailing, story.careiro_lit)
 	elif travel != null:
 		objective = travel.objective(spot, sailing, state.encontro)
 	else:
@@ -417,6 +420,17 @@ func _light_encontro() -> void:
 	save()
 
 
+func _light_careiro() -> void:
+	if not state.careiro.light(state.expedition):
+		return
+	_show_lighthouse()
+	_update_action()
+	hud.notify_player("O Farol de Careiro está aceso! R$ %d e %d de respeito." % [
+		CareiroChapter.LIGHT_REWARD_COINS, CareiroChapter.LIGHT_REWARD_RESPECT
+	], 7.0)
+	save()
+
+
 func _on_challenge_completed() -> void:
 	state.challenge_done = true
 	save()
@@ -528,6 +542,7 @@ func _sync_radio() -> void:
 func _show_lighthouse() -> void:
 	var encontro_lit: bool = state.expedition.story.encontro_lit
 	base.encontro.set_progress(state.river_travel.is_complete() and not encontro_lit, encontro_lit)
+	base.careiro.set_lit(state.expedition.story.careiro_lit)
 	var waterfront: MapChunk = streamer.get_chunk(WorldLayout.CHUNK_WATERFRONT)
 	if waterfront != null:
 		waterfront.set_lighthouse_lit(state.expedition.story.manaus_lit)

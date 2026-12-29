@@ -158,7 +158,7 @@ static func run(host: SmokeTest) -> void:
 	host._expect(boat.spot().is_equal_approx(WorldLayout.BOAT_DOCK)
 		and game.store.read().river_travel.is_complete(), "the boat is moored and crossing progress survives")
 	GuidanceSmoke.check(host, "Explore a orla de Manaus",
-		["abastecimento planejado em Careiro", "explore a pé a orla de Manaus"], "Orla de Manaus")
+		["Farol de Careiro aceso", "explore a pé a orla de Manaus"], "Orla de Manaus")
 	host._expect(game.state.expedition.story.encontro_lit, "returning to Manaus keeps the second lighthouse lit")
 	await _check_legacy_slot(host)
 
@@ -328,11 +328,27 @@ static func _check_careiro_fair(host: SmokeTest) -> void:
 		and saved.expedition.respect == respect + CareiroChapter.REWARD_RESPECT
 		and saved.expedition.story.lit_count() == 2 and not saved.expedition.story.careiro_lit,
 		"the feira saves its reward without lighting a third lighthouse")
+	GuidanceSmoke.check(host, "Acenda o Farol de Careiro",
+		["farol vermelho e branco", "ao lado da feira", "escolha Acender o farol"],
+		"Farol de Careiro", CareiroChapter.LIGHTHOUSE_SPOT)
+	await host._place(CareiroChapter.LIGHTHOUSE_SPOT + Vector2(-2.5, 0), PI / 2.0)
+	host._expect(game.hud.action_text().begins_with("Acender o farol")
+		and not game.base.careiro.is_lit(), "the boardwalk offers the third lighthouse")
+	host._press_key(KEY_E)
+	await host._frames(5)
+	saved = game.store.read()
+	host._expect(saved.expedition.story.careiro_lit and saved.expedition.story.lit_count() == 3
+		and game.base.careiro.is_lit()
+		and saved.expedition.coins == coins + CareiroChapter.REWARD_COINS
+			+ CareiroChapter.LIGHT_REWARD_COINS,
+		"lighting Careiro saves the third lighthouse and pays once")
 	await _reload_first_slot(host)
 	game = host._game
 	GuidanceSmoke.check(host, "Reembarque em Careiro",
 		["Volte pela passarela", "atracadouro de Careiro", "Embarcar para retornar a Manaus"],
 		"Atracadouro de Careiro", WorldLayout.CAREIRO_LANDING)
+	host._expect(game.base.careiro.is_lit(), "reload keeps the Careiro lighthouse lit")
+	await host._place(WorldLayout.CAREIRO_FAIR + Vector2(0, 1.5), PI)
 	host._press_key(KEY_E)
 	host._expect(game.state.careiro.fair_done and game.player.spot().distance_to(WorldLayout.CAREIRO_FAIR) < 3.0
 		and game.state.expedition.coins == saved.expedition.coins
@@ -396,7 +412,8 @@ static func _check_legacy_slot(host: SmokeTest) -> void:
 	game = host._game
 	host._expect(game.state.river_travel.is_complete() and game.state.river_travel.reward_paid
 		and game.state.encontro.survey_done and game.state.expedition.story.encontro_lit and game.base.encontro.is_lit()
-		and game.state.careiro.arrived and game.state.careiro.fair_done and game.base.boat.careiro_open,
+		and game.state.careiro.arrived and game.state.careiro.fair_done and game.base.boat.careiro_open
+		and game.state.expedition.story.careiro_lit and game.base.careiro.is_lit(),
 		"switching slots preserves the completed crossing, lit lighthouse and feira milestone")
 
 

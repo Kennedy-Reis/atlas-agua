@@ -60,7 +60,7 @@ const LANDMARKS: Array[Dictionary] = [
 
 static var _atlas: ObjectiveGuidance = ObjectiveGuidance.new(
 	"Receba o Atlas com Dona Raimunda",
-	"Procure Dona Raimunda, a feirante nas bancas em frente ao Mercado Adolpho Lisboa. Aproxime-se e escolha Conversar para receber o Atlas das Águas.",
+	"Procure Dona Raimunda, a feirante mais antiga, na banca 7 em frente ao Mercado Adolpho Lisboa. Aproxime-se e escolha Conversar para receber o Atlas das Águas.",
 	DialogFlow.SPEAKER, WorldLayout.VENDOR
 )
 static var _gauge: ObjectiveGuidance = ObjectiveGuidance.new(
@@ -211,7 +211,8 @@ static func atlas_dialog() -> Array[String]:
 	return [
 		"Que bom ver você por aqui! Este é o Mercado Adolpho Lisboa, aberto em 1883 na beira do Rio Negro.",
 		"As peças de ferro dele vieram da Europa de navio. Hoje chegam aqui peixe, farinha, tucumã e banana.",
-		"Eu sou a Dona Raimunda, e este é o Atlas das Águas. Ele é seu agora: cada farol aceso vira uma página dele.",
+		"Eu sou a Dona Raimunda, da banca 7. Sou a feirante mais antiga daqui: conheço todo mundo e peso tudo nesta balança, sem errar o troco.",
+		"Guardei este Atlas das Águas para você. Ele é seu agora: cada farol aceso vira uma página dele.",
 		"O trabalho de Manaus é assim: leia a régua do rio no porto, registre a previsão de chuva com o guarda, conheça o centro e carregue o porão sem passar do limite.",
 		"Quem mede certo chega mais rápido. Comece pela régua, lá no cais flutuante.",
 	]
