@@ -26,7 +26,6 @@ var diagnostics: DiagnosticsOverlay = hud.diagnostics
 var radio: BoatRadio = BoatRadio.new()
 
 var _stories: StorySlots
-var _new_story_band: String = GradeBands.DEFAULT_BAND
 var _entering_story: bool = false
 var _since_save: float = 0.0
 var _action: String = Interactions.NONE
@@ -116,7 +115,7 @@ func save() -> void:
 func _open_story(slot_id: int) -> void:
 	if _entering_story:
 		return
-	var loaded: SaveState = _stories.open(slot_id, _new_story_band, state)
+	var loaded: SaveState = _stories.open(slot_id, state)
 	if loaded == null:
 		title.open(store.list_slots(), _stories.active_id)
 		return
@@ -177,7 +176,7 @@ func run_action() -> void:
 		Interactions.PIRATE_ESCAPE:
 			_ask(Interactions.PIRATE_ESCAPE, "Fuga dos piratas", "Revanche sem violência: escolhe o canal mais rápido entre as ilhas e deixa a lancha pirata para trás.", PirateRace.escape_questions())
 		Interactions.ITA_FREIGHT:
-			_ask(Interactions.ITA_FREIGHT, "Frete de Itacoatiara", "Égua, mano: frete fechado na conta certa paga a parcela da dívida do pai, sem juros escondidos do Seu Acelino.", ItacoatiaraChapter.freight_questions())
+			_ask(Interactions.ITA_FREIGHT, "Frete de Itacoatiara", "Égua, mano: frete fechado na conta certa paga a parcela da dívida do pai, da aposta de dominó com o Seu Acelino.", ItacoatiaraChapter.freight_questions())
 		Interactions.LIGHT_ITA:
 			_light_ita()
 		Interactions.EMBARK:
@@ -247,9 +246,7 @@ func _connect_signals() -> void:
 	question.closed.connect(_set_mode.bind(Mode.WALKING))
 	title.play_requested.connect(_open_story)
 	title.delete_requested.connect(_delete_story)
-	title.band_chosen.connect(_on_new_story_band_chosen)
 	menu.play_requested.connect(_set_mode.bind(Mode.WALKING))
-	menu.band_chosen.connect(_on_band_chosen)
 	menu.quality_chosen.connect(_on_quality_chosen)
 	menu.diagnostics_toggled.connect(_set_diagnostics)
 	menu.delete_requested.connect(_delete_story)
@@ -347,7 +344,7 @@ func _on_dialog_accepted() -> void:
 		_ask_encontro_survey()
 		return
 	state.dialog_done = true
-	challenge.open(ChallengeSession.new(state.band, state.adaptive))
+	challenge.open(ChallengeSession.new(GradeBands.DEFAULT_BAND, state.adaptive))
 	_set_mode(Mode.CHALLENGE)
 	save()
 
@@ -357,7 +354,7 @@ func _on_dialog_closed() -> void:
 		state.dialog_done = state.dialog_done or dialog.flow.is_offer()
 	_set_mode(Mode.WALKING)
 	if _dialog_kind == "atlas" and state.chapter.receive_atlas(state.expedition):
-		hud.notify_player("Atlas recebido.", 4.0)
+		hud.notify_player("Trabalho aceito na banca 7. Primeira parcela a caminho.", 5.0)
 	elif _dialog_kind == "landmark" and _landmark_new:
 		var entry: Dictionary = ManausChapter.landmark(_landmark_id)
 		if state.chapter.step == ManausChapter.STEP_HOLD:
@@ -443,13 +440,6 @@ func _light_ita() -> void:
 
 func _on_challenge_completed() -> void:
 	state.challenge_done = true; save()
-
-func _on_band_chosen(band: String) -> void:
-	state.band = GradeBands.normalize(band)
-	state.expedition = GradeBands.change_expedition_band(state.expedition, state.band)
-	save()
-
-func _on_new_story_band_chosen(band: String) -> void: _new_story_band = band
 
 func _on_quality_chosen(choice: int) -> void:
 	state.quality_choice = choice; policy.choose(choice); _apply_quality(); save()

@@ -14,6 +14,7 @@ func _init() -> void:
 	look.has_hat = true
 	super(look)
 	name = "Vendor"
+	scale = Vector3.ONE
 	position = Vector3(WorldLayout.VENDOR.x, 0, WorldLayout.VENDOR.y)
 	var body: StaticBody3D = StaticBody3D.new()
 	body.collision_layer = NpcBody.CHARACTER_LAYER

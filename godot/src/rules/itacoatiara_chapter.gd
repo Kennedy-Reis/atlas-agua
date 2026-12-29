@@ -38,7 +38,7 @@ static var _land: ObjectiveGuidance = ObjectiveGuidance.new(
 )
 static var _freight: ObjectiveGuidance = ObjectiveGuidance.new(
 	"Feche o frete de grãos e pague a parcela",
-	"Siga pela passarela até o conferente do porto de Itacoatiara. Escolha Fechar o frete: a conta paga o combustível e a parcela da dívida do pai, sem juros escondidos.",
+	"Siga pela passarela até o conferente do porto de Itacoatiara. Escolha Fechar o frete: a conta paga o combustível e a parcela da dívida do pai, da aposta de dominó com o Seu Acelino.",
 	"Conferente do porto", WorldLayout.ITA_PORT
 )
 static var _light: ObjectiveGuidance = ObjectiveGuidance.new(
@@ -114,5 +114,5 @@ static func freight_questions() -> Array[Dictionary]:
 		"options": ["R$ 40", "R$ 100", "R$ 180"],
 		"correct": 0,
 		"wrong": "Primeiro o frete inteiro: 12 × 15. Depois tire combustível e parcela.",
-		"right": "12 × 15 = 180; 180 − 60 − 80 = R$ 40. Parcela paga, sem juros escondidos do Seu Acelino.",
+		"right": "12 × 15 = 180; 180 − 60 − 80 = R$ 40. Parcela paga, da aposta de dominó com o Seu Acelino.",
 	}]

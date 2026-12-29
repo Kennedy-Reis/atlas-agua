@@ -109,9 +109,7 @@ func _test_title() -> void:
 	var first: Node = _game.title.find_child("Slot1", true, false)
 	var play: Button = _button(first, "Play")
 	_expect(play.has_focus(), "the first available story takes keyboard focus")
-	_button(_game.title, "Band2").pressed.emit()
-	_expect(_has_label(first, "Espaço livre · 8º e 9º ano"), "title band updates the empty story")
-	_button(_game.title, "Band1").pressed.emit()
+	_expect(_has_label(first, "Espaço livre · nova história do Erick"), "empty story has no school year")
 	_press_key(KEY_ENTER)
 	_expect(_game.mode == Game.Mode.WALKING, "starts the walk")
 	ManausChapterSmoke.check_start_notice(self)
@@ -318,15 +316,10 @@ func _move_npc(npc: NpcBody, direction: Vector2, frames: int) -> void:
 
 func _test_dialog_and_challenge() -> void:
 	print("Dialog and challenge")
-	for band: String in GradeBands.ALL:
+	for _round: int in 2:
 		_game.hud.pause_requested.emit()
 		_expect(_button(_game.menu, "Resume").has_focus(), "pause focuses resume")
-		var index: int = GradeBands.ALL.find(band) + 1
-		_button(_game.menu, "Band%d" % index).pressed.emit()
-		_expect(_game.state.expedition.age_profile == band, "pause updates the expedition grade band")
-		_expect(_game.state.expedition.coins == 172 and _game.state.expedition.story.lit_count() == 3,
-			"band changes preserve expedition progress")
-		_expect(_game.state.expedition.adaptive.solved_count == 2, "band changes keep adaptive progress")
+		_expect(_game.menu.find_child("Bands", true, false) == null, "pause has no school year picker")
 		_button(_game.menu, "Resume").pressed.emit()
 		await _place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
 		_expect(_game.hud.action_text().begins_with("Conversar"), "the vendor offers to talk")
@@ -342,7 +335,7 @@ func _test_dialog_and_challenge() -> void:
 			taps += 1
 		_expect(_game.mode == Game.Mode.CHALLENGE, "the dialog leads to the challenge")
 		var session: ChallengeSession = _game.challenge.session
-		_expect(session.band == band, "the challenge uses band %s" % band)
+		_expect(session.band == GradeBands.DEFAULT_BAND, "the challenge uses fixed commerce difficulty")
 		await _frames(2)
 		_expect(_game.challenge.option_buttons().size() == 3, "three options on screen")
 		var first: Button = _game.challenge.option_buttons()[0] as Button
@@ -452,7 +445,6 @@ func _test_reload() -> void:
 	await _start_game()
 	_expect(_game.player.spot().distance_to(Vector2(27, -45)) < 0.2, "the place comes back")
 	_expect(_game.streamer.ready_chunks() == [1], "with the right chunk open")
-	_expect(_game.state.band == GradeBands.EIGHTH_NINTH, "the band comes back")
 	_expect(_game.state.dialog_done and _game.state.challenge_done, "progress comes back")
 	_expect(_game.state.adaptive.solved_count == 6, "the adaptive level comes back")
 	_expect(_game.policy.choice == QualityPolicy.HIGH, "the quality choice comes back")
@@ -463,8 +455,7 @@ func _test_reload() -> void:
 	_expect(play.text == "Continuar" and play.has_focus(), "the active slot gets the primary action")
 	play.pressed.emit()
 	_expect(_game.mode == Game.Mode.WALKING, "resuming an existing story starts walking")
-	_expect(_game.state.expedition.coins == 137 and _game.state.band == GradeBands.EIGHTH_NINTH,
-		"resume restores coins and grade band")
+	_expect(_game.state.expedition.coins == 137, "resume restores coins")
 
 
 func _test_reset() -> void:
@@ -484,11 +475,8 @@ func _test_reset() -> void:
 	_expect(not _game.state.challenge_done, "progress is gone")
 	_expect(_game.player.spot().distance_to(
 		Vector2(WorldLayout.SPAWN.x, WorldLayout.SPAWN.z)) < 0.2, "back to the start")
-	_button(_game.title, "Band2").pressed.emit()
 	_button(_game.title.find_child("Slot3", true, false), "Play").pressed.emit()
-	_expect(_game.state.band == GradeBands.EIGHTH_NINTH
-		and _game.state.expedition.age_profile == GradeBands.EIGHTH_NINTH,
-		"new story uses the title band for both state fields")
+	_expect(not _game.state.to_dict().has("band"), "new story save has no school year")
 	_expect(_game.policy.choice == QualityPolicy.HIGH and _game.state.diagnostics,
 		"new story keeps the device settings")
 	_expect(str(_game.store.read_active_slot_id()) == "3", "player can choose a different empty slot")
@@ -505,7 +493,6 @@ func _test_legacy_adoption() -> void:
 	store.write_slot(1, other, 0)
 	var legacy: Dictionary = SaveState.new().to_dict()
 	legacy["version"] = SaveState.PREVIOUS_VERSION
-	legacy["band"] = GradeBands.EIGHTH_NINTH
 	legacy["dialogDone"] = true
 	var legacy_file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	legacy_file.store_string(JSON.stringify(legacy))
@@ -516,10 +503,9 @@ func _test_legacy_adoption() -> void:
 	await _start_game()
 	_expect(str(store.read_active_slot_id()) == "2", "legacy save adopts the first empty slot")
 	_expect(_slot_status(store, 2) == "ready", "adoption creates a ready story")
-	_expect(_game.state.dialog_done and _game.state.expedition.age_profile == GradeBands.EIGHTH_NINTH,
-		"v1 progress and grade band survive migration")
+	_expect(_game.state.dialog_done, "v1 progress survives migration")
 	var first: Node = _game.title.find_child("Slot1", true, false)
-	_expect(_has_label(first, "Faróis 0/6 · R$ 212 · 6º e 7º ano"),
+	_expect(_has_label(first, "Faróis 0/6 · R$ 212"),
 		"ready summary shows the saved expedition values")
 	_expect(_has_label(first, "História · Manaus"), "ready summary omits a zero timestamp")
 	_expect(_button(_game.title.find_child("Slot2", true, false), "Play").has_focus(),
@@ -559,7 +545,7 @@ func _test_full_slots() -> void:
 	stories.load_initial()
 	_expect(stories.active_id == StorySlots.NO_SLOT, "full slots leave the legacy story pending")
 	_expect(store.read().expedition.coins == 326, "full slots preserve the original save")
-	stories.open(1, GradeBands.DEFAULT_BAND, SaveState.new())
+	stories.open(1, SaveState.new())
 	var backup: SaveStore = SaveStore.new(SAVE_PATH + ".legacy")
 	_expect(backup.read().expedition.coins == 326, "the compatibility mirror keeps a legacy backup")
 	stories.delete(1)

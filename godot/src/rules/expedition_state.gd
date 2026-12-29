@@ -153,9 +153,8 @@ func _init(band: String = GradeBands.DEFAULT_BAND) -> void:
 
 func to_dict() -> Dictionary:
 	var adaptive_data: Dictionary = adaptive.to_dict()
-	adaptive_data["profile"] = age_profile
 	var data: Dictionary = {
-		"ageProfile": age_profile, "adaptive": adaptive_data, "coins": coins, "respect": respect,
+		"adaptive": adaptive_data, "coins": coins, "respect": respect,
 		"maxCargoKg": max_cargo_kg, "fuel": fuel, "maxFuel": max_fuel,
 		"selectedItemIds": selected_item_ids.duplicate(), "boatPrepared": boat_prepared,
 		"missionPhase": mission_phase, "completedPhases": completed_phases.duplicate(),
@@ -199,7 +198,7 @@ func copy() -> ExpeditionState:
 
 
 static func from_dict(data: Dictionary) -> ExpeditionState:
-	var state: ExpeditionState = ExpeditionState.new(JsonRead.text(data, "ageProfile", ""))
+	var state: ExpeditionState = ExpeditionState.new()
 	state.adaptive = AdaptiveState.from_dict(JsonRead.dict(data, "adaptive"))
 	state.coins = JsonRead.number(data, "coins", state.coins)
 	state.respect = JsonRead.number(data, "respect", state.respect)

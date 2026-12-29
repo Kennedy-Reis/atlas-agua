@@ -530,9 +530,7 @@ func _camera_water_views() -> void:
 
 func _seed_story() -> void:
 	var state: SaveState = SaveState.new()
-	state.band = GradeBands.EIGHTH_NINTH
 	state.quality_choice = QualityPolicy.HIGH
-	state.expedition.age_profile = state.band
 	state.expedition.coins = 172
 	state.expedition.respect = 480
 	state.expedition.seals["manaus"] = true

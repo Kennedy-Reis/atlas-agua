@@ -28,7 +28,6 @@ func load_initial() -> SaveState:
 	if not from_backup:
 		legacy = _read_legacy(_store.path)
 	if legacy != null:
-		legacy.expedition = GradeBands.change_expedition_band(legacy.expedition, legacy.band)
 		for slot: Dictionary in _store.list_slots():
 			if slot["status"] != "empty":
 				continue
@@ -42,13 +41,11 @@ func load_initial() -> SaveState:
 	return SaveState.new()
 
 
-func open(slot_id: int, band: String, device_state: SaveState) -> SaveState:
+func open(slot_id: int, device_state: SaveState) -> SaveState:
 	var slot: Dictionary = _store.read_slot(slot_id)
 	var loaded: SaveState = _saved_state(slot)
 	if slot["status"] == "empty":
 		loaded = fresh_state(device_state)
-		loaded.band = GradeBands.normalize(band)
-		loaded.expedition.age_profile = loaded.band
 		if not _write_slot(slot_id, loaded):
 			return null
 	if loaded == null or not _activate(slot_id):

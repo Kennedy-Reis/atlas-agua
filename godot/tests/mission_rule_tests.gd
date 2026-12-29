@@ -131,10 +131,7 @@ static func _band_change(expect: Callable) -> void:
 	})
 	var old: Dictionary = played.to_dict()
 	var changed: ExpeditionState = GradeBands.change_expedition_band(played, upper)
-	old["ageProfile"] = upper
-	var prior_adaptive: Dictionary = old["adaptive"]
-	prior_adaptive["profile"] = upper
-	expect.call(changed.to_dict() == old, "band change preserves all progress")
+	expect.call(changed.to_dict() == old and not changed.to_dict().has("ageProfile"), "save has no school year")
 	expect.call(GradeBands.change_expedition_band(changed, upper) == changed, "the same band returns the same state")
 	var store: SaveStore = SaveStore.new("user://rules_band_save.json")
 	var state: SaveState = SaveState.new()
@@ -152,6 +149,6 @@ static func _band_change(expect: Callable) -> void:
 	})
 	expect.call(restored.age_profile == lower, "retired band restores as lower")
 	expect.call(restored.to_dict()["adaptive"] == {
-		"profile": lower, "level": 1, "streak": 0.0, "mistakes": 0, "hintsUsed": 0, "solvedCount": 4,
-	}, "adaptive profile normalized with the grade band")
+		"level": 1, "streak": 0.0, "mistakes": 0, "hintsUsed": 0, "solvedCount": 4,
+	}, "adaptive save has no school year")
 	expect.call(restored.coins == 55, "retired band restores progress")
