@@ -6,7 +6,6 @@ extends RefCounted
 const VERSION: int = 2
 const PREVIOUS_VERSION: int = 1
 
-var band: String = GradeBands.DEFAULT_BAND
 ## The boat's centre and heading while sailing, the player's pose otherwise.
 var position: Vector3 = WorldLayout.SPAWN
 var yaw: float = WorldLayout.SPAWN_YAW
@@ -35,7 +34,6 @@ func is_sailing() -> bool:
 func to_dict() -> Dictionary[String, Variant]:
 	return {
 		"version": VERSION,
-		"band": band,
 		"position": [position.x, position.y, position.z],
 		"yaw": yaw,
 		"aboard": aboard,
@@ -60,7 +58,6 @@ static func from_dict(data: Dictionary) -> SaveState:
 	var version: float = JsonRead.number(data, "version", 0)
 	if version != VERSION and version != PREVIOUS_VERSION:
 		return state
-	state.band = GradeBands.normalize(JsonRead.text(data, "band", ""))
 	state.dialog_done = JsonRead.boolean(data, "dialogDone", false)
 	state.challenge_done = JsonRead.boolean(data, "challengeDone", false)
 	state.adaptive = AdaptiveState.from_dict(JsonRead.dict(data, "adaptive"))
@@ -71,8 +68,6 @@ static func from_dict(data: Dictionary) -> SaveState:
 	)
 	state.diagnostics = JsonRead.boolean(data, "diagnostics", false)
 	state.expedition = ExpeditionState.from_dict(JsonRead.dict(data, "expedition"))
-	if version == PREVIOUS_VERSION:
-		state.expedition.age_profile = state.band
 	state.chapter = ManausChapter.restored(
 		JsonRead.dict(data, "manausChapter"), state.expedition.story.manaus_lit
 	)

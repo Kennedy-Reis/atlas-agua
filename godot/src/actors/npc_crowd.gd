@@ -72,6 +72,8 @@ func step(delta: float, player: Vector2) -> void:
 		var before: Vector2 = walker.position
 		walker.step(delta, places, body.move_on_street)
 		places[i + 1] = walker.position
+		body.position.y = 0.0
+		body.figure.scale = Vector3.ONE
 		body.figure.rotation.y = walker.yaw
 		var measured: float = before.distance_to(walker.position) / delta
 		_speeds[i] = lerpf(_speeds[i], measured, minf(1.0, delta * SPEED_ESTIMATE_RATE))

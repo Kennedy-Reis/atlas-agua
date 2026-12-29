@@ -3,7 +3,7 @@ extends Node3D
 ## Orbits the player. Dragging turns it; walking brings it slowly behind.
 
 const MIN_PITCH: float = -1.05
-const MAX_PITCH: float = 0.12
+const MAX_PITCH: float = -0.05
 const DEFAULT_PITCH: float = -0.22
 const DISTANCE: float = 6.2
 const DISTANCE_ABOARD: float = 8.5
@@ -100,4 +100,5 @@ func set_view_distance(distance: float) -> void:
 
 
 func _apply() -> void:
+	pitch = clampf(pitch, MIN_PITCH, MAX_PITCH)
 	rotation = Vector3(pitch, yaw, 0)

@@ -227,7 +227,6 @@ func _test_challenge() -> void:
 
 func _test_save() -> void:
 	var state: SaveState = SaveState.new()
-	state.band = GradeBands.EIGHTH_NINTH
 	state.position = Vector3(27, 0, -40)
 	state.yaw = 1.25
 	state.dialog_done = true
@@ -253,11 +252,10 @@ func _test_save() -> void:
 	var inside_wall: Dictionary[String, Variant] = state.to_dict()
 	inside_wall["aboard"] = false
 	inside_wall["position"] = [-20, 0, 18]
-	inside_wall["band"] = "mirim_5_8"
 	inside_wall["qualityChoice"] = 42
 	var repaired: SaveState = SaveState.from_dict(inside_wall)
 	_expect(repaired.position == WorldLayout.SPAWN, "a place inside a wall becomes the start")
-	_expect(repaired.band == GradeBands.DEFAULT_BAND, "an unknown band becomes the default")
+	_expect(not repaired.to_dict().has("band"), "save has no school year")
 	_expect(repaired.quality_choice == QualityPolicy.HIGH, "an unknown quality is clamped")
 	_expect(store.erase() == OK, "erases the save")
 	_expect(store.erase() == OK, "erasing twice is fine")

@@ -8,10 +8,10 @@ static func check_start_notice(host: SmokeTest) -> void:
 	var hud: Hud = host._game.hud
 	host._expect(hud.notice_panel.visible and hud._notice.text.contains("Dona Raimunda")
 		and hud._notice.text.contains("banca 7 em frente ao Mercado Adolpho Lisboa")
-		and hud._notice.text.contains("Conversar para receber o Atlas das Águas"),
-		"the opening notice tells the player how to receive the Atlas")
-	GuidanceSmoke.check(host, "Receba o Atlas com Dona Raimunda",
-		["Dona Raimunda", "banca 7 em frente ao Mercado Adolpho Lisboa", "Conversar para receber o Atlas das Águas"],
+		and hud._notice.text.contains("primeiro trabalho para pagar a parcela"),
+		"the opening notice tells Erick where to work")
+	GuidanceSmoke.check(host, "Trabalhe na banca 7 da Dona Raimunda",
+		["Dona Raimunda", "banca 7 em frente ao Mercado Adolpho Lisboa", "primeiro trabalho para pagar a parcela"],
 		"Dona Raimunda", WorldLayout.VENDOR)
 
 

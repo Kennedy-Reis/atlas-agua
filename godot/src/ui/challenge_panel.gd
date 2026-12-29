@@ -125,7 +125,7 @@ func _show_question() -> void:
 	_tried.clear()
 	_title.text = question.stage_title
 	_band.text = "%s · pergunta %d de %d" % [
-		GradeBands.LABELS[session.band], session.index + 1, session.questions.size()
+		"Conta do comércio", session.index + 1, session.questions.size()
 	]
 	_prompt.text = question.folklore_prompt
 	_question.text = question.question
@@ -145,7 +145,7 @@ func _show_question() -> void:
 
 func _show_finish() -> void:
 	_title.text = "Os três anéis brilham!"
-	_band.text = GradeBands.LABELS[session.band]
+	_band.text = "Conta do comércio"
 	_prompt.text = "A Boiúna acendeu a água do Rio Negro. Desafio completo."
 	_question.text = ""
 	_clear(_data)

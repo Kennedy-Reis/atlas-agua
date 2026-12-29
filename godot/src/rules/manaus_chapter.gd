@@ -59,8 +59,8 @@ const LANDMARKS: Array[Dictionary] = [
 ]
 
 static var _atlas: ObjectiveGuidance = ObjectiveGuidance.new(
-	"Receba o Atlas com Dona Raimunda",
-	"Procure Dona Raimunda, a feirante mais antiga, na banca 7 em frente ao Mercado Adolpho Lisboa. Aproxime-se e escolha Conversar para receber o Atlas das Águas.",
+	"Trabalhe na banca 7 da Dona Raimunda",
+	"Erick, 17 anos: procure Dona Raimunda na banca 7 em frente ao Mercado Adolpho Lisboa e escolha Conversar. É o primeiro trabalho para pagar a parcela e recuperar o barco do pai.",
 	DialogFlow.SPEAKER, WorldLayout.VENDOR
 )
 static var _gauge: ObjectiveGuidance = ObjectiveGuidance.new(
@@ -209,20 +209,20 @@ static func restored(data: Dictionary, manaus_lit: bool) -> ManausChapter:
 
 static func atlas_dialog() -> Array[String]:
 	return [
-		ManauaraCulture.RAIMUNDA_LINES[0],
-		"Este é o Mercado Adolpho Lisboa, aberto em 1883 na beira do Rio Negro. Aqui tem farinha, tucumã, açaí e peixe fresco todo dia.",
-		"As peças de ferro dele vieram da Europa de navio. Hoje chegam aqui peixe, farinha, tucumã e banana.",
-		"Eu sou a Dona Raimunda, da banca 7. Sou a feirante mais antiga daqui: conheço todo mundo e peso tudo nesta balança, sem errar o troco.",
-		"Guardei este Atlas das Águas para você. Ele é seu agora: cada farol aceso vira uma página dele.",
-		"O trabalho de Manaus é assim: leia a régua do rio no porto, registre a previsão de chuva com o guarda, conheça o centro e carregue o porão sem passar do limite.",
+		"Égua, Erick! Chega mais, mano. Tu tem 17 anos, conhece esse porto todo e hoje começa a trabalhar comigo aqui na banca 7.",
+		"Sou a Dona Raimunda, feirante mais antiga em frente ao Mercado Adolpho Lisboa. Peso tudo nesta balança, sem errar troco nem margem.",
+		"Tua avó, Dona Sabrina, te entregou o Atlas das Águas: o caderno de rotas dela, com os seis faróis apagados. Farol apagado é rota perigosa, e o povo paga pedágio pro Seu Acelino.",
+		"Teu pai, o Comandante Kennedy, perdeu o barco dele numa aposta de dominó com o Seu Acelino. O barco ficou retido como garantia da dívida.",
+		"Tu vai recuperar o barco trabalhando: feira, frete, pesca e corrida. Cada município paga uma parcela, e cada farol aceso abre rota segura, sem pedágio.",
+		"Começa aqui comigo, depois lê a régua do rio no porto, registra a previsão com o guarda, conhece o centro e carrega o porão sem passar do limite.",
 		ManauaraCulture.RAIMUNDA_LINES[1],
-		"Quem mede certo chega mais rápido. Comece pela régua, lá no trapiche do cais flutuante.",
+		"Dinheiro tu ganha e gasta, Erick. Nome tu constrói uma vez só. Bora trabalhar, que a primeira parcela não espera.",
 	]
 
 
 func reminder_dialog() -> Array[String]:
 	return [
-		"O Atlas já está nas suas mãos. " + objective(WorldLayout.VENDOR).guidance,
+		"Erick, o Atlas da tua avó Dona Sabrina já está nas tuas mãos. " + objective(WorldLayout.VENDOR).guidance,
 		"Medir certo é mais rápido do que adivinhar.",
 	]
 
