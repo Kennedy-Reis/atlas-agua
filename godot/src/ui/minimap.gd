@@ -20,12 +20,17 @@ static var landmarks: Dictionary[String, Vector2] = {
 	"Teatro": WorldLayout.THEATRE.get_center(),
 	"Feira": (WorldLayout.STALLS[0].get_center() + WorldLayout.STALLS[3].get_center()) * 0.5,
 }
+const CAREIRO_LANDMARKS: Dictionary[String, Vector2] = {
+	"Atracadouro": WorldLayout.CAREIRO_LANDING,
+	"Feira": WorldLayout.CAREIRO_FAIR,
+}
 const COLORS: Array[Color] = [Color("8cdbf2"), UiKit.HUD_HINT, Color("f6b3c3"), UiKit.HUD_RIGHT]
 
 var _player: Vector2
 var _objective: Vector2
 var _has_objective: bool = false
 var _sailing: bool = false
+var _careiro: bool = false
 var _yaw: float
 var _panel: StyleBoxFlat = UiKit.box(UiKit.HUD_PANEL, 14, 0.0)
 
@@ -43,6 +48,11 @@ func track(player: Vector2, yaw: float, sailing: bool = false) -> void:
 		_player = player
 		_yaw = yaw
 		_sailing = sailing
+		var near_careiro: bool = player.x > WorldLayout.ARRIVAL.x + 38.0
+		if near_careiro != _careiro:
+			_careiro = near_careiro
+			tooltip_text = "Mapa: Atracadouro, Feira do Careiro" if _careiro else "Mapa: Porto, Mercado, Teatro, Feira"
+			accessibility_name = tooltip_text
 		queue_redraw()
 
 
@@ -74,7 +84,7 @@ static func marker_position(spot: Vector2, player: Vector2) -> Vector2:
 func _draw() -> void:
 	draw_style_box(_panel, Rect2(Vector2.ZERO, size))
 	draw_rect(PLOT, UiKit.HUD_DARK)
-	if _sailing:
+	if _sailing or WorldLayout.CAREIRO_DECK.has_point(_player):
 		draw_rect(PLOT, WATER)
 		_draw_bank(WorldLayout.NORTH_BANK, PLOT.position.y)
 		_draw_bank(WorldLayout.SOUTH_BANK, PLOT.end.y)
@@ -85,6 +95,9 @@ func _draw() -> void:
 	_patch(WorldLayout.GROUND, LAND)
 	_patch(WorldLayout.GANGWAY, PAVING)
 	_patch(WorldLayout.PONTOON, PAVING)
+	_patch(WorldLayout.CAREIRO_DECK, PAVING)
+	for stall: Rect2 in WorldLayout.CAREIRO_STALLS:
+		_patch(stall, BUILDING)
 	if not _sailing:
 		_patch(WorldLayout.DECK, PAVING)
 	_patch(WorldLayout.PLAZA, PAVING)
@@ -100,14 +113,14 @@ func _draw() -> void:
 	_arrow(Vector2(17, 15), Vector2.UP, UiKit.HUD_TEXT, 0.55)
 	draw_string(font, Vector2(28, 21), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.HUD_TINY, UiKit.HUD_TEXT)
 
-	var keys: Array[String] = landmarks.keys()
+	var pins: Array[Vector2] = CAREIRO_LANDMARKS.values() if _careiro else landmarks.values()
 	var drawn: Array[Vector2] = []
-	for spot: Vector2 in landmarks.values():
+	for spot: Vector2 in pins:
 		var at: Vector2 = project(spot, _player)
 		if marker_position(spot, _player).is_equal_approx(at):
 			drawn.append(at)
-	for i: int in keys.size():
-		var spot: Vector2 = landmarks[keys[i]]
+	for i: int in pins.size():
+		var spot: Vector2 = pins[i]
 		var at: Vector2 = marker_position(spot, _player)
 		var distant: bool = not at.is_equal_approx(project(spot, _player))
 		if distant:
@@ -164,7 +177,7 @@ func _space_rim_marker(at: Vector2, drawn: Array[Vector2]) -> Vector2:
 	var rim: Rect2 = PLOT.grow(-PIN_RADIUS - 3.0)
 	var side: bool = is_equal_approx(at.x, rim.position.x) or is_equal_approx(at.x, rim.end.x)
 	var tangent: Vector2 = Vector2.DOWN if side else Vector2.RIGHT
-	for i: int in landmarks.size():
+	for i: int in drawn.size() + 1:
 		for sign_value: float in [1.0, -1.0]:
 			var candidate: Vector2 = (at + tangent * i * PIN_SPACING * sign_value).clamp(
 				rim.position, rim.end

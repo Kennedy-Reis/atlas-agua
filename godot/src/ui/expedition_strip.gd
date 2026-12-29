@@ -169,7 +169,8 @@ func refresh(
 	var detail: String
 	if not river_objective.is_empty():
 		short_objective = river_objective
-		detail = "História · Encontro das Águas — " + river_objective
+		var chapter_name: String = "Careiro da Várzea" if expedition.story.encontro_lit else "Encontro das Águas"
+		detail = "História · %s — %s" % [chapter_name, river_objective]
 	elif chapter != null and not chapter.is_done():
 		var full: String = chapter.objective_text()
 		short_objective = full.trim_prefix("História · Manaus — ")

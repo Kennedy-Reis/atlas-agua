@@ -2,7 +2,7 @@ class_name BoatBuilder
 extends RefCounted
 ## The regional Amazonian passenger boat, modelled procedurally in semantic
 ## parts so visibility and fading can act on each part on its own: Hull,
-## MainDeck, UpperDeck, Wheelhouse, Roof, Railings, Stairs, Hammocks, Props,
+## MainDeck, UpperDeck, Wheelhouse, Roof, Railings, Stairs, Props,
 ## NavigationLights and MooringRopes. The bow points east (+x).
 
 const FLOOR: float = PortBuilder.FLOOR
@@ -29,7 +29,6 @@ static func build(parent: Node3D) -> Dictionary[String, MeshInstance3D]:
 		"Roof": _roof,
 		"Railings": _railings,
 		"Stairs": _stairs,
-		"Hammocks": _hammocks,
 		"Props": _props,
 		"NavigationLights": _navigation_lights,
 		"MooringRopes": _mooring_ropes,
@@ -318,20 +317,8 @@ static func _stairs(builder: MeshBuilder) -> void:
 		builder.box(at, Vector3(0.06, 0.95, 0.06), Palette.WHITE)
 
 
-static func _hammocks(builder: MeshBuilder) -> void:
-	var colors: Array[Color] = [
-		Palette.MOSAIC_RED, Palette.MOSAIC_YELLOW, Palette.MOSAIC_BLUE,
-		Palette.MOSAIC_GREEN, Palette.MOSAIC_RED, Palette.MOSAIC_BLUE,
-	]
-	var index: int = 0
-	for side: float in [1.0, -1.0]:
-		for x: float in [-4.7, -1.7, 1.3]:
-			_hammock(builder, Vector3(x, FLOOR + 1.62, side * 1.15), colors[index])
-			index += 1
-
-
-## A hammock slung fore-and-aft, ropes tied to the nearest pillars.
-static func _hammock(builder: MeshBuilder, center: Vector3, color: Color) -> void:
+## Fabric hangs from a fore-and-aft line that can also act as its pivot.
+static func hammock_fabric(builder: MeshBuilder, center: Vector3, color: Color) -> void:
 	var half_length: float = 1.35
 	var previous: Vector3 = center + Vector3(-half_length, 0, 0)
 	for i: int in range(1, 9):
@@ -351,8 +338,11 @@ static func _hammock(builder: MeshBuilder, center: Vector3, color: Color) -> voi
 			stripe.darkened(0.25)
 		)
 		previous = point
+
+
+static func hammock_ropes(builder: MeshBuilder, center: Vector3) -> void:
 	for end: float in [-1.0, 1.0]:
-		var knot: Vector3 = center + Vector3(end * half_length, 0, 0)
+		var knot: Vector3 = center + Vector3(end * 1.35, 0, 0)
 		var pillar: Vector3 = Vector3(
 			center.x + end * 1.5, FLOOR + 1.95, signf(center.z) * 2.08
 		)

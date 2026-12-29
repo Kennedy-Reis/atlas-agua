@@ -40,6 +40,14 @@ const ARRIVAL_RANGE: float = 26.0
 const DOCK_RANGE: float = 14.0
 const MEETING: Vector2 = Vector2(510, 68)
 const RIVER_WATER: Rect2 = Rect2(-350, 25, 1230, 364)
+const CAREIRO_DECK: Rect2 = Rect2(640, 16, 40, 37)
+const CAREIRO_DECK_Y: float = 0.95
+const CAREIRO_DOCK: Vector2 = Vector2(660, 59)
+const CAREIRO_LANDING: Vector2 = Vector2(660, 50)
+const CAREIRO_FAIR: Vector2 = Vector2(660, 27)
+const CAREIRO_STALLS: Array[Rect2] = [
+	Rect2(649, 22, 5.2, 2.0), Rect2(657.4, 22, 5.2, 2.0), Rect2(665.8, 22, 5.2, 2.0),
+]
 
 ## Bank points run west to east, with the second coordinate measured southward.
 const NORTH_BANK: Array[Vector2] = [
@@ -47,7 +55,7 @@ const NORTH_BANK: Array[Vector2] = [
 	Vector2(169, 33), Vector2(206, 41), Vector2(237, 38), Vector2(269, 29),
 	Vector2(305, 32), Vector2(336, 40), Vector2(369, 35), Vector2(402, 29),
 	Vector2(428, 33), Vector2(461, 40), Vector2(495, 32), Vector2(531, 30),
-	Vector2(565, 39), Vector2(600, 37), Vector2(633, 29), Vector2(680, 33),
+	Vector2(565, 39), Vector2(600, 37), Vector2(620, 32), Vector2(700, 33),
 	Vector2(742, 39), Vector2(820, 31),
 ]
 const SOUTH_BANK: Array[Vector2] = [
@@ -190,6 +198,11 @@ static func props(spots: Array[Vector2], chunk: int) -> Array[Vector2]:
 static func is_walkable(spot: Vector2, margin: float = 0.3) -> bool:
 	if not is_finite(spot.x) or not is_finite(spot.y):
 		return false
+	if CAREIRO_DECK.has_point(spot):
+		for stall: Rect2 in CAREIRO_STALLS:
+			if stall.grow(margin).has_point(spot):
+				return false
+		return true
 	var on_floor: bool = false
 	for area: Rect2 in [GROUND, GANGWAY, PONTOON]:
 		on_floor = on_floor or area.grow(0.05).has_point(spot)
@@ -202,6 +215,8 @@ static func is_walkable(spot: Vector2, margin: float = 0.3) -> bool:
 
 
 static func height_at(spot: Vector2) -> float:
+	if CAREIRO_DECK.has_point(spot):
+		return CAREIRO_DECK_Y
 	if spot.y <= GANGWAY.position.y:
 		return 0.0
 	return PIER_Y * clampf((spot.y - GANGWAY.position.y) / GANGWAY.size.y, 0.0, 1.0)
@@ -217,8 +232,8 @@ static func bank_z(bank: Array[Vector2], x: float) -> float:
 
 
 ## Limit the hull to the channel, keeping room to slide along a bank.
-static func keep_boat_in_channel(spot: Vector2, heading: float) -> Vector2:
-	var x: float = clampf(spot.x, 8.0, ARRIVAL.x + 38.0)
+static func keep_boat_in_channel(spot: Vector2, heading: float, careiro_open: bool = false) -> Vector2:
+	var x: float = clampf(spot.x, 8.0, CAREIRO_DOCK.x + 68.0 if careiro_open else ARRIVAL.x + 38.0)
 	var half_span: float = BOAT_HALF_LENGTH * absf(cos(heading)) + 2.4 * absf(sin(heading))
 	var north: float = -INF
 	var south: float = INF
@@ -227,6 +242,8 @@ static func keep_boat_in_channel(spot: Vector2, heading: float) -> Vector2:
 		south = minf(south, bank_z(SOUTH_BANK, sample_x))
 	var pier_gap: float = maxf(PONTOON.position.x - x, x - PONTOON.end.x) - BOAT_HALF_LENGTH
 	north = lerpf(maxf(north, PONTOON.end.y), north, smoothstep(0.0, 16.0, pier_gap))
+	var careiro_gap: float = maxf(CAREIRO_DECK.position.x - x, x - CAREIRO_DECK.end.x) - BOAT_HALF_LENGTH
+	north = lerpf(maxf(north, CAREIRO_DECK.end.y), north, smoothstep(0.0, 12.0, careiro_gap))
 	return Vector2(x, clampf(spot.y, north + half_span + 0.5, south - half_span - 0.5))
 
 
@@ -234,12 +251,18 @@ static func at_confluence(spot: Vector2) -> bool:
 	return spot.distance_squared_to(ARRIVAL) <= ARRIVAL_RANGE * ARRIVAL_RANGE
 
 
+static func at_careiro_dock(spot: Vector2) -> bool:
+	return spot.distance_squared_to(CAREIRO_DOCK) <= DOCK_RANGE * DOCK_RANGE
+
+
 ## Name shown on screen for the place around the player.
 static func place_name(spot: Vector2, aboard: bool) -> String:
+	if CAREIRO_DECK.has_point(spot) or (aboard and at_careiro_dock(spot)):
+		return "Careiro da Várzea"
 	if aboard:
 		if at_confluence(spot):
 			return "Encontro das Águas"
-		return "Barco regional · Rio Negro"
+		return "Comandante Kennedy"
 	if spot.y > 40.0:
 		return "Porto Flutuante"
 	if spot.y < -64.0:
