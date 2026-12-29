@@ -14,6 +14,7 @@ static func steps(builder: MeshBuilder, parent: Node3D) -> Array[Callable]:
 		list.append(stall.bind(builder, WorldLayout.STALLS[i], i))
 	list.append(stall.bind(builder, WorldLayout.VENDOR_STAND, 0))
 	list.append(_sign.bind(builder, parent))
+	list.append(_banca_sete.bind(builder, parent))
 	return list
 
 
@@ -44,6 +45,25 @@ static func stall(builder: MeshBuilder, rect: Rect2, index: int, height: float =
 		for dx: float in [-0.24, 0.24]:
 			for dz: float in [-0.36, 0.0, 0.36]:
 				builder.prism(Vector3(x + dx, 1.0, dz), 0.2, 0.08, 0.24, 6, goods)
+
+
+## The oldest vendor's stall: numbered sign and the balance she weighs with.
+static func _banca_sete(builder: MeshBuilder, parent: Node3D) -> void:
+	builder.frame = Transform3D.IDENTITY
+	var stand: Rect2 = WorldLayout.VENDOR_STAND
+	var middle: Vector2 = stand.get_center()
+	for turn: int in [0, 2]:
+		var frame: Transform3D = MeshBuilder.facing(
+			Vector3(middle.x, 2.75, stand.end.y + (0.35 if turn == 0 else -0.35)), turn
+		)
+		parent.add_child(SignLabel.board(
+			builder, frame, "BANCA 7", Vector2(1.7, 0.55), 0.4, Palette.MOSAIC_RED
+		))
+	var post: Vector3 = Vector3(middle.x + 0.85, 0.85, middle.y)
+	builder.box(post, Vector3(0.07, 0.85, 0.07), Palette.IRON)
+	builder.box(post + Vector3(0, 0.88, 0), Vector3(0.95, 0.06, 0.06), Palette.IRON)
+	for side: float in [-0.42, 0.42]:
+		builder.prism(post + Vector3(side, 0.52, 0), 0.3, 0.12, 0.12, 8, Palette.GOLD)
 
 
 static func _sign(builder: MeshBuilder, parent: Node3D) -> void:

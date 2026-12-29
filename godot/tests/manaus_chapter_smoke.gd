@@ -7,11 +7,11 @@ extends RefCounted
 static func check_start_notice(host: SmokeTest) -> void:
 	var hud: Hud = host._game.hud
 	host._expect(hud.notice_panel.visible and hud._notice.text.contains("Dona Raimunda")
-		and hud._notice.text.contains("em frente ao Mercado Adolpho Lisboa")
+		and hud._notice.text.contains("banca 7 em frente ao Mercado Adolpho Lisboa")
 		and hud._notice.text.contains("Conversar para receber o Atlas das Águas"),
 		"the opening notice tells the player how to receive the Atlas")
 	GuidanceSmoke.check(host, "Receba o Atlas com Dona Raimunda",
-		["Dona Raimunda", "em frente ao Mercado Adolpho Lisboa", "Conversar para receber o Atlas das Águas"],
+		["Dona Raimunda", "banca 7 em frente ao Mercado Adolpho Lisboa", "Conversar para receber o Atlas das Águas"],
 		"Dona Raimunda", WorldLayout.VENDOR)
 
 

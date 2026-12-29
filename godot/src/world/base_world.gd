@@ -10,6 +10,7 @@ var _backdrops: Array[MeshInstance3D] = []
 var _river_material: ShaderMaterial
 var boat: RiverBoat = RiverBoat.new()
 var encontro: EncontroProps = EncontroProps.new()
+var careiro: CareiroProps = CareiroProps.new()
 
 
 func _ready() -> void:
@@ -22,6 +23,8 @@ func _ready() -> void:
 	add_child(boat)
 	encontro.name = "EncontroProps"
 	add_child(encontro)
+	careiro.name = "CareiroProps"
+	add_child(careiro)
 	_add_plaza()
 	_add_gates()
 	_add_floor_colliders()
@@ -275,11 +278,11 @@ func _add_barriers() -> void:
 	_wall(body, Vector2(deck.position.x, deck.end.y), deck.end)
 	_wall(body, deck.position, Vector2(deck.position.x, deck.end.y))
 	_wall(body, Vector2(deck.end.x, deck.position.y), deck.end)
-	var careiro: Rect2 = WorldLayout.CAREIRO_DECK
-	_wall(body, careiro.position, Vector2(careiro.end.x, careiro.position.y))
-	_wall(body, careiro.position, Vector2(careiro.position.x, careiro.end.y))
-	_wall(body, Vector2(careiro.end.x, careiro.position.y), careiro.end)
-	_wall(body, Vector2(careiro.position.x, careiro.end.y), careiro.end)
+	var careiro_deck: Rect2 = WorldLayout.CAREIRO_DECK
+	_wall(body, careiro_deck.position, Vector2(careiro_deck.end.x, careiro_deck.position.y))
+	_wall(body, careiro_deck.position, Vector2(careiro_deck.position.x, careiro_deck.end.y))
+	_wall(body, Vector2(careiro_deck.end.x, careiro_deck.position.y), careiro_deck.end)
+	_wall(body, Vector2(careiro_deck.position.x, careiro_deck.end.y), careiro_deck.end)
 	for stall: Rect2 in WorldLayout.CAREIRO_STALLS:
 		var counter: CollisionShape3D = _box_shape(Vector3(stall.size.x, 1.0, stall.size.y))
 		counter.position = Vector3(stall.get_center().x, WorldLayout.CAREIRO_DECK_Y + 0.5, stall.get_center().y)
