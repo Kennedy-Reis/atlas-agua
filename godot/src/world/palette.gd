@@ -35,6 +35,10 @@ const HULL_RED: Color = Color("9c3b2e")
 const SIGN_GREEN: Color = Color("143329")
 const SIGN_TEXT: Color = Color("fff6df")
 const LAMP_GLOW: Color = Color("fff0b8")
+const ACAI: Color = Color("3b1e4a")
+const TUCUMA: Color = Color("f28c0f")
+const BANANA: Color = Color("f5d033")
+const STRAW: Color = Color("e6c265")
 
 const HOUSES: Array[Color] = [
 	Color("e8cf8f"), Color("d9a08a"), Color("9dc0b4"), Color("e6e0cd"),
