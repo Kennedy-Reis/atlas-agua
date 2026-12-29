@@ -11,6 +11,7 @@ extends SceneTree
 ## Add `-- --cleanhud` for the collapsed/expanded clean HUD views.
 ## Add `-- --hudfix` for the smaller HUD, dialog and title views.
 ## Add `-- --river-travel` for the crossing and its Atlas pages.
+## Add `-- --boat` for the regional boat redesign views.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -42,13 +43,19 @@ func _run() -> void:
 	_clear_saves()
 	var ui_views: bool = OS.get_cmdline_user_args().has("--ui")
 	var river_views: bool = OS.get_cmdline_user_args().has("--river-travel")
-	if ui_views or river_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
+	var boat_views: bool = OS.get_cmdline_user_args().has("--boat")
+	if ui_views or river_views or boat_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
 		root.size = Vector2i(1152, 648)
 	if ui_views:
 		_seed_story()
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
+	if boat_views:
+		await _boat_views()
+		_clear_saves()
+		quit(1 if _failures > 0 else 0)
+		return
 	if river_views:
 		await _river_views()
 		_clear_saves()
@@ -346,6 +353,49 @@ func _river_views() -> void:
 	await _frames(20)
 	_game.question.choose(0)
 	await _shoot("05_temperature_measurement")
+
+
+func _boat_views() -> void:
+	_game.title.play_requested.emit(1)
+	await _look(Vector2(29, 50.5), 0.0, -0.1)
+	_game.hud.clear_notice()
+	await _shoot("01_docked_side")
+	await _look(Vector2(14.5, 51), 0.8, -0.14)
+	_game.hud.clear_notice()
+	await _shoot("02_three_quarter")
+	# Aboard at the pier, exploring the main deck under the faded roof.
+	await _look(WorldLayout.PIER_SPOT_2D, 0.0, -0.3)
+	_game.run_action()
+	await _frames(80)
+	_game.hud.clear_notice()
+	await _shoot("04_deck_exploring")
+	_game.run_action()
+	await _frames(30)
+	# Under way: light Manaus, board, and sail east with the wake showing.
+	_game.state.chapter.complete_hold(_game.state.expedition)
+	_game._show_lighthouse()
+	await _look(WorldLayout.PIER_SPOT_2D, 0.0, -0.23)
+	_game.run_action()
+	if not _game.state.is_sailing():
+		_failures += 1
+		printerr("The boat capture could not board at Manaus")
+		return
+	_game.base.boat.restore(Vector2(150, 66), WorldLayout.BOAT_DOCK_YAW)
+	Input.action_press(&"move_forward")
+	await _frames(150)
+	_game.hud.clear_notice()
+	_show_joystick()
+	await _shoot("03_sailing_third_person")
+	root.size = Vector2i(430, 932)
+	await _frames(40)
+	_show_joystick()
+	await _shoot("06_sailing_mobile")
+	root.size = Vector2i(1152, 648)
+	_game.base.boat.restore(WorldLayout.ARRIVAL + Vector2(-26, 0), WorldLayout.BOAT_DOCK_YAW)
+	await _frames(120)
+	Input.action_release(&"move_forward")
+	_game.hud.clear_notice()
+	await _shoot("05_meeting_approach")
 
 
 func _seed_story() -> void:
