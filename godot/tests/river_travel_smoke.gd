@@ -83,17 +83,21 @@ static func run(host: SmokeTest) -> void:
 	_choose(host, 0)
 	host._expect("mito" in game.question.feedback_text(), "the measured difference puts the myth in context")
 	host._button(game.question, "Next").pressed.emit()
-	host._expect(host._has_label(game.hud.expedition_strip, "Volte ao Porto Flutuante")
-		and game.hud.minimap._objective == WorldLayout.BOAT_DOCK, "the HUD and map guide the return")
+	host._expect(host._has_label(game.hud.expedition_strip, "Ouça a Cobra Grande")
+		and game.hud.minimap._objective == WorldLayout.ARRIVAL, "the HUD and map guide the guardian encounter")
 	var saved: SaveState = game.store.read()
 	host._expect(saved.river_travel.is_complete() and saved.river_travel.reward_paid
 		and saved.expedition.coins == coins + RiverTravel.REWARD_COINS
 		and saved.expedition.respect == respect + RiverTravel.REWARD_RESPECT,
 		"both exercises and the crossing reward are saved")
+	await _check_guardian(host)
+	game = host._game
+	boat = game.base.boat
 	host._press_key(KEY_E)
 	_answer(host, 0)
-	host._expect(game.state.expedition.coins == saved.expedition.coins
-		and game.state.expedition.respect == saved.expedition.respect, "measuring again pays nothing")
+	host._expect(game.state.expedition.coins == saved.expedition.coins + EncontroChapter.REWARD_COINS
+		and game.state.expedition.respect == saved.expedition.respect + EncontroChapter.REWARD_RESPECT,
+		"measuring temperature again pays neither reward again")
 	var to_port: Vector2 = WorldLayout.BOAT_DOCK - boat.spot()
 	await _turn(host, atan2(to_port.x, to_port.y))
 	await _sail_to_x(host, WorldLayout.BOAT_DOCK.x + 3.0, 88)
@@ -105,10 +109,61 @@ static func run(host: SmokeTest) -> void:
 		"disembarking restores walking on the pier")
 	host._expect(boat.spot().is_equal_approx(WorldLayout.BOAT_DOCK)
 		and game.store.read().river_travel.is_complete(), "the boat is moored and crossing progress survives")
-	host._expect(host._has_label(game.hud.expedition_strip, "Próxima etapa: farol do Encontro")
-		and not game.hud.minimap._has_objective and not game.state.expedition.story.encontro_lit,
-		"disembarking shows the next chapter step")
+	host._expect(host._has_label(game.hud.expedition_strip, "Próximo capítulo: Careiro da Várzea")
+		and game.hud.minimap._objective == EncontroChapter.CAREIRO_ROUTE_HINT
+		and game.state.expedition.story.encontro_lit, "disembarking keeps the next chapter objective")
 	await _check_legacy_slot(host)
+
+
+static func _check_guardian(host: SmokeTest) -> void:
+	var game: Game = host._game
+	var coins: float = game.state.expedition.coins
+	var respect: float = game.state.expedition.respect
+	host._expect(game.hud.action_text().begins_with("Ouvir a Cobra Grande"), "the guardian offers a conversation")
+	host._expect(not game.base.encontro.is_lit(), "the confluence beacon stays dark before the survey")
+	host._press_key(KEY_E)
+	host._expect(game.mode == Game.Mode.DIALOG and host._has_label(game.dialog, "Cobra Grande"),
+		"the guardian speaks from the confluence")
+	host._press_key(KEY_ESCAPE)
+	host._expect(not game.state.encontro.heard_guardian and game.mode == Game.Mode.WALKING,
+		"leaving the encounter early still allows the whole conversation")
+	host._press_key(KEY_E)
+	for _line: int in EncontroChapter.guardian_dialog().size():
+		host._press_key(KEY_E)
+	host._expect(game.mode == Game.Mode.QUESTION and game.store.read().encontro.heard_guardian,
+		"accepting the survey saves the guardian checkpoint")
+	_choose(host, 0)
+	host._expect("um quinto" in game.question.feedback_text() and not game.state.encontro.survey_done
+		and game.state.expedition.coins == coins and game.state.expedition.respect == respect,
+		"a survey mistake explains the conversion without a penalty")
+	await _reload_first_slot(host)
+	game = host._game
+	host._expect(game.hud.action_text().begins_with("Medir entre as boias")
+		and game.hud.minimap._objective == WorldLayout.ARRIVAL, "reload resumes the survey at the confluence")
+	host._press_key(KEY_E)
+	_answer(host, 1)
+	host._expect(game.store.read().encontro.survey_done and not game.state.expedition.story.encontro_lit,
+		"the survey saves before the lighthouse is lit")
+	await _reload_first_slot(host)
+	game = host._game
+	host._expect(game.hud.action_text().begins_with("Acender o farol"), "reload resumes at the lighthouse action")
+	host._press_key(KEY_E)
+	var saved: SaveState = game.store.read()
+	host._expect(saved.expedition.story.encontro_lit and saved.expedition.story.lit_count() == 2
+		and saved.expedition.coins == coins + EncontroChapter.REWARD_COINS
+		and saved.expedition.respect == respect + EncontroChapter.REWARD_RESPECT,
+		"lighting the second lighthouse saves one chapter reward")
+	host._expect(game.base.encontro.is_lit(), "the confluence beacon lights immediately")
+	host._expect(host._has_label(game.hud.expedition_strip, "Próximo capítulo: Careiro da Várzea")
+		and game.hud.minimap._has_objective and game.hud.minimap._objective == EncontroChapter.CAREIRO_ROUTE_HINT,
+		"the objective and map point toward Careiro da Várzea")
+
+
+static func _reload_first_slot(host: SmokeTest) -> void:
+	await host._stop_game()
+	await host._start_game()
+	host._game.title.play_requested.emit(1)
+	await host._until_built()
 
 
 static func _answer(host: SmokeTest, index: int) -> void:
@@ -131,6 +186,7 @@ static func _check_legacy_slot(host: SmokeTest) -> void:
 	old_state.expedition.collected_page_ids.append("manaus_page")
 	var old_data: Dictionary = old_state.to_dict()
 	old_data.erase("riverTravel")
+	old_data.erase("encontroChapter")
 	var old_file: FileAccess = FileAccess.open(game.store.slot_path(2), FileAccess.WRITE)
 	old_file.store_string(JSON.stringify({"state": old_data, "updatedAt": 0}))
 	old_file.close()
@@ -141,15 +197,14 @@ static func _check_legacy_slot(host: SmokeTest) -> void:
 	await host._until_built()
 	host._expect(game.state.expedition.collected_page_ids == ["manaus_page"]
 		and not game.state.river_travel.departed
+		and not game.state.encontro.heard_guardian and not game.state.encontro.survey_done
 		and host._has_label(game.hud.expedition_strip, "Embarque no Porto Flutuante"),
-		"an already-lit pre-slice slot keeps its page and gains the departure objective")
-	await host._stop_game()
-	await host._start_game()
+		"a pre-crossing second slot keeps its page and starts its own chapter")
+	await _reload_first_slot(host)
 	game = host._game
-	game.title.play_requested.emit(1)
-	await host._until_built()
-	host._expect(game.state.river_travel.is_complete() and game.state.river_travel.reward_paid,
-		"switching slots preserves the completed crossing and its reward flag")
+	host._expect(game.state.river_travel.is_complete() and game.state.river_travel.reward_paid
+		and game.state.encontro.survey_done and game.state.expedition.story.encontro_lit and game.base.encontro.is_lit(),
+		"switching slots preserves the completed crossing and the lit lighthouse")
 
 
 static func _turn(host: SmokeTest, heading: float) -> void:
