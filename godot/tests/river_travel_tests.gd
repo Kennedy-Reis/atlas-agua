@@ -138,3 +138,23 @@ static func run(expect: Callable) -> void:
 	crossing = RiverTravel.from_dict(missing_reward)
 	expect.call(not crossing.record_answer(false, expedition),
 		"completed exercises prevent a second payout when the reward flag is missing")
+
+	var novo: NovoAiraoChapter = NovoAiraoChapter.new()
+	var novo_expedition: ExpeditionState = ExpeditionState.new()
+	novo_expedition.story.careiro_lit = true
+	expect.call(not novo.complete_fish(novo_expedition), "defeso cannot pay before arrival")
+	novo.arrived = true
+	var novo_coins: float = novo_expedition.coins
+	expect.call(novo.complete_fish(novo_expedition) and not novo.complete_fish(novo_expedition)
+		and novo_expedition.coins == novo_coins + NovoAiraoChapter.REWARD_COINS
+		and novo_expedition.story.fish_released_with_iara == 1,
+		"measuring and releasing pays once and records the fish")
+	expect.call(novo.light(novo_expedition) and not novo.light(novo_expedition)
+		and novo_expedition.story.novo_airao_lit and novo_expedition.seals["novo_airao"],
+		"lighting Novo Airão pays once and seals the fourth lighthouse")
+	expect.call(novo.objective(WorldLayout.NOVO_FISH, false, false).short_text == "Acenda o Farol de Novo Airão"
+		and NovoAiraoChapter.fish_questions()[0]["options"][1] == "7 cm",
+		"objective leads to the lighthouse and defeso math is 25-18")
+	expect.call(WorldLayout.keep_boat_in_channel(Vector2(-288, 80), 0.0, true, true).x == -288.0
+		and WorldLayout.keep_boat_in_channel(Vector2(-288, 80), 0.0, true, false).x == 8.0,
+		"Careiro lighthouse opens the upstream Novo Airão reach")

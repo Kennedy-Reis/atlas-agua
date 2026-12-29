@@ -23,6 +23,10 @@ const CAREIRO_LANDMARKS: Dictionary[String, Vector2] = {
 	"Atracadouro": WorldLayout.CAREIRO_LANDING,
 	"Feira": WorldLayout.CAREIRO_FAIR,
 }
+const NOVO_LANDMARKS: Dictionary[String, Vector2] = {
+	"Atracadouro": WorldLayout.NOVO_LANDING,
+	"Iara": WorldLayout.NOVO_FISH,
+}
 const COLORS: Array[Color] = [Color("8cdbf2"), UiKit.HUD_HINT, Color("f6b3c3"), UiKit.HUD_RIGHT]
 
 var _player: Vector2
@@ -33,6 +37,7 @@ var _objective_marker: Control = Control.new()
 var _objective_label: Label = UiKit.label("", 16, UiKit.HUD_ACCENT)
 var _sailing: bool = false
 var _careiro: bool = false
+var _novo: bool = false
 var _yaw: float
 var _panel: StyleBoxFlat = UiKit.box(UiKit.HUD_PANEL, 14, 0.0)
 
@@ -63,9 +68,11 @@ func track(player: Vector2, yaw: float, sailing: bool = false) -> void:
 		_yaw = yaw
 		_sailing = sailing
 		var near_careiro: bool = player.x > WorldLayout.ARRIVAL.x + 38.0
-		if near_careiro != _careiro:
+		var near_novo: bool = player.x < -120.0
+		if near_careiro != _careiro or near_novo != _novo:
 			_careiro = near_careiro
-			tooltip_text = "Mapa: Atracadouro, Feira do Careiro" if _careiro else "Mapa: Porto, Mercado, Teatro, Feira"
+			_novo = near_novo
+			tooltip_text = "Mapa: Atracadouro, Iara em Novo Airão" if _novo else "Mapa: Atracadouro, Feira do Careiro" if _careiro else "Mapa: Porto, Mercado, Teatro, Feira"
 			accessibility_name = tooltip_text
 		_update_objective_marker()
 		queue_redraw()
@@ -120,7 +127,7 @@ static func marker_position(spot: Vector2, player: Vector2) -> Vector2:
 func _draw() -> void:
 	draw_style_box(_panel, Rect2(Vector2.ZERO, size))
 	draw_rect(PLOT, UiKit.HUD_DARK)
-	if _sailing or WorldLayout.CAREIRO_DECK.has_point(_player):
+	if _sailing or WorldLayout.CAREIRO_DECK.has_point(_player) or WorldLayout.NOVO_DECK.has_point(_player):
 		draw_rect(PLOT, WATER)
 		_draw_bank(WorldLayout.NORTH_BANK, PLOT.position.y)
 		_draw_bank(WorldLayout.SOUTH_BANK, PLOT.end.y)
@@ -132,6 +139,7 @@ func _draw() -> void:
 	_patch(WorldLayout.GANGWAY, PAVING)
 	_patch(WorldLayout.PONTOON, PAVING)
 	_patch(WorldLayout.CAREIRO_DECK, PAVING)
+	_patch(WorldLayout.NOVO_DECK, PAVING)
 	for stall: Rect2 in WorldLayout.CAREIRO_STALLS:
 		_patch(stall, BUILDING)
 	if not _sailing:
@@ -149,7 +157,7 @@ func _draw() -> void:
 	_arrow(Vector2(17, 15), Vector2.UP, UiKit.HUD_TEXT, 0.55)
 	draw_string(font, Vector2(28, 21), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.HUD_TINY, UiKit.HUD_TEXT)
 
-	var pins: Array[Vector2] = CAREIRO_LANDMARKS.values() if _careiro else landmarks.values()
+	var pins: Array[Vector2] = NOVO_LANDMARKS.values() if _novo else CAREIRO_LANDMARKS.values() if _careiro else landmarks.values()
 	var drawn: Array[Vector2] = []
 	var objective_at: Vector2 = _objective_marker.get_rect().get_center()
 	var objective_offset: float = objective_at.distance_to(PLOT.get_center())

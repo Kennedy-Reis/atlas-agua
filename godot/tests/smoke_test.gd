@@ -13,10 +13,8 @@ var _game: Game
 var _checks: int = 0
 var _failures: int = 0
 
-
 func _initialize() -> void:
 	_run()
-
 
 func _run() -> void:
 	_clear_saves()
@@ -39,7 +37,6 @@ func _run() -> void:
 	_clear_saves()
 	print("Smoke: %d checks passed, %d failed" % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
-
 
 func _expect(condition: bool, label: String) -> void:
 	_checks += 1
@@ -141,19 +138,20 @@ func _test_expedition_hud() -> void:
 	expedition.seals["manaus"] = true
 	expedition.story.manaus_lit = true
 	expedition.story.encontro_lit = true
+	expedition.story.careiro_lit = true
 	expedition.adaptive.solved_count = 2
 	expedition.mission_phase = "fase3_santuario"
 	_game.state.chapter.step = ManausChapter.STEP_DONE
 	await _place(WorldLayout.VENDOR + Vector2(0, 2.2), PI)
 	var strip: ExpeditionStrip = _game.hud.expedition_strip
 	_expect(_has_label(strip, "172") and _has_label(strip, "2/4"), "HUD: coin and seal numbers")
-	_expect(_has_label(strip, "3/6") and _has_label(strip, "Explore a orla de Manaus"), "collapsed HUD: lighthouse number, short objective")
+	_expect(_has_label(strip, "3/6") and _has_label(strip, "Embarque rumo a Novo Airão"), "collapsed HUD: lighthouse number, short objective")
 	_expect(not strip.is_expanded(), "mission panel starts collapsed")
 	var toggle: TouchButton = _button(strip, "MissionToggle") as TouchButton
 	_expect(toggle != null and toggle.size.y >= UiKit.TOUCH_HEIGHT, "toggle keeps touch minimum")
 	toggle.activated.emit(); await _frames(4)
 	_expect(strip.is_expanded(), "mission toggle expands the panel")
-	_expect(strip._detail.text.contains("explore a pé a orla de Manaus")
+	_expect(strip._detail.text.contains("rio acima")
 		and strip._status.text == "Guardião Cartógrafo · Selos 2/4 · Faróis 3/6 · R$ 172", "expanded panel: full mission text")
 	toggle.activated.emit(); await _frames(4)
 	_expect(not strip.is_expanded(), "mission toggle collapses the panel")
