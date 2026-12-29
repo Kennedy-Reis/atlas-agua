@@ -65,13 +65,25 @@ Install the 4.8 export templates first (editor menu, or `tools/install_godot.sh 
 ### Web
 
 ```bash
-mkdir -p godot/build/web
-godot --headless --path godot --export-release Web build/web/index.html
-python3 -m http.server --directory godot/build/web 8000
+npm run build
+mkdir -p dist/preview-godot
+godot --headless --path godot --export-release Web ../dist/preview-godot/index.html
+python3 -m http.server --directory dist 8000
 ```
 
-Thread support is off, so the server needs no cross-origin isolation headers and the
-build works on GitHub Pages and in Safari.
+Open `http://localhost:8000/preview-godot/`. Thread support is off, so the server
+needs no cross-origin isolation headers and the build works on GitHub Pages and in
+Safari.
+
+The boat radio starts off. On the web, selecting a station downloads its track
+from the same site's `radio/` directory and keeps the decoded loop for the
+session. The Web pack excludes these tracks. The root Vite build copies the
+station files into `dist/radio/`, alongside the `dist/preview-godot/` directory
+added during publishing. Android embeds the same recordings for offline playback.
+
+The station tracks are owner-supplied generated recordings stored as base64 Ogg
+Vorbis in `assets/radio/`. The publishing path accepts UTF-8 text only. Switching
+to binary storage requires a local push by a maintainer.
 
 ### Android
 

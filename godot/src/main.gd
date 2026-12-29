@@ -237,6 +237,8 @@ func _connect_signals() -> void:
 	hud.pause_requested.connect(_set_mode.bind(Mode.PAUSED))
 	hud.action_requested.connect(run_action)
 	hud.radio_requested.connect(_cycle_radio)
+	radio.selection_changed.connect(_on_radio_selection_changed)
+	radio.station_unavailable.connect(_on_radio_station_unavailable)
 	dialog.accepted.connect(_on_dialog_accepted)
 	dialog.closed.connect(_on_dialog_closed)
 	challenge.attempted.connect(save)
@@ -514,15 +516,28 @@ func _set_aboard(aboard: bool) -> void:
 func _cycle_radio() -> void:
 	if mode == Mode.WALKING and state.aboard:
 		radio.cycle()
-		_sync_radio()
-		hud.notify_player("Rádio: " + radio.station_name(), 2.5)
+
+
+func _on_radio_selection_changed() -> void:
+	_sync_radio()
+	if state.aboard:
+		var notice: String = "Carregando rádio: %s…" if radio.is_loading() else "Rádio: %s"
+		hud.notify_player(notice % radio.station_name(), 2.5)
+
+
+func _on_radio_station_unavailable() -> void:
+	_sync_radio()
+	hud.notify_player("Rádio indisponível agora.", 2.5)
 
 
 func _sync_radio() -> void:
 	if not is_node_ready():
 		return
 	radio.set_audible(mode == Mode.WALKING and state.aboard)
-	hud.set_radio(state.aboard, radio.station_name(), radio.station != RadioLoops.Station.OFF)
+	hud.set_radio(
+		state.aboard, radio.station_name(), radio.station != RadioLoops.Station.OFF,
+		radio.is_loading()
+	)
 
 
 func _show_lighthouse() -> void:
