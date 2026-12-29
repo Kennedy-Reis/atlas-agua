@@ -34,6 +34,9 @@ func _ready() -> void:
 	var wake_builder: MeshBuilder = MeshBuilder.new()
 	BoatBuilder.wake(wake_builder)
 	_wake = wake_builder.instance("Wake")
+	var wake_material: StandardMaterial3D = MeshBuilder.paint().duplicate()
+	wake_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_wake.material_override = wake_material
 	_wake.visible = false
 	add_child(_wake)
 	restore(WorldLayout.BOAT_DOCK, WorldLayout.BOAT_DOCK_YAW)
@@ -57,7 +60,8 @@ func _process(delta: float) -> void:
 	var wake_strength: float = clampf(absf(_speed) / SPEED, 0.0, 1.0)
 	_wake.visible = wake_strength > 0.06
 	if _wake.visible:
-		_wake.scale = Vector3(0.45 + wake_strength * 0.85, 1.0, 0.7 + wake_strength * 0.5)
+		var wake_material: StandardMaterial3D = _wake.material_override
+		wake_material.albedo_color.a = 0.18 + wake_strength * 0.55
 
 
 ## Aboard at the pier the roof fades for exploration; under way and from the
@@ -65,6 +69,11 @@ func _process(delta: float) -> void:
 func set_aboard(aboard: bool, sailing: bool = false) -> void:
 	_fade_target = EXPLORE_FADE if aboard and not sailing else 0.0
 	_parts["MooringRopes"].visible = not sailing
+
+
+## Fraction of full speed, for the water shader's hull wash.
+func speed_fraction() -> float:
+	return clampf(absf(_speed) / SPEED, 0.0, 1.0)
 
 
 func spot() -> Vector2:

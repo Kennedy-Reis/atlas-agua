@@ -7,6 +7,7 @@ const BARRIER_LAYER: int = 2
 
 var _environment: Environment
 var _backdrops: Array[MeshInstance3D] = []
+var _river_material: ShaderMaterial
 var boat: RiverBoat = RiverBoat.new()
 
 
@@ -24,6 +25,13 @@ func _ready() -> void:
 	_backdrops = [_waterfront_backdrop(), _inland_backdrop()]
 	for backdrop: MeshInstance3D in _backdrops:
 		add_child(backdrop)
+
+
+func _process(_delta: float) -> void:
+	if _river_material != null:
+		_river_material.set_shader_parameter("boat_position", boat.spot())
+		_river_material.set_shader_parameter("boat_heading", boat.heading)
+		_river_material.set_shader_parameter("boat_speed", boat.speed_fraction())
 
 
 ## The plain version stands in for a chunk that is not ready.
@@ -118,8 +126,8 @@ func _add_water() -> void:
 	plane.size = WorldLayout.RIVER_WATER.size
 	var middle: Vector2 = WorldLayout.RIVER_WATER.get_center()
 	_add_shaded_plane("River", plane, Vector3(middle.x, WorldLayout.WATER_Y, middle.y), "river")
-	var material: ShaderMaterial = plane.material as ShaderMaterial
-	material.set_shader_parameter("meeting", WorldLayout.MEETING)
+	_river_material = plane.material as ShaderMaterial
+	_river_material.set_shader_parameter("meeting", WorldLayout.MEETING)
 
 
 func _add_plaza() -> void:
