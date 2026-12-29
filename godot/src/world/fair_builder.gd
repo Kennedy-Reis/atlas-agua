@@ -82,7 +82,7 @@ static func _sign(builder: MeshBuilder, parent: Node3D) -> void:
 
 
 ## Red/blue festival bunting over the fair, plus crates on the ground.
-static func _bunting(builder: MeshBuilder, parent: Node3D) -> void:
+static func _bunting(builder: MeshBuilder, _parent: Node3D) -> void:
 	builder.frame = Transform3D.IDENTITY
 	var z: float = WorldLayout.STALLS[0].position.y - 1.2
 	for x: float in [2.0, 21.0]:
