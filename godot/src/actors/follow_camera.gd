@@ -7,6 +7,7 @@ const MAX_PITCH: float = 0.12
 const DEFAULT_PITCH: float = -0.22
 const DISTANCE: float = 6.2
 const DISTANCE_ABOARD: float = 7.5
+const DISTANCE_SAILING: float = 12.5
 const DRAG_RATE: float = 0.0052
 ## Walking does not turn the camera for this long after a drag.
 const HOLD_AFTER_DRAG: float = 1.6
@@ -16,6 +17,7 @@ var yaw: float = 0.0
 var pitch: float = DEFAULT_PITCH
 
 var _hold: float = 0.0
+var _sailing: bool = false
 
 @onready var _arm: SpringArm3D = $SpringArm3D
 @onready var _camera: Camera3D = $SpringArm3D/Camera3D
@@ -42,23 +44,27 @@ func drag(relative: Vector2) -> void:
 
 ## Turns toward the back of a player who walks sideways, never when walking
 ## toward the camera.
-func follow_heading(heading: float, amount: float) -> void:
+func follow_heading(heading: float, amount: float, sailing: bool = false) -> void:
 	if _hold > 0.0:
 		return
 	var difference: float = wrapf(heading + PI - yaw, -PI, PI)
-	if absf(difference) > 2.4:
+	if not sailing and absf(difference) > 2.4:
 		return
 	yaw = wrapf(yaw + difference * minf(1.0, amount * 0.9), -PI, PI)
 
 
 func snap_behind(heading: float) -> void:
+	_hold = 0.0
 	yaw = wrapf(heading + PI, -PI, PI)
-	pitch = DEFAULT_PITCH
+	pitch = -0.34 if _sailing else DEFAULT_PITCH
 	_apply()
 
 
-func set_aboard(aboard: bool) -> void:
+func set_aboard(aboard: bool, sailing: bool = false) -> void:
+	_sailing = sailing
 	_arm.spring_length = DISTANCE_ABOARD if aboard else DISTANCE
+	if sailing:
+		_arm.spring_length = DISTANCE_SAILING
 
 
 func set_view_distance(distance: float) -> void:

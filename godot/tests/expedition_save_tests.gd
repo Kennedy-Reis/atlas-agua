@@ -27,6 +27,7 @@ static func _test_restore(expect: Callable) -> void:
 	expected["version"] = 2
 	expected["expedition"] = ExpeditionState.new(GradeBands.EIGHTH_NINTH).to_dict()
 	expected["manausChapter"] = ManausChapter.new().to_dict()
+	expected["riverTravel"] = RiverTravel.new().to_dict()
 	expect.call(JSON.stringify(upgraded.to_dict()) == JSON.stringify(expected), "v1 fields survive")
 	expect.call(store.write(upgraded) == OK, "writes the v1 fixture as v2")
 	expect.call(store.read().to_dict() == upgraded.to_dict(), "reloads the upgraded fixture")

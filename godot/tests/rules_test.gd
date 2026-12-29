@@ -29,6 +29,7 @@ func _init() -> void:
 	HoldRuleTests.run(_expect)
 	FinalLockRuleTests.run(_expect)
 	ManausChapterTests.run(_expect)
+	RiverTravelTests.run(_expect)
 	_test_font()
 	print("Rules: %d checks passed, %d failed" % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)

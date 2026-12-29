@@ -12,6 +12,8 @@ const HOLD: String = "hold"
 const LANDMARK_PREFIX: String = "landmark:"
 const EMBARK: String = "embark"
 const DISEMBARK: String = "disembark"
+const SCALE: String = "scale"
+const MEASURE: String = "measure"
 
 const PROMPTS: Dictionary[String, String] = {
 	TALK: "Conversar",
@@ -20,12 +22,23 @@ const PROMPTS: Dictionary[String, String] = {
 	HOLD: "Carregar o porão",
 	EMBARK: "Embarcar",
 	DISEMBARK: "Desembarcar",
+	SCALE: "Abrir o Atlas",
+	MEASURE: "Medir os rios",
 }
 
 
-static func available(spot: Vector2, aboard: bool, chapter: ManausChapter = null) -> String:
+static func available(
+	spot: Vector2, aboard: bool, chapter: ManausChapter = null, travel: RiverTravel = null
+) -> String:
 	if aboard:
-		return DISEMBARK
+		if travel == null or spot.distance_to(WorldLayout.BOAT_DOCK) <= WorldLayout.DOCK_RANGE:
+			return DISEMBARK
+		if not travel.scale_done:
+			return SCALE
+		return MEASURE if WorldLayout.at_confluence(spot) else NONE
+	var at_boarding: bool = spot.distance_to(WorldLayout.PIER_SPOT_2D) <= WorldLayout.EMBARK_RANGE
+	if travel != null and at_boarding:
+		return EMBARK
 	if spot.distance_to(WorldLayout.VENDOR) <= WorldLayout.TALK_RANGE:
 		return TALK
 	if chapter != null:
@@ -39,7 +52,7 @@ static func available(spot: Vector2, aboard: bool, chapter: ManausChapter = null
 	var landmark_id: String = _landmark_at(spot)
 	if not landmark_id.is_empty():
 		return LANDMARK_PREFIX + landmark_id
-	if spot.distance_to(WorldLayout.PIER_SPOT_2D) <= WorldLayout.EMBARK_RANGE:
+	if at_boarding:
 		return EMBARK
 	return NONE
 

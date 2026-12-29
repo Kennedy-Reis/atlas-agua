@@ -97,8 +97,8 @@ static func run(host: SmokeTest) -> void:
 	var props: ChapterProps = waterfront.get_node_or_null(^"ChapterProps") as ChapterProps
 	host._expect(props != null and props.is_lit(), "lighthouse lamp is on")
 	host._expect(host._has_label(_game.hud.expedition_strip,
-		"Meça o rio com a Cobra Grande"),
-		"objective moves to the next lighthouse")
+		"Embarque no Porto Flutuante"),
+		"objective leads to the riverboat")
 	_game.run_action()
 	await _answer_hold(host, _game, false)
 	host._expect(_game.state.expedition.coins == 170, "repeat hold pays nothing")

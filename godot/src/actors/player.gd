@@ -9,6 +9,7 @@ const TURN_RATE: float = 11.0
 ## From the on-screen joystick; x to the right, y toward the camera.
 var touch_input: Vector2 = Vector2.ZERO
 var controls_enabled: bool = false
+var boat: RiverBoat
 
 var _figure: Figure
 
@@ -28,6 +29,14 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var wanted: Vector2 = _wanted_direction() if controls_enabled else Vector2.ZERO
+	if boat != null:
+		if controls_enabled:
+			boat.steer(wanted, delta)
+		position = boat.helm_position()
+		_figure.rotation.y = boat.heading
+		camera.follow_heading(boat.heading, delta * 3.0, true)
+		_figure.animate(delta, 0.0)
+		return
 	var direction: Vector3 = Basis(Vector3.UP, camera.yaw) * Vector3(wanted.x, 0, wanted.y)
 	var flat: Vector3 = Vector3(velocity.x, 0, velocity.z)
 	flat = flat.move_toward(direction * SPEED, ACCELERATION * delta)
