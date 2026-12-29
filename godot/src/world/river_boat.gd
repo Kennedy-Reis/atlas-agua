@@ -15,6 +15,7 @@ const EXPLORE_FADE: float = 0.72
 var heading: float = WorldLayout.BOAT_DOCK_YAW
 var careiro_open: bool = false
 var novo_open: bool = false
+var ita_open: bool = false
 var passengers: BoatPassengers = BoatPassengers.new()
 var _stripe: MeshInstance3D
 var _flag: MeshInstance3D
@@ -130,12 +131,12 @@ func steer(input: Vector2, delta: float) -> void:
 	var before: Vector2 = spot()
 	var turn: float = wrapf(heading - input.x * TURN_RATE * delta, -PI, PI)
 	# A turning hull can slide away from a bank to make room for its bow.
-	before = WorldLayout.keep_boat_in_channel(before, turn, careiro_open, novo_open)
+	before = WorldLayout.keep_boat_in_channel(before, turn, careiro_open, novo_open, ita_open)
 	var forward: Vector2 = Vector2(sin(turn), cos(turn))
 	var throttle: float = -input.y
 	var limit: float = SPEED if throttle >= 0.0 else REVERSE_SPEED
 	_speed = move_toward(_speed, throttle * limit, ACCELERATION * delta)
-	var moved: Vector2 = WorldLayout.keep_boat_in_channel(before + forward * _speed * delta, turn, careiro_open, novo_open)
+	var moved: Vector2 = WorldLayout.keep_boat_in_channel(before + forward * _speed * delta, turn, careiro_open, novo_open, ita_open)
 	_speed = (moved - before).dot(forward) / delta
 	_set_pose(moved, turn)
 

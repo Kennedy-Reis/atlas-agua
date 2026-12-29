@@ -27,6 +27,10 @@ const NOVO_LANDMARKS: Dictionary[String, Vector2] = {
 	"Atracadouro": WorldLayout.NOVO_LANDING,
 	"Iara": WorldLayout.NOVO_FISH,
 }
+const ITA_LANDMARKS: Dictionary[String, Vector2] = {
+	"Porto": WorldLayout.ITA_LANDING,
+	"Pedra Pintada": Vector2(928, 34),
+}
 const COLORS: Array[Color] = [Color("8cdbf2"), UiKit.HUD_HINT, Color("f6b3c3"), UiKit.HUD_RIGHT]
 
 var _player: Vector2
@@ -38,6 +42,7 @@ var _objective_label: Label = UiKit.label("", 16, UiKit.HUD_ACCENT)
 var _sailing: bool = false
 var _careiro: bool = false
 var _novo: bool = false
+var _ita: bool = false
 var _yaw: float
 var _panel: StyleBoxFlat = UiKit.box(UiKit.HUD_PANEL, 14, 0.0)
 
@@ -67,12 +72,14 @@ func track(player: Vector2, yaw: float, sailing: bool = false) -> void:
 		_player = player
 		_yaw = yaw
 		_sailing = sailing
-		var near_careiro: bool = player.x > WorldLayout.ARRIVAL.x + 38.0
+		var near_ita: bool = player.x > WorldLayout.CAREIRO_DOCK.x + 68.0
+		var near_careiro: bool = player.x > WorldLayout.ARRIVAL.x + 38.0 and not near_ita
 		var near_novo: bool = player.x < -120.0
-		if near_careiro != _careiro or near_novo != _novo:
+		if near_careiro != _careiro or near_novo != _novo or near_ita != _ita:
 			_careiro = near_careiro
 			_novo = near_novo
-			tooltip_text = "Mapa: Atracadouro, Iara em Novo Airão" if _novo else "Mapa: Atracadouro, Feira do Careiro" if _careiro else "Mapa: Porto, Mercado, Teatro, Feira"
+			_ita = near_ita
+			tooltip_text = "Mapa: Porto, Pedra Pintada em Itacoatiara" if _ita else "Mapa: Atracadouro, Iara em Novo Airão" if _novo else "Mapa: Atracadouro, Feira do Careiro" if _careiro else "Mapa: Porto, Mercado, Teatro, Feira"
 			accessibility_name = tooltip_text
 		_update_objective_marker()
 		queue_redraw()
@@ -157,7 +164,7 @@ func _draw() -> void:
 	_arrow(Vector2(17, 15), Vector2.UP, UiKit.HUD_TEXT, 0.55)
 	draw_string(font, Vector2(28, 21), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.HUD_TINY, UiKit.HUD_TEXT)
 
-	var pins: Array[Vector2] = NOVO_LANDMARKS.values() if _novo else CAREIRO_LANDMARKS.values() if _careiro else landmarks.values()
+	var pins: Array[Vector2] = ITA_LANDMARKS.values() if _ita else NOVO_LANDMARKS.values() if _novo else CAREIRO_LANDMARKS.values() if _careiro else landmarks.values()
 	var drawn: Array[Vector2] = []
 	var objective_at: Vector2 = _objective_marker.get_rect().get_center()
 	var objective_offset: float = objective_at.distance_to(PLOT.get_center())

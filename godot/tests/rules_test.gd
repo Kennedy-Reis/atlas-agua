@@ -42,7 +42,7 @@ func _expect(condition: bool, label: String) -> void:
 	_checks += 1
 	if not condition:
 		_failures += 1
-		printerr("FAIL ", label)
+		printerr("::error::FAIL ", label)
 
 
 func _test_layout() -> void:

@@ -13,6 +13,7 @@ var encontro: EncontroProps = EncontroProps.new()
 var careiro: CareiroProps = CareiroProps.new()
 var novo: NovoAiraoProps = NovoAiraoProps.new()
 var pirate: PirateProps = PirateProps.new()
+var ita: ItacoatiaraProps = ItacoatiaraProps.new()
 
 
 func _ready() -> void:
@@ -22,6 +23,7 @@ func _ready() -> void:
 	RiverShore.build(self)
 	CareiroBuilder.build(self)
 	NovoAiraoBuilder.build(self)
+	ItacoatiaraBuilder.build(self)
 	boat.name = "RiverBoat"
 	add_child(boat)
 	encontro.name = "EncontroProps"
@@ -32,6 +34,8 @@ func _ready() -> void:
 	add_child(novo)
 	pirate.name = "PirateProps"
 	add_child(pirate)
+	ita.name = "ItacoatiaraProps"
+	add_child(ita)
 	_add_plaza()
 	_add_gates()
 	_add_floor_colliders()
@@ -239,6 +243,7 @@ func _add_floor_colliders() -> void:
 	_floor(body, WorldLayout.DECK.grow(0.3), WorldLayout.DECK_Y)
 	_floor(body, WorldLayout.CAREIRO_DECK, WorldLayout.CAREIRO_DECK_Y)
 	_floor(body, WorldLayout.NOVO_DECK, WorldLayout.NOVO_DECK_Y)
+	_floor(body, WorldLayout.ITA_DECK, WorldLayout.ITA_DECK_Y)
 	# The gangway is a thin box laid along the slope.
 	var gangway: Rect2 = WorldLayout.GANGWAY
 	var slope: float = atan2(-WorldLayout.PIER_Y, gangway.size.y)
@@ -291,6 +296,11 @@ func _add_barriers() -> void:
 	_wall(body, novo_deck.position, Vector2(novo_deck.position.x, novo_deck.end.y))
 	_wall(body, Vector2(novo_deck.end.x, novo_deck.position.y), novo_deck.end)
 	_wall(body, Vector2(novo_deck.position.x, novo_deck.end.y), novo_deck.end)
+	var ita_deck: Rect2 = WorldLayout.ITA_DECK
+	_wall(body, ita_deck.position, Vector2(ita_deck.end.x, ita_deck.position.y))
+	_wall(body, ita_deck.position, Vector2(ita_deck.position.x, ita_deck.end.y))
+	_wall(body, Vector2(ita_deck.end.x, ita_deck.position.y), ita_deck.end)
+	_wall(body, Vector2(ita_deck.position.x, ita_deck.end.y), ita_deck.end)
 	var careiro_deck: Rect2 = WorldLayout.CAREIRO_DECK
 	_wall(body, careiro_deck.position, Vector2(careiro_deck.end.x, careiro_deck.position.y))
 	_wall(body, careiro_deck.position, Vector2(careiro_deck.position.x, careiro_deck.end.y))
