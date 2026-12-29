@@ -1,0 +1,28 @@
+name: Radio binary conversion
+on:
+  push:
+    branches: [feat/radio-binary-web-stream]
+permissions:
+  contents: write
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/radio-binary-web-stream
+      - name: Decode tracks to binary MP3
+        run: |
+          for name in piseiro sertanejo boi_bumba; do
+            base64 -d "godot/assets/radio/$name.mp3.b64" > "godot/assets/radio/$name.mp3"
+            test -s "godot/assets/radio/$name.mp3"
+            rm "godot/assets/radio/$name.mp3.b64"
+          done
+          rm .github/workflows/radio-binary.yml
+      - name: Commit binary tracks
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A godot/assets/radio .github/workflows/radio-binary.yml
+          git commit -m "refactor(godot): store radio tracks as binary MP3 assets"
+          git push origin HEAD:feat/radio-binary-web-stream
