@@ -20,7 +20,7 @@ static func build(parent: Node3D) -> void:
 	mesh.box(Vector3(911, height + 6.4, 24), Vector3(9.0, 0.5, 1.2), Palette.STEEL)
 	# Sacks of grain waiting by the checker.
 	for i: int in 6:
-		var at: Vector3 = Vector3(919.0 + float(i % 3) * 1.3, height + 0.35 + float(i / 3) * 0.7, 29.5)
+		var at: Vector3 = Vector3(919.0 + float(i % 3) * 1.3, height + 0.35 + float(floori(i / 3.0)) * 0.7, 29.5)
 		mesh.box(at, Vector3(1.1, 0.7, 0.8), Color("d9b878"))
 	_house(mesh, Vector3(932, 1.0, 20), Color("e8cf8f"), Palette.CLAY_TILE)
 	_house(mesh, Vector3(908, 0.9, 40), Color("9dc0b4"), Palette.STEEL)
