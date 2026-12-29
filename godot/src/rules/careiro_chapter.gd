@@ -4,6 +4,10 @@ extends RefCounted
 const REWARD_COINS: int = 50
 const REWARD_RESPECT: int = 35
 const FAIR_REACH: float = 3.8
+const LIGHTHOUSE_SPOT: Vector2 = Vector2(676, 31)
+const LIGHT_REACH: float = 4.2
+const LIGHT_REWARD_COINS: int = 60
+const LIGHT_REWARD_RESPECT: int = 45
 const ARRIVAL_TEXT: String = (
 	"Careiro da Várzea fica a cerca de 22 a 23 km de Manaus por via fluvial. "
 	+ "A sede fica na margem esquerda do Paraná do Careiro."
@@ -29,9 +33,14 @@ static var _fair: ObjectiveGuidance = ObjectiveGuidance.new(
 	"Siga pela passarela até as barracas da Feira de Careiro. Escolha Planejar o abastecimento e calcule o tempo de ida e volta da canoa.",
 	"Feira de Careiro", WorldLayout.CAREIRO_FAIR
 )
+static var _light: ObjectiveGuidance = ObjectiveGuidance.new(
+	"Acenda o Farol de Careiro",
+	"O abastecimento está planejado. Siga pela passarela até o farol vermelho e branco, ao lado da feira, e escolha Acender o farol.",
+	"Farol de Careiro", LIGHTHOUSE_SPOT
+)
 static var _reboard: ObjectiveGuidance = ObjectiveGuidance.new(
 	"Reembarque em Careiro",
-	"O abastecimento está planejado. Volte pela passarela ao atracadouro de Careiro e escolha Embarcar para retornar a Manaus.",
+	"O Farol de Careiro está aceso. Volte pela passarela ao atracadouro de Careiro e escolha Embarcar para retornar a Manaus.",
 	"Atracadouro de Careiro", WorldLayout.CAREIRO_LANDING
 )
 static var _return: ObjectiveGuidance = ObjectiveGuidance.new(
@@ -46,7 +55,7 @@ static var _disembark: ObjectiveGuidance = ObjectiveGuidance.new(
 )
 static var _explore: ObjectiveGuidance = ObjectiveGuidance.new(
 	"Explore a orla de Manaus",
-	"Com o abastecimento planejado em Careiro, explore a pé a orla de Manaus ou embarque no Porto Flutuante para navegar.",
+	"Com o Farol de Careiro aceso, explore a pé a orla de Manaus ou embarque no Porto Flutuante para navegar.",
 	"Orla de Manaus"
 )
 
@@ -54,14 +63,16 @@ var arrived: bool = false
 var fair_done: bool = false
 
 
-func objective(spot: Vector2, sailing: bool) -> ObjectiveGuidance:
+func objective(spot: Vector2, sailing: bool, lit: bool = false) -> ObjectiveGuidance:
 	if sailing:
-		if fair_done:
+		if fair_done and lit:
 			return _disembark if spot.distance_to(WorldLayout.BOAT_DOCK) <= WorldLayout.DOCK_RANGE else _return
 		return _land if WorldLayout.at_careiro_dock(spot) else _sail
 	if WorldLayout.CAREIRO_DECK.has_point(spot):
-		return _reboard if fair_done else _fair
-	return _explore if fair_done else _board
+		if not fair_done:
+			return _fair
+		return _reboard if lit else _light
+	return _explore if fair_done and lit else _board
 
 
 func complete_fair(expedition: ExpeditionState) -> bool:
@@ -70,6 +81,17 @@ func complete_fair(expedition: ExpeditionState) -> bool:
 	fair_done = true
 	expedition.coins += REWARD_COINS
 	expedition.respect += REWARD_RESPECT
+	return true
+
+
+## Lights the third lighthouse exactly once, after the fair supply run.
+func light(expedition: ExpeditionState) -> bool:
+	if not expedition.story.encontro_lit or not fair_done or expedition.story.careiro_lit:
+		return false
+	expedition.story.careiro_lit = true
+	expedition.seals["careiro"] = true
+	expedition.coins += LIGHT_REWARD_COINS
+	expedition.respect += LIGHT_REWARD_RESPECT
 	return true
 
 
