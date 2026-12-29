@@ -15,6 +15,7 @@ static func steps(builder: MeshBuilder, parent: Node3D) -> Array[Callable]:
 	list.append(stall.bind(builder, WorldLayout.VENDOR_STAND, 0))
 	list.append(_sign.bind(builder, parent))
 	list.append(_banca_sete.bind(builder, parent))
+	list.append(_bunting.bind(builder, parent))
 	return list
 
 
@@ -78,3 +79,26 @@ static func _sign(builder: MeshBuilder, parent: Node3D) -> void:
 		parent.add_child(
 			SignLabel.board(builder, frame, "FEIRA DA\nMANAUS MODERNA", Vector2(5.0, 1.5), 0.46)
 		)
+
+
+## Red/blue festival bunting over the fair, plus crates on the ground.
+static func _bunting(builder: MeshBuilder, _parent: Node3D) -> void:
+	builder.frame = Transform3D.IDENTITY
+	var z: float = WorldLayout.STALLS[0].position.y - 1.2
+	for x: float in [2.0, 21.0]:
+		builder.box(Vector3(x, 0, z), Vector3(0.14, 4.4, 0.14), Palette.DARK_WOOD)
+	for i: int in 24:
+		var t: float = i / 23.0
+		var x: float = lerpf(2.0, 21.0, t)
+		var y: float = 4.35 - sin(t * PI) * 0.55
+		var color: Color = Palette.MOSAIC_RED if i % 2 == 0 else Palette.MOSAIC_BLUE
+		builder.triangle(
+			Vector3(x - 0.32, y, z), Vector3(x + 0.32, y, z), Vector3(x, y - 0.62, z), color
+		)
+		builder.triangle(
+			Vector3(x + 0.32, y, z), Vector3(x - 0.32, y, z), Vector3(x, y - 0.62, z), color
+		)
+	for i: int in 6:
+		var x: float = 3.5 + i * 3.1
+		builder.box(Vector3(x, 0, z + 1.0), Vector3(0.85, 0.42, 0.85), Palette.WOOD)
+		builder.prism(Vector3(x, 0.42, z + 1.0), 0.34, 0.2, 0.3, 7, GOODS[i % GOODS.size()])
