@@ -33,9 +33,8 @@ static func _bank(
 			_settlement(mesh, a, b, rng)
 			_forest(mesh, a, b, inland, 24.0, rng)
 		else:
-			var deck: Rect2 = WorldLayout.CAREIRO_DECK
-			var at_careiro: bool = inland < 0.0 and a.x < deck.end.x and b.x > deck.position.x
-			var forest_edge: float = 30.0 if at_careiro else 4.5
+			var at_deck: bool = inland < 0.0 and ((a.x < WorldLayout.CAREIRO_DECK.end.x and b.x > WorldLayout.CAREIRO_DECK.position.x) or (a.x < WorldLayout.ITA_DECK.end.x and b.x > WorldLayout.ITA_DECK.position.x))
+			var forest_edge: float = 30.0 if at_deck else 4.5
 			_forest(mesh, a, b, inland, forest_edge, rng)
 		parent.add_child(mesh.instance("NorthBank" if inland < 0.0 else "SouthBank"))
 

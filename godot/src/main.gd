@@ -176,6 +176,10 @@ func run_action() -> void:
 			_ask(Interactions.PIRATE_RACE, "Piratas do Rio", ManauaraCulture.PIRATE_LINE, PirateRace.race_questions())
 		Interactions.PIRATE_ESCAPE:
 			_ask(Interactions.PIRATE_ESCAPE, "Fuga dos piratas", "Revanche sem violência: escolhe o canal mais rápido entre as ilhas e deixa a lancha pirata para trás.", PirateRace.escape_questions())
+		Interactions.ITA_FREIGHT:
+			_ask(Interactions.ITA_FREIGHT, "Frete de Itacoatiara", "Égua, mano: frete fechado na conta certa paga a parcela da dívida do pai, sem juros escondidos do Seu Acelino.", ItacoatiaraChapter.freight_questions())
+		Interactions.LIGHT_ITA:
+			_light_ita()
 		Interactions.EMBARK:
 			_set_aboard(true)
 		Interactions.DISEMBARK:
@@ -225,10 +229,8 @@ func _delete_story(slot_id: int) -> void:
 	_set_mode(Mode.TITLE)
 
 func _build_interface() -> void:
-	_screen.theme = UiKit.theme()
-	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for panel: Control in [hud, dialog, challenge, question, title, menu]:
-		_screen.add_child(panel)
+	_screen.theme = UiKit.theme(); _screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for panel: Control in [hud, dialog, challenge, question, title, menu]: _screen.add_child(panel)
 
 func _connect_signals() -> void:
 	streamer.open_chunks_changed.connect(_on_chunks_changed)
@@ -291,7 +293,7 @@ func _update_action() -> void:
 	var spot: Vector2 = base.boat.spot() if sailing else player.spot()
 	_action = Interactions.available(
 		spot, state.aboard, state.chapter, travel, state.encontro, story.encontro_lit, state.careiro,
-		story.careiro_lit, state.novo, story.novo_airao_lit, state.pirate
+		story.careiro_lit, state.novo, story.novo_airao_lit, state.pirate, state.ita, story.itacoatiara_lit
 	)
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(spot, state.aboard))
@@ -299,6 +301,8 @@ func _update_action() -> void:
 	var objective: ObjectiveGuidance
 	if story.novo_airao_lit and not state.pirate.escape_done:
 		objective = state.pirate.objective()
+	elif story.novo_airao_lit:
+		objective = state.ita.objective(spot, sailing, story.itacoatiara_lit)
 	elif story.careiro_lit:
 		objective = state.novo.objective(spot, sailing, story.novo_airao_lit)
 	elif story.encontro_lit:
@@ -314,7 +318,12 @@ func _check_river_arrival() -> void:
 	if not state.is_sailing():
 		return
 	var spot: Vector2 = base.boat.spot()
-	if state.expedition.story.careiro_lit:
+	if state.expedition.story.novo_airao_lit:
+		if not state.ita.arrived and WorldLayout.at_ita_dock(spot):
+			state.ita.arrived = true
+			hud.notify_player(ItacoatiaraChapter.ARRIVAL_TEXT, 10.0, true)
+			save()
+	elif state.expedition.story.careiro_lit:
 		if not state.novo.arrived and WorldLayout.at_novo_dock(spot):
 			state.novo.arrived = true
 			hud.notify_player(NovoAiraoChapter.ARRIVAL_TEXT, 10.0, true)
@@ -405,6 +414,8 @@ func _on_question_completed(choices: Array[int]) -> void:
 			if state.pirate.complete_race(state.expedition): _reward("Corrida vencida na conta!", PirateRace.RACE_REWARD_COINS, PirateRace.RACE_REWARD_RESPECT)
 		Interactions.PIRATE_ESCAPE:
 			if state.pirate.complete_escape(state.expedition): _reward("Escapou dos piratas sem briga!", PirateRace.ESCAPE_REWARD_COINS, PirateRace.ESCAPE_REWARD_RESPECT)
+		Interactions.ITA_FREIGHT:
+			if state.ita.complete_freight(state.expedition): _reward("Parcela da dívida do pai paga!", ItacoatiaraChapter.REWARD_COINS, ItacoatiaraChapter.REWARD_RESPECT)
 	_question_kind = ""
 	_update_action()
 	save()
@@ -423,36 +434,31 @@ func _light_careiro() -> void:
 
 func _light_novo() -> void:
 	if state.novo.light(state.expedition):
+		base.boat.ita_open = true
 		_show_lighthouse(); _update_action(); _reward("O Farol de Novo Airão está aceso!", NovoAiraoChapter.LIGHT_REWARD_COINS, NovoAiraoChapter.LIGHT_REWARD_RESPECT); save()
 
+func _light_ita() -> void:
+	if state.ita.light(state.expedition):
+		_show_lighthouse(); _update_action(); _reward("O Farol de Itacoatiara está aceso! Rota segura, sem pedágio.", ItacoatiaraChapter.LIGHT_REWARD_COINS, ItacoatiaraChapter.LIGHT_REWARD_RESPECT); save()
+
 func _on_challenge_completed() -> void:
-	state.challenge_done = true
-	save()
+	state.challenge_done = true; save()
 
 func _on_band_chosen(band: String) -> void:
 	state.band = GradeBands.normalize(band)
 	state.expedition = GradeBands.change_expedition_band(state.expedition, state.band)
 	save()
 
-func _on_new_story_band_chosen(band: String) -> void:
-	_new_story_band = band
+func _on_new_story_band_chosen(band: String) -> void: _new_story_band = band
 
 func _on_quality_chosen(choice: int) -> void:
-	state.quality_choice = choice
-	policy.choose(choice)
-	_apply_quality()
-	save()
+	state.quality_choice = choice; policy.choose(choice); _apply_quality(); save()
 
 func _set_diagnostics(shown: bool) -> void:
-	state.diagnostics = shown
-	diagnostics.visible = shown
-	menu.set_diagnostics(shown)
-	save()
+	state.diagnostics = shown; diagnostics.visible = shown; menu.set_diagnostics(shown); save()
 
 func _on_chunks_changed(open_chunks: Array[int]) -> void:
-	crowd.set_open_chunks(open_chunks, player.spot())
-	_apply_detail_distance()
-	_show_lighthouse()
+	crowd.set_open_chunks(open_chunks, player.spot()); _apply_detail_distance(); _show_lighthouse()
 
 func _place_player() -> void:
 	var sailing: bool = state.is_sailing()
@@ -463,8 +469,11 @@ func _place_player() -> void:
 		boat_spot = WorldLayout.CAREIRO_DOCK
 	if not sailing and WorldLayout.NOVO_DECK.has_point(Vector2(state.position.x, state.position.z)):
 		boat_spot = WorldLayout.NOVO_DOCK
+	if not sailing and WorldLayout.ITA_DECK.has_point(Vector2(state.position.x, state.position.z)):
+		boat_spot = WorldLayout.ITA_DOCK
 	base.boat.careiro_open = state.expedition.story.encontro_lit
 	base.boat.novo_open = state.expedition.story.careiro_lit
+	base.boat.ita_open = state.expedition.story.novo_airao_lit
 	base.boat.restore(boat_spot, state.yaw if sailing else WorldLayout.BOAT_DOCK_YAW)
 	base.boat.set_aboard(state.aboard, sailing)
 	player.boat = base.boat if sailing else null
@@ -475,12 +484,8 @@ func _place_player() -> void:
 	_sync_radio()
 
 func _apply_story() -> void:
-	_since_save = 0.0
-	policy.choose(state.quality_choice)
-	_apply_quality()
-	diagnostics.visible = state.diagnostics
-	base.boat.apply_style(state.pirate.style)
-	_place_player()
+	_since_save = 0.0; policy.choose(state.quality_choice); _apply_quality()
+	diagnostics.visible = state.diagnostics; base.boat.apply_style(state.pirate.style); _place_player()
 
 func _set_aboard(aboard: bool) -> void:
 	var at_careiro: bool = state.expedition.story.encontro_lit and (
@@ -491,11 +496,15 @@ func _set_aboard(aboard: bool) -> void:
 		WorldLayout.NOVO_DECK.has_point(player.spot())
 		or (state.is_sailing() and WorldLayout.at_novo_dock(base.boat.spot()))
 	)
+	var at_ita: bool = state.expedition.story.novo_airao_lit and (
+		WorldLayout.ITA_DECK.has_point(player.spot())
+		or (state.is_sailing() and WorldLayout.at_ita_dock(base.boat.spot()))
+	)
 	state.aboard = aboard
 	var notice: String
 	if state.is_sailing():
 		state.river_travel.departed = true
-		var dock: Vector2 = WorldLayout.NOVO_DOCK if at_novo else WorldLayout.CAREIRO_DOCK if at_careiro else WorldLayout.BOAT_DOCK
+		var dock: Vector2 = WorldLayout.ITA_DOCK if at_ita else WorldLayout.NOVO_DOCK if at_novo else WorldLayout.CAREIRO_DOCK if at_careiro else WorldLayout.BOAT_DOCK
 		state.position = Vector3(dock.x, WorldLayout.WATER_Y, dock.y)
 		state.yaw = WorldLayout.BOAT_DOCK_YAW
 		notice = "Avance para navegar. Use os lados para virar."
@@ -503,6 +512,12 @@ func _set_aboard(aboard: bool) -> void:
 		state.position = WorldLayout.DECK_SPOT
 		state.yaw = WorldLayout.BOAT_DOCK_YAW
 		notice = "Bem-vindo a bordo!"
+	elif at_ita:
+		var ita_landing: Vector2 = WorldLayout.ITA_LANDING
+		state.position = Vector3(ita_landing.x, WorldLayout.ITA_DECK_Y, ita_landing.y)
+		state.yaw = PI
+		state.ita.arrived = true
+		notice = ItacoatiaraChapter.ARRIVAL_TEXT
 	elif at_novo:
 		var novo_landing: Vector2 = WorldLayout.NOVO_LANDING
 		state.position = Vector3(novo_landing.x, WorldLayout.NOVO_DECK_Y, novo_landing.y)
@@ -521,7 +536,7 @@ func _set_aboard(aboard: bool) -> void:
 		notice = "De volta ao porto."
 	_place_player()
 	_update_action()
-	hud.notify_player(notice, 10.0 if (at_careiro or at_novo) and not aboard else 5.0 if state.is_sailing() else 2.5, (at_careiro or at_novo) and not aboard)
+	hud.notify_player(notice, 10.0 if (at_careiro or at_novo or at_ita) and not aboard else 5.0 if state.is_sailing() else 2.5, (at_careiro or at_novo or at_ita) and not aboard)
 	save()
 
 func _cycle_radio() -> void:
@@ -541,6 +556,7 @@ func _show_lighthouse() -> void:
 	base.encontro.set_progress(state.river_travel.is_complete() and not encontro_lit, encontro_lit)
 	base.careiro.set_lit(state.expedition.story.careiro_lit)
 	base.novo.set_lit(state.expedition.story.novo_airao_lit)
+	base.ita.set_lit(state.expedition.story.itacoatiara_lit)
 	var waterfront: MapChunk = streamer.get_chunk(WorldLayout.CHUNK_WATERFRONT)
 	if waterfront != null:
 		waterfront.set_lighthouse_lit(state.expedition.story.manaus_lit)
@@ -560,10 +576,8 @@ func _apply_resolution() -> void:
 	get_viewport().scaling_3d_scale = policy.settings().resolution_scale * cap
 
 func _apply_detail_distance() -> void:
-	var distance: float = policy.settings().detail_distance
 	for node: Node in get_tree().get_nodes_in_group(SignLabel.GROUP):
-		var sign_label: SignLabel = node
-		sign_label.visibility_range_end = distance
+		(node as SignLabel).visibility_range_end = policy.settings().detail_distance
 
 ## Keeps text readable in portrait and clear of the camera notch.
 func _fit_screen() -> void:

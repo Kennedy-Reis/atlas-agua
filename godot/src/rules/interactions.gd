@@ -24,6 +24,8 @@ const LIGHT_NOVO: String = "light_novo"
 const CUSTOMIZE: String = "customize"
 const PIRATE_RACE: String = "pirate_race"
 const PIRATE_ESCAPE: String = "pirate_escape"
+const ITA_FREIGHT: String = "ita_freight"
+const LIGHT_ITA: String = "light_ita"
 
 const PROMPTS: Dictionary[String, String] = {
 	TALK: "Conversar",
@@ -44,6 +46,8 @@ const PROMPTS: Dictionary[String, String] = {
 	CUSTOMIZE: "Personalizar o barco",
 	PIRATE_RACE: "Correr de lancha",
 	PIRATE_ESCAPE: "Escapar dos piratas",
+	ITA_FREIGHT: "Fechar o frete de grãos",
+	LIGHT_ITA: "Acender o farol",
 }
 
 
@@ -51,7 +55,7 @@ static func available(
 	spot: Vector2, aboard: bool, chapter: ManausChapter = null, travel: RiverTravel = null,
 	encontro: EncontroChapter = null, encontro_lit: bool = false, careiro: CareiroChapter = null,
 	careiro_lit: bool = false, novo: NovoAiraoChapter = null, novo_lit: bool = false,
-	pirate: PirateRace = null
+	pirate: PirateRace = null, ita: ItacoatiaraChapter = null, ita_lit: bool = false
 ) -> String:
 	if aboard:
 		if novo_lit and pirate != null and spot.x < -170.0 and not pirate.escape_done:
@@ -61,6 +65,8 @@ static func available(
 		if encontro_lit and WorldLayout.at_careiro_dock(spot):
 			return DISEMBARK
 		if careiro_lit and WorldLayout.at_novo_dock(spot):
+			return DISEMBARK
+		if novo_lit and WorldLayout.at_ita_dock(spot):
 			return DISEMBARK
 		var at_confluence: bool = WorldLayout.at_confluence(spot)
 		if encontro_lit:
@@ -74,6 +80,16 @@ static func available(
 		if not encontro.heard_guardian:
 			return GUARDIAN
 		return LIGHT_ENCONTRO if encontro.survey_done else SURVEY
+	if novo_lit and WorldLayout.ITA_DECK.has_point(spot):
+		if spot.distance_to(WorldLayout.ITA_LANDING) <= WorldLayout.EMBARK_RANGE:
+			return EMBARK
+		if ita != null and ita.arrived and not ita.freight_done \
+				and spot.distance_to(WorldLayout.ITA_PORT) <= ItacoatiaraChapter.FREIGHT_REACH:
+			return ITA_FREIGHT
+		if ita != null and ita.freight_done and not ita_lit \
+				and spot.distance_to(ItacoatiaraChapter.LIGHTHOUSE_SPOT) <= ItacoatiaraChapter.LIGHT_REACH:
+			return LIGHT_ITA
+		return NONE
 	if careiro_lit and WorldLayout.NOVO_DECK.has_point(spot):
 		if spot.distance_to(WorldLayout.NOVO_LANDING) <= WorldLayout.EMBARK_RANGE:
 			return EMBARK

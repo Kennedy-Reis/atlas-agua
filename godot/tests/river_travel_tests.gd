@@ -158,3 +158,26 @@ static func run(expect: Callable) -> void:
 	expect.call(WorldLayout.keep_boat_in_channel(Vector2(-288, 80), 0.0, true, true).x == -288.0
 		and WorldLayout.keep_boat_in_channel(Vector2(-288, 80), 0.0, true, false).x == 8.0,
 		"Careiro lighthouse opens the upstream Novo Airão reach")
+
+	var ita: ItacoatiaraChapter = ItacoatiaraChapter.new()
+	var ita_expedition: ExpeditionState = ExpeditionState.new()
+	ita_expedition.story.novo_airao_lit = true
+	expect.call(not ita.complete_freight(ita_expedition), "grain freight cannot pay before arrival")
+	ita.arrived = true
+	var ita_coins: float = ita_expedition.coins
+	expect.call(ita.complete_freight(ita_expedition) and not ita.complete_freight(ita_expedition)
+		and ita_expedition.coins == ita_coins + ItacoatiaraChapter.REWARD_COINS,
+		"freight pays the father's debt instalment once, R$ 40 left over")
+	expect.call(ita.light(ita_expedition) and not ita.light(ita_expedition)
+		and ita_expedition.story.itacoatiara_lit and ita_expedition.seals["itacoatiara"]
+		and ita_expedition.story.lit_count() == 2,
+		"lighting Itacoatiara pays once and seals the fifth lighthouse")
+	expect.call(ita.objective(WorldLayout.ITA_PORT, false, false).short_text == "Acenda o Farol de Itacoatiara"
+		and ItacoatiaraChapter.freight_questions()[0]["options"][0] == "R$ 40"
+		and ItacoatiaraChapter.from_dict(ita.to_dict()).freight_done,
+		"objective leads to the lighthouse, freight math is 180-60-80, save round-trips")
+	expect.call(WorldLayout.keep_boat_in_channel(Vector2(922, 80), 0.0, true, true, true).x == 922.0
+		and WorldLayout.keep_boat_in_channel(Vector2(922, 80), 0.0, true, true, false).x == WorldLayout.CAREIRO_DOCK.x + 68.0
+		and WorldLayout.is_walkable(WorldLayout.ITA_PORT)
+		and WorldLayout.place_name(WorldLayout.ITA_PORT, false) == "Itacoatiara",
+		"Novo Airão lighthouse opens the downstream Itacoatiara reach")

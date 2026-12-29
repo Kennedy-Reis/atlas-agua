@@ -25,6 +25,7 @@ var encontro: EncontroChapter = EncontroChapter.new()
 var careiro: CareiroChapter = CareiroChapter.new()
 var novo: NovoAiraoChapter = NovoAiraoChapter.new()
 var pirate: PirateRace = PirateRace.new()
+var ita: ItacoatiaraChapter = ItacoatiaraChapter.new()
 
 
 func is_sailing() -> bool:
@@ -50,6 +51,7 @@ func to_dict() -> Dictionary[String, Variant]:
 		"careiroChapter": careiro.to_dict(),
 		"novoAiraoChapter": novo.to_dict(),
 		"pirateRace": pirate.to_dict(),
+		"itacoatiaraChapter": ita.to_dict(),
 	}
 
 
@@ -79,6 +81,7 @@ static func from_dict(data: Dictionary) -> SaveState:
 	state.careiro = CareiroChapter.from_dict(JsonRead.dict(data, "careiroChapter"))
 	state.novo = NovoAiraoChapter.from_dict(JsonRead.dict(data, "novoAiraoChapter"))
 	state.pirate = PirateRace.from_dict(JsonRead.dict(data, "pirateRace"))
+	state.ita = ItacoatiaraChapter.from_dict(JsonRead.dict(data, "itacoatiaraChapter"))
 	state._read_place(data)
 	return state
 
@@ -97,7 +100,8 @@ func _read_place(data: Dictionary) -> void:
 		var heading: float = wrapf(JsonRead.number(data, "yaw", yaw), -PI, PI)
 		if river_travel.departed and spot.is_finite() \
 				and spot.distance_squared_to(WorldLayout.keep_boat_in_channel(
-					spot, heading, expedition.story.encontro_lit, expedition.story.careiro_lit
+					spot, heading, expedition.story.encontro_lit, expedition.story.careiro_lit,
+					expedition.story.novo_airao_lit
 				)) <= 0.000001:
 			position = Vector3(spot.x, WorldLayout.WATER_Y, spot.y)
 			yaw = heading
@@ -107,6 +111,10 @@ func _read_place(data: Dictionary) -> void:
 		return
 	if not WorldLayout.is_walkable(spot):
 		return
+	if WorldLayout.ITA_DECK.has_point(spot):
+		if not expedition.story.novo_airao_lit:
+			return
+		ita.arrived = true
 	if WorldLayout.NOVO_DECK.has_point(spot):
 		if not expedition.story.careiro_lit:
 			return
