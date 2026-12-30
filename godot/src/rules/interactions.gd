@@ -6,6 +6,7 @@ extends RefCounted
 
 const NONE: String = ""
 const TALK: String = "talk"
+const PET_JIMIN: String = "pet_jimin"
 const GAUGE: String = "gauge"
 const FORECAST: String = "forecast"
 const HOLD: String = "hold"
@@ -29,6 +30,7 @@ const LIGHT_ITA: String = "light_ita"
 
 const PROMPTS: Dictionary[String, String] = {
 	TALK: "Conversar",
+	PET_JIMIN: "Acariciar Jimin",
 	GAUGE: "Ler a régua",
 	FORECAST: "Registrar previsão",
 	HOLD: "Carregar o porão",

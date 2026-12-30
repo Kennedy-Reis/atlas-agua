@@ -21,6 +21,7 @@ func _run() -> void:
 	await _start_game()
 	await _test_title()
 	await _test_touch()
+	await JiminSmoke.run(self)
 	await _test_boat()
 	await ManausChapterSmoke.run(self)
 	await RiverTravelSmoke.run(self)

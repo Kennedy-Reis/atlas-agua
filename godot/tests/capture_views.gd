@@ -17,6 +17,7 @@ extends SceneTree
 ## Add `-- --cobra-grande` for the guardian, survey and lighthouse views.
 ## Add `-- --careiro` for the Careiro and boat-life views.
 ## Add `-- --guidance` for the objective, distance and marker views.
+## Add `-- --jimin` for Jimin at the fair, in detail and following Erick.
 
 ## Name, then x, z, heading and camera pitch.
 var _views: Dictionary[String, Vector4] = {
@@ -53,15 +54,18 @@ func _run() -> void:
 	var cobra_views: bool = OS.get_cmdline_user_args().has("--cobra-grande")
 	var careiro_views: bool = OS.get_cmdline_user_args().has("--careiro")
 	var guidance_views: bool = OS.get_cmdline_user_args().has("--guidance")
-	if ui_views or river_views or boat_views or camera_water_views or cobra_views or careiro_views or guidance_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
+	var jimin_views: bool = OS.get_cmdline_user_args().has("--jimin")
+	if ui_views or river_views or boat_views or camera_water_views or cobra_views or careiro_views or guidance_views or jimin_views or OS.get_cmdline_user_args().has("--manaus") or OS.get_cmdline_user_args().has("--cleanhud") or OS.get_cmdline_user_args().has("--hudfix"):
 		root.size = Vector2i(1152, 648)
 	if ui_views:
 		_seed_story()
 	root.add_child(_game)
 	await _frames(60)
 	_game.menu.quality_chosen.emit(QualityPolicy.HIGH)
-	if careiro_views or guidance_views:
-		if guidance_views:
+	if careiro_views or guidance_views or jimin_views:
+		if jimin_views:
+			await JiminCapture.run(self)
+		elif guidance_views:
 			await GuidanceCapture.run(self)
 		else:
 			await CareiroCapture.run(self)
