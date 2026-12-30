@@ -24,6 +24,7 @@ var title: TitlePanel = TitlePanel.new()
 var menu: MenuPanel = MenuPanel.new()
 var diagnostics: DiagnosticsOverlay = hud.diagnostics
 var radio: BoatRadio = BoatRadio.new()
+var jimin: Jimin = Jimin.new()
 
 var _stories: StorySlots
 var _entering_story: bool = false
@@ -43,7 +44,7 @@ var _landmark_new: bool = false
 func _ready() -> void:
 	_stories = StorySlots.new(store)
 	state = _stories.load_initial()
-	add_child(radio)
+	add_child(radio); add_child(jimin)
 	_build_interface()
 	_connect_signals()
 	get_viewport().size_changed.connect(_fit_screen)
@@ -71,6 +72,9 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if mode != Mode.PAUSED:
 		crowd.step(delta, player.spot())
+	if mode == Mode.WALKING:
+		jimin.step(delta, Vector2.INF if state.aboard else player.spot())
+	jimin.visible = streamer.is_ready_at(jimin.position.z)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_diagnostics"):
@@ -120,6 +124,7 @@ func _open_story(slot_id: int) -> void:
 		title.open(store.list_slots(), _stories.active_id)
 		return
 	state = loaded
+	jimin.reset()
 	_apply_story()
 	if streamer.is_ready_at(state.position.z):
 		_start_walking()
@@ -140,6 +145,8 @@ func run_action() -> void:
 	match _action:
 		Interactions.TALK:
 			_talk()
+		Interactions.PET_JIMIN:
+			jimin.pet(player.spot())
 		Interactions.GAUGE:
 			_ask("gauge", "Guarda do Porto", ManauaraCulture.GUARD_LINE + " A régua mede a altura do rio todo dia, no mesmo lugar.", ManausChapter.gauge_questions())
 		Interactions.FORECAST:
@@ -224,6 +231,7 @@ func _delete_story(slot_id: int) -> void:
 		return
 	if deleting_active:
 		state = StorySlots.fresh_state(state)
+		jimin.reset()
 		_apply_story()
 	_set_mode(Mode.TITLE)
 
@@ -292,6 +300,8 @@ func _update_action() -> void:
 		spot, state.aboard, state.chapter, travel, state.encontro, story.encontro_lit, state.careiro,
 		story.careiro_lit, state.novo, story.novo_airao_lit, state.pirate, state.ita, story.itacoatiara_lit
 	)
+	if _action == Interactions.NONE and not state.aboard and jimin.visible and jimin.walk.can_pet(spot):
+		_action = Interactions.PET_JIMIN
 	hud.set_action(Interactions.prompt(_action))
 	hud.set_place(WorldLayout.place_name(spot, state.aboard))
 	hud.minimap.track(spot, player.facing_yaw(), sailing)
@@ -308,6 +318,7 @@ func _update_action() -> void:
 		objective = travel.objective(spot, sailing, state.encontro)
 	else:
 		objective = state.chapter.objective(spot)
+	jimin.hint_target = objective.target_position
 	hud.minimap.set_objective(objective)
 	hud.expedition_strip.refresh(state.expedition, objective, spot)
 
@@ -558,6 +569,7 @@ func _apply_quality() -> void:
 	base.set_sun_shadows(level.shadows)
 	player.camera.set_view_distance(level.view_distance)
 	crowd.set_quality(level, player.spot())
+	jimin.set_draw_distance(level.detail_distance)
 	_apply_detail_distance()
 
 func _apply_resolution() -> void:
