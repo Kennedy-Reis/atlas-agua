@@ -192,7 +192,8 @@ func _test_quality() -> void:
 	var people: Array[int] = []
 	for level: QualityPolicy.Level in QualityPolicy.LEVELS:
 		people.append(level.npc_count)
-		_expect(not level.shadows, "shadows are off in %s" % level.label)
+		_expect(level.shadows == (level == QualityPolicy.LEVELS[QualityPolicy.HIGH]),
+			"dynamic shadows are reserved for high quality in %s" % level.label)
 	_expect(people == [4, 7, 10], "each level has its number of people")
 
 

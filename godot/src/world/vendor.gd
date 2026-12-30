@@ -7,14 +7,17 @@ const NOTICE_RANGE: float = 7.0
 
 func _init() -> void:
 	var look: FigureBuilder.Look = FigureBuilder.Look.new()
-	look.shirt = Palette.MOSAIC_BLUE
+	look.shirt = Color("825370")
 	look.trousers = Color("5b4636")
 	look.skin = Palette.SKINS[4]
 	look.has_apron = true
-	look.has_hat = true
+	look.has_headscarf = true
+	look.tailored = true
+	look.width = 1.23
+	look.stature = 0.96
+	look.sandal = Color("59382d")
 	super(look)
 	name = "Vendor"
-	scale = Vector3.ONE
 	position = Vector3(WorldLayout.VENDOR.x, 0, WorldLayout.VENDOR.y)
 	var body: StaticBody3D = StaticBody3D.new()
 	body.collision_layer = NpcBody.CHARACTER_LAYER

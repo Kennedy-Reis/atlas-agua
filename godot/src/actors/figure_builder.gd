@@ -19,6 +19,13 @@ class Look:
 	var cap: Color = Color("d92b2b")
 	var stripe: Color = Color("f7f2e6")
 	var sandal: Color = Color("1e88e5")
+	var tailored: bool = false
+	var swing_arms: bool = false
+	var has_uniform_stripes: bool = false
+	var has_headscarf: bool = false
+	var has_bun: bool = false
+	var width: float = 1.0
+	var stature: float = 1.0
 
 
 ## Torso, arms, head and accessories. Legs are apart so that they can swing.
@@ -103,6 +110,11 @@ static func varied(index: int) -> Look:
 	look.hair = [Color("2a1c14"), Color("16100d"), Color("8c8781")][index % 3]
 	look.has_hat = index % 4 == 1
 	look.has_cap = index % 4 == 3
+	look.has_headscarf = index % 4 == 2 and index % 3 == 0
+	look.has_bun = index % 4 == 0
+	look.tailored = true
+	look.width = [0.94, 1.08, 1.0, 1.17][index % 4]
+	look.stature = [0.92, 1.05, 1.00, 0.97, 1.09][index % 5]
 	look.cap = [Color("d92b2b"), Color("1d3557"), Color("222222"), Color("f2b705")][index % 4]
 	look.stripe = Palette.CLOTHES[(index + 3) % Palette.CLOTHES.size()]
 	look.sandal = [Color("1e88e5"), Color("f7f2e6"), Color("43a047"), Color("d92b2b")][index % 4]

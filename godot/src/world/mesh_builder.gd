@@ -9,10 +9,15 @@ extends RefCounted
 static var _material: StandardMaterial3D
 
 var frame: Transform3D = Transform3D.IDENTITY
+var material: Material
+var casts_shadow: bool = false
+## Optional world-scale UV projection for flat, static meshes.
+var planar_uv_scale: float = 0.0
 
 var _vertices: PackedVector3Array = []
 var _normals: PackedVector3Array = []
 var _colors: PackedColorArray = []
+var _uvs: PackedVector2Array = []
 
 
 static func paint() -> StandardMaterial3D:
@@ -37,7 +42,9 @@ func triangle_count() -> int:
 
 
 ## Corners counterclockwise when seen from outside.
-func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+func triangle(
+	a: Vector3, b: Vector3, c: Vector3, color: Color, normals: PackedVector3Array = []
+) -> void:
 	var p: Vector3 = frame * a
 	var q: Vector3 = frame * b
 	var r: Vector3 = frame * c
@@ -46,14 +53,59 @@ func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	_vertices.append(p)
 	_vertices.append(r)
 	_vertices.append(q)
-	for _i: int in 3:
-		_normals.append(normal)
+	for index: int in [0, 2, 1]:
+		_normals.append(normal if normals.is_empty() else (frame.basis * normals[index]).normalized())
 		_colors.append(color)
 
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 	triangle(a, b, c, color)
 	triangle(a, c, d, color)
+
+
+## Paints a whole slope with a repeatable UV rectangle.
+func tiled_quad(
+	a: Vector3, b: Vector3, c: Vector3, d: Vector3, repeat: Vector2, color: Color
+) -> void:
+	_uvs.resize(_vertices.size())
+	quad(a, b, c, d, color)
+	_uvs.append_array([Vector2.ZERO, repeat, Vector2(repeat.x, 0),
+		Vector2.ZERO, Vector2(0, repeat.y), repeat])
+
+
+## Round profile with an axis between two points.
+func beam(
+	from: Vector3, to: Vector3, bottom: float, top: float, sides: int, color: Color
+) -> void:
+	var axis: Vector3 = to - from
+	var held: Transform3D = frame
+	frame *= Transform3D(Basis(Quaternion(Vector3.UP, axis.normalized())), from)
+	prism(Vector3.ZERO, bottom, top, axis.length(), sides, color)
+	frame = held
+
+
+## Smooth original silhouettes with a small, controllable mesh budget.
+func ellipsoid(
+	center: Vector3, radii: Vector3, color: Color, rings: int = 5, segments: int = 10
+) -> void:
+	for ring: int in rings:
+		var low_angle: float = -PI / 2.0 + PI * ring / rings
+		var high_angle: float = -PI / 2.0 + PI * (ring + 1) / rings
+		for segment: int in segments:
+			var a: Vector3 = _spoke(TAU * segment / segments)
+			var b: Vector3 = _spoke(TAU * (segment + 1) / segments)
+			var lower_a: Vector3 = a * cos(low_angle) + Vector3.UP * sin(low_angle)
+			var lower_b: Vector3 = b * cos(low_angle) + Vector3.UP * sin(low_angle)
+			var upper_a: Vector3 = a * cos(high_angle) + Vector3.UP * sin(high_angle)
+			var upper_b: Vector3 = b * cos(high_angle) + Vector3.UP * sin(high_angle)
+			var p: Vector3 = center + lower_a * radii
+			var q: Vector3 = center + lower_b * radii
+			var r: Vector3 = center + upper_b * radii
+			var t: Vector3 = center + upper_a * radii
+			if ring > 0:
+				triangle(p, q, r, color, [lower_a / radii, lower_b / radii, upper_b / radii])
+			if ring < rings - 1:
+				triangle(p, r, t, color, [lower_a / radii, upper_b / radii, upper_a / radii])
 
 
 ## Box standing on `base`, the centre of its lower face. The underside is left out.
@@ -188,16 +240,38 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = _vertices
 	arrays[Mesh.ARRAY_NORMAL] = _normals
 	arrays[Mesh.ARRAY_COLOR] = _colors
+	if not _uvs.is_empty():
+		_uvs.resize(_vertices.size())
+		arrays[Mesh.ARRAY_TEX_UV] = _uvs
+	elif planar_uv_scale > 0.0:
+		arrays[Mesh.ARRAY_TEX_UV] = _planar_uvs()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, paint())
+	mesh.surface_set_material(0, material if material != null else paint())
 	return mesh
+
+
+func _planar_uvs() -> PackedVector2Array:
+	var uvs: PackedVector2Array = []
+	uvs.resize(_vertices.size())
+	for triangle_start: int in range(0, _vertices.size(), 3):
+		var axis: int = _normals[triangle_start].abs().max_axis_index()
+		for i: int in range(triangle_start, triangle_start + 3):
+			var vertex: Vector3 = _vertices[i]
+			var uv: Vector2
+			match axis:
+				Vector3.AXIS_X: uv = Vector2(vertex.z, -vertex.y)
+				Vector3.AXIS_Y: uv = Vector2(vertex.x, vertex.z)
+				_: uv = Vector2(vertex.x, -vertex.y)
+			uvs[i] = uv * planar_uv_scale
+	return uvs
 
 
 func instance(node_name: String) -> MeshInstance3D:
 	var node: MeshInstance3D = MeshInstance3D.new()
 	node.name = node_name
 	node.mesh = build()
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.cast_shadow = (GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts_shadow
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	return node
 
 

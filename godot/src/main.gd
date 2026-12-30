@@ -555,6 +555,7 @@ func _apply_quality() -> void:
 	var level: QualityPolicy.Level = policy.settings()
 	_apply_resolution()
 	base.set_view_distance(level.view_distance)
+	base.set_sun_shadows(level.shadows)
 	player.camera.set_view_distance(level.view_distance)
 	crowd.set_quality(level, player.spot())
 	_apply_detail_distance()

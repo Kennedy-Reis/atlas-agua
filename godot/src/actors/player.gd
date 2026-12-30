@@ -18,11 +18,16 @@ var _figure: Figure
 
 func _ready() -> void:
 	var look: FigureBuilder.Look = FigureBuilder.Look.new()
-	look.shirt = Color("f2a541")
-	look.trousers = Color("2f6f63")
+	look.shirt = Color("e9a638")
+	look.trousers = Color("2d6964")
 	look.skin = Palette.SKINS[1]
 	look.has_backpack = true
 	look.has_hat = true
+	look.tailored = true
+	look.swing_arms = true
+	look.has_uniform_stripes = true
+	look.stripe = Color("eadbb6")
+	look.sandal = Color("236aa5")
 	_figure = Figure.new(look)
 	add_child(_figure)
 
