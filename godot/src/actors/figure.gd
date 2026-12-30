@@ -8,21 +8,31 @@ static var _shadow_mesh: ArrayMesh
 
 var animated: bool = true
 
+var _model: Node3D = Node3D.new()
 var _body: MeshInstance3D
 var _legs: Array[MeshInstance3D] = []
-## A soft disc on the floor; real shadows are off.
+var _arms: Array[MeshInstance3D] = []
+var _idle: float = 0.0
+## The contact shadow also grounds figures at lower quality levels.
 var _shadow: MeshInstance3D
 var _phase: float = 0.0
 var _swing: float = 0.0
 
 
 func _init(look: FigureBuilder.Look, floor_shadow: bool = true) -> void:
-	scale = Vector3.ONE
-	_body = _part(FigureBuilder.body(look), Vector3.ZERO)
-	for x: float in [-0.11, 0.11]:
-		_legs.append(_part(FigureBuilder.leg(look), Vector3(x, 0.78, 0)))
+	add_child(_model)
+	_model.scale.y = look.stature
+	var cast: bool = look.swing_arms or look.has_apron and look.tailored
+	var body_mesh: ArrayMesh = WaterfrontFigure.body(look) if look.tailored else FigureBuilder.body(look)
+	_body = _part(body_mesh, Vector3.ZERO, cast)
+	var leg_mesh: ArrayMesh = WaterfrontFigure.leg(look) if look.tailored else FigureBuilder.leg(look)
+	for side: float in [-1.0, 1.0]:
+		_legs.append(_part(leg_mesh, Vector3(side * 0.11 * look.width, 0.78, 0), cast))
+		if look.swing_arms:
+			_arms.append(_part(WaterfrontFigure.arm(look, side),
+				WaterfrontFigure.shoulder(look, side), cast, _body))
 	if floor_shadow:
-		_shadow = _part(_shadow_disc(), Vector3(0, 0.06, 0))
+		_shadow = _part(_shadow_disc(), Vector3(0, 0.044, 0))
 
 
 func animate(delta: float, speed: float) -> void:
@@ -33,7 +43,12 @@ func animate(delta: float, speed: float) -> void:
 	var angle: float = sin(_phase) * _swing
 	_legs[0].rotation.x = angle
 	_legs[1].rotation.x = -angle
-	_body.position.y = absf(cos(_phase)) * _swing * 0.05
+	_body.position.y = absf(cos(_phase)) * _swing * 0.048
+	_idle = fmod(_idle + delta * 1.65, TAU)
+	for i: int in _arms.size():
+		var side: float = -1.0 if i == 0 else 1.0
+		_arms[i].rotation.x = side * (angle * 0.64 + sin(_idle) * 0.035)
+		_arms[i].rotation.z = side * cos(_idle) * 0.019
 
 
 ## Stops the legs in a neutral pose, when a low quality level turns animation off.
@@ -46,7 +61,7 @@ func set_animated(value: bool) -> void:
 
 
 func set_draw_distance(distance: float) -> void:
-	for part: MeshInstance3D in [_body, _legs[0], _legs[1]]:
+	for part: MeshInstance3D in [_body, _legs[0], _legs[1]] + _arms:
 		part.visibility_range_end = distance
 	if _shadow != null:
 		_shadow.visibility_range_end = distance
@@ -58,10 +73,13 @@ static func _shadow_disc() -> ArrayMesh:
 	return _shadow_mesh
 
 
-func _part(mesh: ArrayMesh, at: Vector3) -> MeshInstance3D:
+func _part(
+	mesh: ArrayMesh, at: Vector3, cast: bool = false, parent: Node3D = null
+) -> MeshInstance3D:
 	var node: MeshInstance3D = MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = at
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	node.cast_shadow = (GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	(parent if parent != null else _model).add_child(node)
 	return node

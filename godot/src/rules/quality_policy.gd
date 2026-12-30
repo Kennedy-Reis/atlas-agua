@@ -35,7 +35,7 @@ class Level:
 	var shadows: bool = false
 
 	func _init(
-		level_label: String, scale: float, npcs: int, animated: bool, view: float, detail: float
+		level_label: String, scale: float, npcs: int, animated: bool, view: float, detail: float, cast_shadows: bool = false
 	) -> void:
 		label = level_label
 		resolution_scale = scale
@@ -43,12 +43,13 @@ class Level:
 		npc_animation = animated
 		view_distance = view
 		detail_distance = detail
+		shadows = cast_shadows
 
 
 static var LEVELS: Array[Level] = [
 	Level.new("Baixa", 0.6, 4, false, 110.0, 45.0),
 	Level.new("Média", 0.8, 7, true, 170.0, 75.0),
-	Level.new("Alta", 1.0, 10, true, 240.0, 130.0),
+	Level.new("Alta", 1.0, 10, true, 240.0, 130.0, true),
 ]
 
 var level: int = HIGH
