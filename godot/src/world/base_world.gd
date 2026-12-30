@@ -6,6 +6,7 @@ extends Node3D
 const BARRIER_LAYER: int = 2
 
 var _environment: Environment
+var _sun: DirectionalLight3D
 var _backdrops: Array[MeshInstance3D] = []
 var _river_material: ShaderMaterial
 var boat: RiverBoat = RiverBoat.new()
@@ -66,39 +67,45 @@ func set_view_distance(distance: float) -> void:
 	_environment.fog_depth_end = distance
 
 
+func set_sun_shadows(enabled: bool) -> void:
+	_sun.shadow_enabled = enabled
+
+
 func _add_light() -> void:
-	var sky_material: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("4d93c9")
-	sky_material.sky_horizon_color = Color("cfe0e2")
-	sky_material.ground_horizon_color = Color("cfe0e2")
-	sky_material.ground_bottom_color = Color("8fa3a3")
-	sky_material.sun_angle_max = 8.0
 	var sky: Sky = Sky.new()
+	var sky_material: ShaderMaterial = ShaderMaterial.new()
+	sky_material.shader = preload("res://shaders/tropical_sky.gdshader")
 	sky.sky_material = sky_material
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	_environment = Environment.new()
 	_environment.background_mode = Environment.BG_SKY
 	_environment.sky = sky
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_environment.ambient_light_color = Color("d5e2ec")
-	_environment.ambient_light_energy = 0.85
+	_environment.ambient_light_color = Color("cbdcf1")
+	_environment.ambient_light_energy = 0.50
 	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_environment.fog_enabled = true
 	_environment.fog_mode = Environment.FOG_MODE_DEPTH
-	_environment.fog_light_color = Color("cfe0e2")
+	_environment.fog_light_color = Color("b7d1de")
 	_environment.fog_sky_affect = 0.0
-	_environment.fog_density = 1.0
+	_environment.fog_density = 0.85
 	set_view_distance(240.0)
 	var world_environment: WorldEnvironment = WorldEnvironment.new()
 	world_environment.environment = _environment
 	add_child(world_environment)
 
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, 32, 0)
-	sun.light_color = Color("fff0d6")
-	sun.light_energy = 0.9
-	sun.shadow_enabled = false
-	add_child(sun)
+	_sun = DirectionalLight3D.new()
+	_sun.rotation_degrees = Vector3(-46, 32, 0)
+	_sun.light_color = Color("fff0d6")
+	_sun.light_energy = 0.73
+	_sun.light_angular_distance = 1.2
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_max_distance = 34.0
+	_sun.directional_shadow_split_1 = 0.34
+	_sun.directional_shadow_blend_splits = true
+	_sun.shadow_bias = 0.07
+	_sun.shadow_normal_bias = 0.8
+	add_child(_sun)
 
 
 func _add_ground() -> void:
@@ -116,19 +123,30 @@ func _add_ground() -> void:
 	_street(builder, Rect2(-78, -63, 156, 6), Palette.ASPHALT)
 	_street(builder, Rect2(23.4, -63, 7.2, 93), Palette.ASPHALT)
 	_street(builder, Rect2(-4, -63, 6, 93), Palette.COBBLE)
-	_street(builder, Rect2(-78, 30, 156, 7), Palette.COBBLE.lightened(0.12))
-	# Edge of the quay
-	builder.box(Vector3(0, 0, 39.75), Vector3(50.0, 0.12, 0.5), Palette.QUAY)
-	for x: float in [-24.0, 14.0, 38.0]:
-		for i: int in 8:
-			builder.box(
-				Vector3(x - 8.0 + i * 1.5, 0, 39.75), Vector3(0.18, 0.75, 0.18), Palette.IRON
-			)
+	_add_waterfront_paving()
 	add_child(builder.instance("Ground"))
 	# Plain houses past the limits, so that every street leads somewhere.
 	var beyond: MeshBuilder = MeshBuilder.new()
 	_plain_blocks(beyond, WorldLayout.BLOCKS_BEYOND)
 	add_child(beyond.instance("HousesBeyond"))
+
+
+func _add_waterfront_paving() -> void:
+	var stone: MeshBuilder = MeshBuilder.new()
+	stone.material = SurfaceMaterials.painted(SurfaceMaterials.Style.STONE)
+	var color: Color = Color("c0b3a6")
+	_pave(stone, Rect2(-78.0, 25.93, 156.0, 14.08), color)
+	_pave(stone, Rect2(2.9, 9.56, 19.4, 16.37), color)
+	stone.tiled_quad(Vector3(-78, -1.94, 40.01), Vector3(78, -1.94, 40.01),
+		Vector3(78, 0.02, 40.01), Vector3(-78, 0.02, 40.01), Vector2(156, 1.96) * 0.275, color)
+	add_child(stone.instance("WaterfrontPaving"))
+
+
+func _pave(builder: MeshBuilder, rect: Rect2, color: Color) -> void:
+	var y: float = 0.02
+	builder.tiled_quad(Vector3(rect.position.x, y, rect.end.y), Vector3(rect.end.x, y, rect.end.y),
+		Vector3(rect.end.x, y, rect.position.y), Vector3(rect.position.x, y, rect.position.y),
+		rect.size * 0.275, color)
 
 
 func _street(builder: MeshBuilder, rect: Rect2, color: Color) -> void:

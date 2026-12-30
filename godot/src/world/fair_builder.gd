@@ -9,14 +9,7 @@ const GOODS: Array[Color] = [
 
 
 static func steps(builder: MeshBuilder, parent: Node3D) -> Array[Callable]:
-	var list: Array[Callable] = []
-	for i: int in WorldLayout.STALLS.size():
-		list.append(stall.bind(builder, WorldLayout.STALLS[i], i))
-	list.append(stall.bind(builder, WorldLayout.VENDOR_STAND, 0))
-	list.append(_sign.bind(builder, parent))
-	list.append(_banca_sete.bind(builder, parent))
-	list.append(_bunting.bind(builder, parent))
-	return list
+	return [_sign.bind(builder, parent), _banca_sete.bind(builder, parent), _bunting.bind(builder)]
 
 
 static func stall(builder: MeshBuilder, rect: Rect2, index: int, height: float = 0.0) -> void:
@@ -55,7 +48,7 @@ static func _banca_sete(builder: MeshBuilder, parent: Node3D) -> void:
 	var middle: Vector2 = stand.get_center()
 	for turn: int in [0, 2]:
 		var frame: Transform3D = MeshBuilder.facing(
-			Vector3(middle.x, 2.75, stand.end.y + (0.35 if turn == 0 else -0.35)), turn
+			Vector3(middle.x, 2.75, middle.y + (0.91 if turn == 0 else -0.91)), turn
 		)
 		parent.add_child(SignLabel.board(
 			builder, frame, "BANCA 7", Vector2(1.7, 0.55), 0.4, Palette.MOSAIC_RED
@@ -82,7 +75,7 @@ static func _sign(builder: MeshBuilder, parent: Node3D) -> void:
 
 
 ## Red/blue festival bunting over the fair, plus crates on the ground.
-static func _bunting(builder: MeshBuilder, _parent: Node3D) -> void:
+static func _bunting(builder: MeshBuilder) -> void:
 	builder.frame = Transform3D.IDENTITY
 	var z: float = WorldLayout.STALLS[0].position.y - 1.2
 	for x: float in [2.0, 21.0]:

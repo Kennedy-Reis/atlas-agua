@@ -85,8 +85,9 @@ static func prop_steps(builder: MeshBuilder, chunk: int) -> Array[Callable]:
 	var list: Array[Callable] = []
 	for spot: Vector2 in WorldLayout.props(WorldLayout.STREET_LAMPS, chunk):
 		list.append(lamp.bind(builder, spot))
-	for spot: Vector2 in WorldLayout.props(WorldLayout.TREES, chunk):
-		list.append(tree.bind(builder, spot))
+	if chunk == WorldLayout.CHUNK_INLAND:
+		for spot: Vector2 in WorldLayout.props(WorldLayout.TREES, chunk):
+			list.append(tree.bind(builder, spot))
 	return list
 
 

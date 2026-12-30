@@ -41,12 +41,27 @@ func work(budget_usec: int) -> bool:
 
 func _plan_waterfront() -> void:
 	_plan_mesh("Market", MarketBuilder.steps.bind(self))
+	_plan_mesh("MarketTiles", MarketBuilder.roof_steps)
+	_steps.append(MarketBuilder.shadow.bind(self))
 	_plan_mesh("Fair", FairBuilder.steps.bind(self))
+	_plan_stalls("Vendor", true)
+	_plan_stalls("Fair", false)
+	_steps.append(WaterfrontStalls.attendants.bind(self))
+	_plan_mesh("Promenade", WaterfrontPromenade.steps)
+	_steps.append_array(WaterfrontPromenade.rail_steps(self))
+	_steps.append_array(WaterfrontPromenade.vegetation_steps(self))
 	_plan_mesh("Pier", _single(PortBuilder.pier, [self]))
 	_steps.append(func() -> void: add_child(Vendor.new()))
 	_steps.append(func() -> void: add_child(ChapterProps.new()))
 	_plan_mesh("CustomsHouse", _single(StreetBuilder.customs_house))
 	_plan_streets(WorldLayout.BLOCKS_WATERFRONT)
+
+
+func _plan_stalls(prefix: String, vendor: bool) -> void:
+	_plan_mesh(prefix + "Timber", WaterfrontStalls.timber_steps.bind(vendor))
+	_plan_mesh(prefix + "Canvas", WaterfrontStalls.canvas_steps.bind(vendor))
+	_plan_mesh(prefix + "Baskets", WaterfrontStalls.basket_steps.bind(vendor))
+	_plan_mesh(prefix + "Produce", WaterfrontStalls.produce_steps.bind(vendor))
 
 
 func _plan_inland() -> void:
