@@ -87,7 +87,7 @@ func _create(player: Vector2) -> void:
 		var walker: NpcWalker = NpcWalker.new(_graph, 100 + i, node, _open_chunks)
 		walkers.append(walker)
 		occupied.append(walker.position)
-		var body: NpcBody = NpcBody.new(FigureBuilder.varied(i))
+		var body: NpcBody = NpcBody.new(FigureBuilder.varied(i), i if i < 3 else -1)
 		body.position = Vector3(walker.position.x, 0, walker.position.y)
 		_bodies.append(body)
 		add_child(body)
