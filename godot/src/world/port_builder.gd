@@ -58,6 +58,7 @@ static func pier(builder: MeshBuilder, parent: Node3D) -> void:
 	for x: float in [16.0, 21.0, 27.0, 33.0, 39.0, 44.5]:
 		builder.prism(Vector3(x, y, deck.end.y - 0.4), 0.2, 0.26, 0.5, 8, Palette.IRON)
 	_office(builder, parent)
+	_detail(builder, parent)
 	for x: float in [33.4, 38.6]:
 		builder.box(Vector3(x, WorldLayout.PIER_Y, 51.2), Vector3(0.22, 3.2, 0.22), Palette.DARK_WOOD)
 	for turn: int in [0, 2]:
@@ -73,6 +74,62 @@ static func pier(builder: MeshBuilder, parent: Node3D) -> void:
 		parent.add_child(
 			SignLabel.board(builder, frame, "PORTO FLUTUANTE", Vector2(5.0, 0.95), 0.5)
 		)
+
+
+## Lived-in pier: tyre fenders, mooring ropes, hammocks, stacked crates,
+## canoes alongside and plain-language boards.
+static func _detail(builder: MeshBuilder, parent: Node3D) -> void:
+	builder.frame = Transform3D.IDENTITY
+	var deck: Rect2 = WorldLayout.PONTOON
+	var y: float = WorldLayout.PIER_Y
+	# Tyre fenders along the water edge of the pontoon.
+	for i: int in 9:
+		var x: float = deck.position.x + 2.2 + i * 3.55
+		builder.prism(Vector3(x, y - 0.62, deck.end.y + 0.18), 0.42, 0.42, 0.30, 10, Color("262a30"))
+		builder.prism(Vector3(x, y - 0.62, deck.end.y + 0.20), 0.20, 0.20, 0.32, 8, Palette.WOOD)
+	# Hammocks waiting for the next boat, crates and sacks beside them.
+	GroundDetail.hammock(builder, Vector3(18.5, y, 52.2), 0.12, Palette.MOSAIC_GREEN)
+	GroundDetail.hammock(builder, Vector3(22.6, y, 52.2), -0.08, Palette.MOSAIC_RED)
+	for i: int in 3:
+		GroundDetail.crate(
+			builder, Vector3(30.6 + i * 0.98, y, 51.6), Vector3(0.9, 0.55, 0.9),
+			[Palette.TUCUMA, Palette.ACAI, Palette.BANANA][i] as Color
+		)
+	GroundDetail.crate(builder, Vector3(31.1, y + 0.55, 51.6), Vector3(0.82, 0.5, 0.82), Color("e6c25c"))
+	for i: int in 4:
+		builder.box(
+			Vector3(43.6 + (i % 2) * 1.15, y + floori(i / 2.0) * 0.72, 52.4),
+			Vector3(1.05, 0.7, 0.8), Color("d9b878")
+		)
+	# Canoes moored alongside, below deck level.
+	GroundDetail.canoe(
+		builder, Vector3(19.5, WorldLayout.WATER_Y + 0.28, 59.2), 0.06, Palette.BOAT_BLUE
+	)
+	GroundDetail.canoe(
+		builder, Vector3(41.5, WorldLayout.WATER_Y + 0.28, 59.4), -0.05, Color("2e8b57")
+	)
+	# Boards in plain Portuguese.
+	for board: Array in [
+		["EMBARQUE REGIONAL", Vector3(27, y, 50.6)],
+		["COLETE OBRIGATÓRIO", Vector3(20.5, y, 55.9)],
+	]:
+		var at: Vector3 = board[1] as Vector3
+		for side: float in [-1.35, 1.35]:
+			builder.box(at + Vector3(side, 0, 0), Vector3(0.11, 2.5, 0.11), Palette.IRON)
+		for turn: int in [0, 2]:
+			var frame: Transform3D = MeshBuilder.facing(
+				at + Vector3(0, 2.2, 0.07 if turn == 0 else -0.07), turn
+			)
+			parent.add_child(SignLabel.board(
+				builder, frame, board[0] as String, Vector2(3.1, 0.52), 0.32, Palette.BOAT_BLUE
+			))
+	# Contact shadows on the deck.
+	parent.add_child(GroundDetail.blobs([
+		[Vector3(39, y + 0.02, 52.3), Vector2(3.6, 2.1), 0.34],
+		[Vector3(20.5, y + 0.02, 52.2), Vector2(3.4, 1.2), 0.30],
+		[Vector3(31.6, y + 0.02, 51.6), Vector2(1.9, 0.8), 0.34],
+		[Vector3(44.2, y + 0.02, 52.4), Vector2(1.5, 0.8), 0.34],
+	]))
 
 
 static func _office(builder: MeshBuilder, parent: Node3D) -> void:

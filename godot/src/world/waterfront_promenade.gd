@@ -37,6 +37,7 @@ static func _tree(parent: Node3D, spot: Vector2, index: int) -> void:
 		_palm(builder, spot, index)
 	else:
 		_shade_tree(builder, spot, index)
+	GroundDetail.collar(builder, Vector3(spot.x, 0, spot.y), 0.30 if spot.y > 37.0 else 0.38)
 	parent.add_child(builder.instance("QuayTree%d" % index))
 
 

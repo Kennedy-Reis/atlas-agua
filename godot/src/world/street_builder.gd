@@ -79,6 +79,7 @@ static func tree(builder: MeshBuilder, spot: Vector2) -> void:
 	builder.prism(Vector3(0, 2.0, 0), 0.9, 1.9, 0.9, 7, Palette.DARK_LEAF)
 	builder.prism(Vector3(0, 2.9, 0), 1.9, 1.2, 1.1, 7, Palette.LEAF)
 	builder.prism(Vector3(0, 4.0, 0), 1.2, 0.0, 0.8, 7, Palette.LEAF.lightened(0.12))
+	GroundDetail.collar(builder, Vector3(spot.x, 0, spot.y), 0.26)
 
 
 static func prop_steps(builder: MeshBuilder, chunk: int) -> Array[Callable]:
