@@ -1,94 +1,95 @@
 class_name JiminBuilder
 extends RefCounted
-## Original low-poly cat, facing +Z. Each animated part is one painted surface.
+## Original low-poly cat, facing +Z, built to real cat proportions:
+## withers near 0.30 m, trunk 0.46 m long, head about 1:4.6 of the trunk
+## so it reads as a slim adult cat beside people, not a toy. The coat is
+## near-black blue-grey (never pure black, which turns into a hole on a
+## phone screen) and the red bow tie is the identity anchor. A ready-made
+## CC0 cat was checked and rejected for its oversized toy head.
 
-const COAT: Color = Color("242731")
-const CHEST: Color = Color("2d2f39")
-const MUZZLE: Color = Color("343640")
-const PAW: Color = Color("20222b")
-const PINK: Color = Color("b77a87")
-const BOW: Color = Palette.MOSAIC_RED
-const LEG_LENGTH: float = 0.30
+const COAT: Color = Color("1e222b")
+const BACK: Color = Color("2a3140")
+const CHEST: Color = Color("2e3545")
+const MUZZLE: Color = Color("2e3442")
+const PAW: Color = Color("141720")
+const PINK: Color = Color("a85860")
+const INNER_EAR: Color = Color("5a3b42")
+const IRIS: Color = Color("e8a824")
+const BOW: Color = Color("b82924")
+const BOW_DARK: Color = Color("8c1c18")
+const LEG_LENGTH: float = 0.195
 
 
 static func body() -> ArrayMesh:
 	var mesh: MeshBuilder = MeshBuilder.new()
-	mesh.ellipsoid(Vector3(0, 0, -0.045), Vector3(0.174, 0.169, 0.356), COAT, 5, 12)
-	mesh.ellipsoid(Vector3(0, 0.04, 0.206), Vector3(0.151, 0.185, 0.181), CHEST, 5, 10)
-	var knot: Vector3 = Vector3(0, -0.065, 0.374)
+	# Trunk and chest; the node sits at withers height minus half depth.
+	mesh.ellipsoid(Vector3(0, 0, -0.02), Vector3(0.065, 0.070, 0.230), COAT, 5, 12)
+	mesh.ellipsoid(Vector3(0, 0.012, 0.10), Vector3(0.058, 0.064, 0.120), BACK, 5, 10)
+	mesh.ellipsoid(Vector3(0, -0.008, 0.175), Vector3(0.052, 0.058, 0.075), CHEST, 5, 10)
+	# Red bow tie under the throat: knot plus two wings, 0.09 m across.
+	var knot: Vector3 = Vector3(0, -0.052, 0.238)
 	for side: float in [-1.0, 1.0]:
-		var low: Vector3 = knot + Vector3(side * 0.114, -0.052, -0.014)
-		var high: Vector3 = knot + Vector3(side * 0.114, 0.052, -0.012)
-		var edge: Vector3 = knot + Vector3(side * 0.137, 0.035, -0.017)
-		var hem: Vector3 = knot + Vector3(side * 0.134, -0.039, -0.019)
-		var fold: Vector3 = knot + Vector3(side * 0.082, 0.004, 0.015)
-		var border: Array[Vector3] = [knot, low, hem, edge, high]
-		for i: int in border.size():
-			var a: Vector3 = border[i]
-			var b: Vector3 = border[(i + 1) % border.size()]
-			var dye: Color = BOW.darkened(0.17) if i < 2 else BOW
-			mesh.triangle(fold, a if side > 0 else b, b if side > 0 else a, dye)
-			mesh.triangle(knot - Vector3(0, 0, 0.026), b if side > 0 else a, a if side > 0 else b, dye)
-	mesh.ellipsoid(knot + Vector3(0, 0, 0.013), Vector3(0.033, 0.036, 0.023), BOW.lightened(0.08), 4, 8)
+		var low: Vector3 = knot + Vector3(side * 0.045, -0.020, -0.006)
+		var high: Vector3 = knot + Vector3(side * 0.045, 0.020, -0.004)
+		var fold: Vector3 = knot + Vector3(side * 0.010, 0.0, 0.010)
+		mesh.triangle(fold, low, high, BOW)
+		mesh.triangle(fold, high, knot + Vector3(0, 0.014, 0.002), BOW_DARK)
+		mesh.triangle(fold, knot + Vector3(0, -0.014, 0.002), low, BOW_DARK)
+	mesh.ellipsoid(knot + Vector3(0, 0, 0.006), Vector3(0.013, 0.013, 0.010), BOW_DARK, 4, 8)
 	return mesh.build()
 
 
 static func head() -> ArrayMesh:
 	var mesh: MeshBuilder = MeshBuilder.new()
-	mesh.ellipsoid(Vector3(0, 0.050, 0.048), Vector3(0.229, 0.177, 0.188), COAT, 6, 14)
+	# Wedge head, 0.095 m wide; muzzle projection stays under 0.022 m so
+	# the silhouette never turns into a small dog.
+	mesh.ellipsoid(Vector3.ZERO, Vector3(0.0475, 0.0425, 0.050), COAT, 6, 12)
+	mesh.ellipsoid(Vector3(0, 0.018, -0.012), Vector3(0.044, 0.034, 0.042), BACK, 5, 10)
 	for side: float in [-1.0, 1.0]:
-		mesh.ellipsoid(Vector3(side * 0.056, 0.009, 0.197), Vector3(0.080, 0.055, 0.057), MUZZLE, 4, 8)
+		mesh.ellipsoid(Vector3(side * 0.018, -0.014, 0.040), Vector3(0.020, 0.015, 0.016), MUZZLE, 4, 8)
 		_eye(mesh, side)
-		for i: int in 3:
-			var root: Vector3 = Vector3(side * 0.102, 0.026 - i * 0.014, 0.232 - i * 0.003)
-			var tip: Vector3 = Vector3(side * (0.300 - i * 0.016), 0.056 - i * 0.049, 0.206)
-			mesh.beam(root, tip, 0.0038, 0.0012, 4, Color("8e8490"))
-	var left: Vector3 = Vector3(-0.039, 0.053, 0.244)
-	var right: Vector3 = Vector3(0.039, 0.053, 0.244)
-	var tip: Vector3 = Vector3(0, 0.017, 0.249)
-	var bridge: Vector3 = Vector3(0, 0.062, 0.244)
-	var front: Vector3 = Vector3(0, 0.044, 0.265)
-	mesh.triangle(tip, right, front, PINK.darkened(0.29))
-	mesh.triangle(right, bridge, front, PINK.darkened(0.19))
-	mesh.triangle(bridge, left, front, PINK.darkened(0.19))
-	mesh.triangle(left, tip, front, PINK.darkened(0.29))
-	var mouth: Vector3 = Vector3(0, -0.016, 0.252)
-	mesh.beam(tip, mouth, 0.005, 0.006, 4, PAW)
-	for side: float in [-1.0, 1.0]:
-		mesh.beam(mouth, Vector3(side * 0.040, -0.027, 0.244), 0.006, 0.0025, 4, PAW)
+		for i: int in 2:
+			var root: Vector3 = Vector3(side * 0.030, -0.010 - i * 0.008, 0.048)
+			var tip: Vector3 = Vector3(side * 0.085, -0.002 - i * 0.016, 0.040)
+			mesh.beam(root, tip, 0.0016, 0.0007, 4, Color("7a8496"))
+	# Small triangular nose and mouth line.
+	var left: Vector3 = Vector3(-0.007, -0.004, 0.056)
+	var right: Vector3 = Vector3(0.007, -0.004, 0.056)
+	var tip: Vector3 = Vector3(0, -0.011, 0.057)
+	mesh.triangle(left, right, tip, PINK)
+	mesh.beam(tip, Vector3(0, -0.020, 0.052), 0.0018, 0.0018, 4, PAW)
 	return mesh.build()
 
 
 static func _eye(mesh: MeshBuilder, side: float) -> void:
-	mesh.frame = Transform3D(Basis(Vector3.UP, side * 0.37), Vector3(side * 0.109, 0.099, 0.201))
-	mesh.ellipsoid(Vector3.ZERO, Vector3(0.068, 0.050, 0.024), Color("191922"), 5, 10)
-	mesh.ellipsoid(Vector3(0, 0.002, 0.014), Vector3(0.053, 0.037, 0.018), Color("af9458"), 5, 10)
-	mesh.ellipsoid(Vector3(-side * 0.006, 0.003, 0.029), Vector3(0.039, 0.033, 0.010), PAW, 4, 10)
-	mesh.ellipsoid(Vector3(-0.015, 0.015, 0.039), Vector3(0.009, 0.010, 0.004), Palette.WHITE, 3, 6)
+	# Almond amber eye with a vertical pupil; the highlight keeps it alive
+	# at phone distance without making the eye cartoon-large.
+	mesh.frame = Transform3D(
+		Basis(Vector3.UP, side * 0.42) * Basis(Vector3.BACK, side * -0.26),
+		Vector3(side * 0.026, 0.009, 0.041)
+	)
+	mesh.ellipsoid(Vector3.ZERO, Vector3(0.0125, 0.0095, 0.006), IRIS, 5, 10)
+	mesh.ellipsoid(Vector3(0, 0, 0.0045), Vector3(0.0032, 0.0085, 0.003), PAW, 4, 8)
+	mesh.ellipsoid(Vector3(-0.004, 0.004, 0.006), Vector3(0.003, 0.003, 0.002), Color("fff4d2"), 3, 6)
 	mesh.frame = Transform3D.IDENTITY
 
 
 static func ear() -> ArrayMesh:
 	var mesh: MeshBuilder = MeshBuilder.new()
-	var left: Vector3 = Vector3(-0.091, -0.021, 0.035)
-	var right: Vector3 = Vector3(0.092, -0.020, 0.026)
-	var shoulder: Vector3 = Vector3(0.064, 0.121, 0.013)
-	var tip: Vector3 = Vector3(0.030, 0.192, -0.010)
-	var back: Vector3 = Vector3(0.020, 0.008, -0.064)
-	var cup: Vector3 = Vector3(0.009, 0.055, 0.036)
-	var border: Array[Vector3] = [left, right, shoulder, tip]
-	for i: int in border.size():
-		var a: Vector3 = border[i]
-		var b: Vector3 = border[(i + 1) % border.size()]
-		mesh.triangle(cup, a, b, CHEST)
-		mesh.triangle(back, b, a, COAT)
-	var inside_left: Vector3 = Vector3(-0.054, 0.009, 0.044)
-	var inside_right: Vector3 = Vector3(0.058, 0.011, 0.042)
-	var inside_tip: Vector3 = Vector3(0.028, 0.151, 0.010)
-	var ridge: Vector3 = Vector3(0.026, 0.062, 0.043)
-	mesh.triangle(inside_left, inside_right, ridge, PINK.darkened(0.13))
-	mesh.triangle(inside_right, inside_tip, ridge, PINK)
-	mesh.triangle(inside_tip, inside_left, ridge, PINK.darkened(0.07))
+	# 0.055 m tall, 0.045 m base, cupped front with a dark plum inner ear.
+	var left: Vector3 = Vector3(-0.022, 0, 0.006)
+	var right: Vector3 = Vector3(0.022, 0, 0.004)
+	var tip: Vector3 = Vector3(0.004, 0.055, -0.004)
+	var cup: Vector3 = Vector3(0, 0.016, 0.012)
+	var back: Vector3 = Vector3(0, 0.004, -0.014)
+	mesh.triangle(cup, left, tip, CHEST)
+	mesh.triangle(cup, tip, right, CHEST)
+	mesh.triangle(back, tip, left, COAT)
+	mesh.triangle(back, right, tip, COAT)
+	var inner_left: Vector3 = Vector3(-0.013, 0.008, 0.013)
+	var inner_right: Vector3 = Vector3(0.013, 0.008, 0.012)
+	var inner_tip: Vector3 = Vector3(0.003, 0.042, 0.002)
+	mesh.triangle(inner_left, inner_right, inner_tip, INNER_EAR)
 	return mesh.build()
 
 
@@ -114,28 +115,32 @@ static func purr() -> AudioStreamWAV:
 static func leg(hind: bool) -> ArrayMesh:
 	var mesh: MeshBuilder = MeshBuilder.new()
 	if hind:
-		mesh.ellipsoid(Vector3(0, -0.032, -0.027), Vector3(0.093, 0.143, 0.113), COAT, 5, 9)
+		# Flattened thigh, then a slim cannon down to the paw.
+		mesh.ellipsoid(Vector3(0, -0.045, -0.018), Vector3(0.030, 0.062, 0.048), COAT, 5, 9)
 	else:
-		mesh.ellipsoid(Vector3(0, -0.023, 0.005), Vector3(0.065, 0.107, 0.066), CHEST, 4, 8)
-	mesh.beam(Vector3(0, -0.063, -0.018 if hind else 0.0), Vector3(0, -0.256, 0.010),
-		0.065 if hind else 0.052, 0.040, 7, COAT)
-	mesh.ellipsoid(Vector3(0, -LEG_LENGTH + 0.041, 0.030), Vector3(0.061, 0.041, 0.078), PAW, 4, 8)
+		mesh.ellipsoid(Vector3(0, -0.035, 0.002), Vector3(0.021, 0.048, 0.026), CHEST, 4, 8)
+	mesh.beam(
+		Vector3(0, -0.055, -0.010 if hind else 0.0), Vector3(0, -0.172, 0.004),
+		0.019 if hind else 0.015, 0.011, 7, COAT
+	)
+	mesh.ellipsoid(Vector3(0, -LEG_LENGTH + 0.009, 0.010), Vector3(0.015, 0.009, 0.021), PAW, 4, 8)
 	return mesh.build()
 
 
 static func tail() -> ArrayMesh:
 	var mesh: MeshBuilder = MeshBuilder.new()
+	# About 0.34 m in an upright S, thin at the base like a real tail.
 	var curve: Array[Vector3] = [
-		Vector3.ZERO, Vector3(0.012, 0.017, -0.113), Vector3(0.030, 0.056, -0.231),
-		Vector3(0.050, 0.133, -0.327), Vector3(0.067, 0.234, -0.385),
-		Vector3(0.071, 0.331, -0.391), Vector3(0.069, 0.399, -0.358),
+		Vector3.ZERO, Vector3(0.004, 0.010, -0.070), Vector3(0.010, 0.038, -0.128),
+		Vector3(0.016, 0.092, -0.162), Vector3(0.020, 0.162, -0.168),
+		Vector3(0.018, 0.226, -0.150), Vector3(0.012, 0.272, -0.118),
 	]
 	var rings: Array[PackedVector3Array] = []
 	for i: int in curve.size():
 		var axis: Vector3 = (curve[mini(i + 1, curve.size() - 1)] - curve[maxi(i - 1, 0)]).normalized()
 		var along: Vector3 = axis.cross(Vector3.RIGHT).normalized()
 		var across: Vector3 = along.cross(axis)
-		var radius: float = lerpf(0.059, 0.019, float(i) / (curve.size() - 1))
+		var radius: float = lerpf(0.018, 0.010, float(i) / (curve.size() - 1))
 		var ring: PackedVector3Array = []
 		for j: int in 7:
 			var angle: float = j * TAU / 7.0
@@ -150,7 +155,7 @@ static func tail() -> ArrayMesh:
 	for j: int in 7:
 		var k: int = (j + 1) % 7
 		mesh.triangle(curve[0], base[k], base[j], COAT)
-		mesh.triangle(curve[-1] + Vector3(0, 0.014, 0.010), end[j], end[k], CHEST)
+		mesh.triangle(curve[-1] + Vector3(0, 0.012, 0.008), end[j], end[k], BACK)
 	return mesh.build()
 
 
@@ -164,10 +169,10 @@ static func heart() -> ArrayMesh:
 	material.vertex_color_is_srgb = true
 	mesh.material = material
 	var edge: Array[Vector2] = [
-		Vector2(0, -0.105), Vector2(0.107, -0.005), Vector2(0.121, 0.053),
-		Vector2(0.087, 0.093), Vector2(0.041, 0.092), Vector2(0, 0.059),
-		Vector2(-0.041, 0.092), Vector2(-0.087, 0.093), Vector2(-0.121, 0.053),
-		Vector2(-0.107, -0.005),
+		Vector2(0, -0.068), Vector2(0.070, -0.003), Vector2(0.079, 0.034),
+		Vector2(0.057, 0.060), Vector2(0.027, 0.060), Vector2(0, 0.038),
+		Vector2(-0.027, 0.060), Vector2(-0.057, 0.060), Vector2(-0.079, 0.034),
+		Vector2(-0.070, -0.003),
 	]
 	for i: int in edge.size():
 		var a: Vector2 = edge[i]

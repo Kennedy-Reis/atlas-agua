@@ -16,8 +16,12 @@ Godot MCP was not available in the working environment; the Godot editor/CI
 pipeline is used instead. Art direction notes came from Gemini (gemini-helium).
 
 Jimin is original procedural geometry, animation and sound in
-`godot/src/actors/jimin_builder.gd` and `godot/src/actors/jimin.gd`. The supplied
-cat portrait informed the coat, ears and bow tie. It is used as a visual reference.
+`godot/src/actors/jimin_builder.gd` and `godot/src/actors/jimin.gd`, built to
+real cat proportions (withers near 0.30 m, slim trunk, small head, red bow
+tie, amber eyes). The supplied cat portrait informed the coat, ears and bow
+tie. It is used as a visual reference. A ready-made CC0 cat (Vuena free
+sample, CC0 1.0) was checked and rejected: its toy head repeats the
+oversized-head problem, so the procedural cat was reproportioned instead.
 
 Adopted 2027-01-02, first for three street/fair walkers and then for every
 humanoid: Kenney Animated Characters Protagonists v1.2
