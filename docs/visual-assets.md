@@ -18,3 +18,10 @@ pipeline is used instead. Art direction notes came from Gemini (gemini-helium).
 Jimin is original procedural geometry, animation and sound in
 `godot/src/actors/jimin_builder.gd` and `godot/src/actors/jimin.gd`. The supplied
 cat portrait informed the coat, ears and bow tie. It is used as a visual reference.
+
+Adopted 2027-01-02 for three street/fair walkers: Kenney Animated
+Characters Protagonists v1.2 (kenney.nl/assets/animated-characters-protagonists),
+CC0, walk GLB in `godot/assets/characters/` with the pack License.txt.
+Skins in `godot/assets/characters/skins/` are locally repainted from the
+pack skin (shirt, bermuda, chinelo and skin-tone variants in regional
+açaí/tucumã/festival colours). The protagonist remains procedural.
