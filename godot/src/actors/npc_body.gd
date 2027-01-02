@@ -10,13 +10,13 @@ const HEIGHT: float = 1.6
 var figure: Figure
 
 
-func _init(look: FigureBuilder.Look) -> void:
+func _init(look: FigureBuilder.Look, ready_made: int = -1) -> void:
 	collision_layer = CHARACTER_LAYER
 	collision_mask = STREET_MASK
 	motion_mode = MOTION_MODE_FLOATING
 	# Street routes are on the flat quay and inland ground.
 	add_child(make_shape())
-	figure = Figure.new(look)
+	figure = KenneyFigure.new(ready_made) if ready_made >= 0 else Figure.new(look)
 	add_child(figure)
 
 
