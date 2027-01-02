@@ -19,8 +19,12 @@ var _phase: float = 0.0
 var _swing: float = 0.0
 
 
-func _init(look: FigureBuilder.Look, floor_shadow: bool = true) -> void:
+## `build_model` is false for ready-made figures, which bring their own
+## mesh and only reuse this contract (animate, quality, draw distance).
+func _init(look: FigureBuilder.Look, floor_shadow: bool = true, build_model: bool = true) -> void:
 	add_child(_model)
+	if not build_model:
+		return
 	_model.scale.y = look.stature
 	var cast: bool = look.swing_arms or look.has_apron and look.tailored
 	var body_mesh: ArrayMesh = WaterfrontFigure.body(look) if look.tailored else FigureBuilder.body(look)
@@ -36,7 +40,7 @@ func _init(look: FigureBuilder.Look, floor_shadow: bool = true) -> void:
 
 
 func animate(delta: float, speed: float) -> void:
-	if not animated:
+	if not animated or _legs.is_empty():
 		return
 	_phase = fmod(_phase + delta * speed * STRIDE_RATE, TAU)
 	_swing = lerpf(_swing, clampf(speed * 0.35, 0.0, 0.75), minf(1.0, delta * 10.0))
@@ -54,14 +58,19 @@ func animate(delta: float, speed: float) -> void:
 ## Stops the legs in a neutral pose, when a low quality level turns animation off.
 func set_animated(value: bool) -> void:
 	animated = value
-	if not value:
+	if not value and _body != null:
 		_body.position.y = 0.0
 		for leg: MeshInstance3D in _legs:
 			leg.rotation.x = 0.0
 
 
 func set_draw_distance(distance: float) -> void:
-	for part: MeshInstance3D in [_body, _legs[0], _legs[1]] + _arms:
+	var parts: Array[MeshInstance3D] = []
+	if _body != null:
+		parts.append(_body)
+	parts.append_array(_legs)
+	parts.append_array(_arms)
+	for part: MeshInstance3D in parts:
 		part.visibility_range_end = distance
 	if _shadow != null:
 		_shadow.visibility_range_end = distance

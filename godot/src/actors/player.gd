@@ -17,18 +17,12 @@ var _figure: Figure
 
 
 func _ready() -> void:
-	var look: FigureBuilder.Look = FigureBuilder.Look.new()
-	look.shirt = Color("e9a638")
-	look.trousers = Color("2d6964")
-	look.skin = Palette.SKINS[1]
-	look.has_backpack = true
-	look.has_hat = true
-	look.tailored = true
-	look.swing_arms = true
-	look.has_uniform_stripes = true
-	look.stripe = Color("eadbb6")
-	look.sandal = Color("236aa5")
-	_figure = Figure.new(look)
+	# Orange shirt and teal bermuda are painted into his own skin; the
+	# straw hat and school backpack ride the head and chest bones.
+	var figure_ready: KenneyFigure = KenneyFigure.new("protagonista", 0.96, 0.94)
+	figure_ready.add_hat(Color("e3c98a"))
+	figure_ready.add_backpack(Color("c93a2b"))
+	_figure = figure_ready
 	add_child(_figure)
 
 
@@ -53,7 +47,7 @@ func _physics_process(delta: float) -> void:
 		var heading: float = atan2(direction.x, direction.z)
 		_figure.rotation.y = lerp_angle(_figure.rotation.y, heading, minf(1.0, delta * TURN_RATE))
 		camera.follow_heading(heading, delta * wanted.length())
-	_figure.animate(delta, speed * 0.6)
+	_figure.animate(delta, speed)
 
 
 func spot() -> Vector2:

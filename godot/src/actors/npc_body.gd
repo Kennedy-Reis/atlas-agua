@@ -16,7 +16,15 @@ func _init(look: FigureBuilder.Look, ready_made: int = -1) -> void:
 	motion_mode = MOTION_MODE_FLOATING
 	# Street routes are on the flat quay and inland ground.
 	add_child(make_shape())
-	figure = KenneyFigure.new(ready_made) if ready_made >= 0 else Figure.new(look)
+	var index: int = maxi(ready_made, 0)
+	var figure_ready: KenneyFigure = KenneyFigure.new(
+		KenneyFigure.SKINS[index % KenneyFigure.SKINS.size()], look.width, look.stature
+	)
+	if look.has_hat:
+		figure_ready.add_hat(Color("e3c98a"))
+	elif look.has_cap:
+		figure_ready.add_hat(look.cap, true)
+	figure = figure_ready
 	add_child(figure)
 
 
