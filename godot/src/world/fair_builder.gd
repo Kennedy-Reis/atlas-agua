@@ -9,7 +9,10 @@ const GOODS: Array[Color] = [
 
 
 static func steps(builder: MeshBuilder, parent: Node3D) -> Array[Callable]:
-	return [_sign.bind(builder, parent), _banca_sete.bind(builder, parent), _bunting.bind(builder)]
+	return [
+		_sign.bind(builder, parent), _banca_sete.bind(builder, parent),
+		_bunting.bind(builder), _detail.bind(builder, parent),
+	]
 
 
 static func stall(builder: MeshBuilder, rect: Rect2, index: int, height: float = 0.0) -> void:
@@ -71,6 +74,88 @@ static func _sign(builder: MeshBuilder, parent: Node3D) -> void:
 		)
 		parent.add_child(
 			SignLabel.board(builder, frame, "FEIRA DA\nMANAUS MODERNA", Vector2(5.0, 1.5), 0.46)
+		)
+
+
+## Dressing that makes the fair read lived-in: striped skirt and named
+## produce at Banca 7, umbrellas, stacked crates, plain-language boards
+## and a second bunting cord in festival colours.
+static func _detail(builder: MeshBuilder, parent: Node3D) -> void:
+	builder.frame = Transform3D.IDENTITY
+	var stand: Rect2 = WorldLayout.VENDOR_STAND
+	var middle: Vector2 = stand.get_center()
+	# Striped cloth skirt across the front of Banca 7.
+	for i: int in 8:
+		var x: float = stand.position.x + (i + 0.5) * stand.size.x / 8.0
+		builder.box(
+			Vector3(x, 0.02, stand.end.y + 0.03),
+			Vector3(stand.size.x / 8.0 - 0.015, 0.72, 0.045),
+			Palette.MOSAIC_RED if i % 2 == 0 else Palette.WHITE
+		)
+	for turn: int in [0, 2]:
+		var frame: Transform3D = MeshBuilder.facing(
+			Vector3(middle.x, 2.18, middle.y + (0.93 if turn == 0 else -0.93)), turn
+		)
+		parent.add_child(SignLabel.board(
+			builder, frame, "AÇAÍ, TUCUMÃ E FARINHA", Vector2(2.5, 0.42), 0.27, Palette.SIGN_GREEN
+		))
+	# Named produce beside the stall: cupuaçu, farinha, castanha, pimenta.
+	var goods: Array[Color] = [
+		Color("7a4e2d"), Color("e6c25c"), Color("5c3b24"), Color("9ec22f"),
+	]
+	for i: int in goods.size():
+		var at: Vector3 = Vector3(
+			stand.position.x - 0.80 + i * 0.02, 0, stand.position.y - 1.55 + i * 0.72
+		)
+		GroundDetail.crate(builder, at, Vector3(0.62, 0.42, 0.62), goods[i])
+	GroundDetail.umbrella(
+		builder, Vector3(stand.end.x + 1.15, 0, stand.end.y + 0.55),
+		Palette.MOSAIC_YELLOW, Palette.MOSAIC_BLUE
+	)
+	# Fair umbrellas and crate stacks between the stalls.
+	GroundDetail.umbrella(builder, Vector3(11.5, 0, 19.2), Palette.MOSAIC_RED, Palette.WHITE)
+	GroundDetail.umbrella(builder, Vector3(4.6, 0, 25.6), Palette.MOSAIC_BLUE, Palette.WHITE)
+	for i: int in 4:
+		var at: Vector3 = Vector3(10.1 + i * 0.95, 0, 26.3)
+		GroundDetail.crate(builder, at, Vector3(0.85, 0.5, 0.85), GOODS[i % GOODS.size()])
+		if i % 2 == 0:
+			GroundDetail.crate(
+				builder, at + Vector3(0.05, 0.5, -0.04), Vector3(0.78, 0.46, 0.78),
+				GOODS[(i + 2) % GOODS.size()]
+			)
+	# Plain-language corridor boards.
+	for board: Array in [
+		["FRUTAS REGIONAIS", Vector3(11.5, 0, 13.4)],
+		["FARINHA E TEMPEROS", Vector3(11.5, 0, 20.9)],
+	]:
+		var at: Vector3 = board[1] as Vector3
+		for side: float in [-1.5, 1.5]:
+			builder.box(at + Vector3(side, 0, 0), Vector3(0.12, 2.9, 0.12), Palette.DARK_WOOD)
+		for turn: int in [0, 2]:
+			var frame: Transform3D = MeshBuilder.facing(
+				at + Vector3(0, 2.55, 0.07 if turn == 0 else -0.07), turn
+			)
+			parent.add_child(SignLabel.board(
+				builder, frame, board[0] as String, Vector2(3.4, 0.55), 0.34, Palette.SIGN_GREEN
+			))
+	# Second bunting cord across the fair, four festival colours.
+	var dyes: Array[Color] = [
+		Palette.MOSAIC_RED, Palette.MOSAIC_YELLOW, Palette.MOSAIC_BLUE, Palette.MOSAIC_GREEN,
+	]
+	var z: float = 19.2
+	for x: float in [3.4, 19.6]:
+		builder.box(Vector3(x, 0, z), Vector3(0.13, 4.2, 0.13), Palette.DARK_WOOD)
+	for i: int in 22:
+		var t: float = i / 21.0
+		var x: float = lerpf(3.4, 19.6, t)
+		var y: float = 4.15 - sin(t * PI) * 0.5
+		builder.triangle(
+			Vector3(x - 0.30, y, z), Vector3(x + 0.30, y, z), Vector3(x, y - 0.58, z),
+			dyes[i % dyes.size()]
+		)
+		builder.triangle(
+			Vector3(x + 0.30, y, z), Vector3(x - 0.30, y, z), Vector3(x, y - 0.58, z),
+			dyes[i % dyes.size()].darkened(0.14)
 		)
 
 

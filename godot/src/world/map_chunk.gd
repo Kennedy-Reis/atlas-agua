@@ -50,6 +50,7 @@ func _plan_waterfront() -> void:
 	_plan_mesh("Promenade", WaterfrontPromenade.steps)
 	_steps.append_array(WaterfrontPromenade.rail_steps(self))
 	_steps.append_array(WaterfrontPromenade.vegetation_steps(self))
+	_steps.append(GroundDetail.waterfront.bind(self))
 	_plan_mesh("Pier", _single(PortBuilder.pier, [self]))
 	_steps.append(func() -> void: add_child(Vendor.new()))
 	_steps.append(func() -> void: add_child(ChapterProps.new()))
