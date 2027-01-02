@@ -35,9 +35,10 @@ static func produce_steps(builder: MeshBuilder, vendor: bool) -> Array[Callable]
 static func attendants(parent: Node3D) -> void:
 	for index: int in [2, 3]:
 		var stall: Rect2 = WorldLayout.STALLS[index]
-		var look: FigureBuilder.Look = FigureBuilder.varied(index + 4)
-		look.shirt = Color("7d5360") if index == 2 else Color("526f83")
-		var figure: Figure = Figure.new(look, false)
+		var figure: KenneyFigure = KenneyFigure.new(
+			"feirante-a" if index == 2 else "feirante-b",
+			1.08 if index == 2 else 0.96, 0.98 if index == 2 else 1.04, false
+		)
 		var middle: Vector2 = stall.get_center()
 		figure.position = Vector3(middle.x - 0.36, 0.0, middle.y - 0.47)
 		figure.rotation.y = -0.23 if index == 2 else 0.31

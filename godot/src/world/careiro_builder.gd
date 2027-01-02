@@ -31,13 +31,9 @@ static func build(parent: Node3D) -> void:
 	_sign(mesh, parent, Vector3(center.x, height, deck.end.y - 2.5), "CAREIRO DA VÁRZEA", 7.8)
 	_sign(mesh, parent, Vector3(center.x, height, 21.7), "FEIRA DO CAREIRO", 6.6, 4.8)
 	parent.add_child(mesh.instance("CareiroBoardwalk"))
-	var look: FigureBuilder.Look = FigureBuilder.Look.new()
-	look.shirt = Palette.MOSAIC_RED
-	look.trousers = Palette.COBBLE
-	look.skin = Palette.SKINS[3]
-	look.has_apron = true
-	look.has_hat = true
-	var vendor: Figure = Figure.new(look)
+	var vendor: KenneyFigure = KenneyFigure.new("careiro", 1.1, 0.98)
+	vendor.add_hat(Color("e3c98a"))
+	vendor.set_draw_distance(70.0)
 	vendor.name = "CareiroVendor"
 	vendor.position = Vector3(center.x, height, 20.6)
 	parent.add_child(vendor)

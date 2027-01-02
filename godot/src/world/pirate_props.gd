@@ -23,6 +23,25 @@ func _ready() -> void:
 		var out: float = 1.18 if turn == 0 else -1.18
 		_boat.add_child(SignLabel.create(MeshBuilder.facing(Vector3(0, 1.35, out), turn), "PIRATAS DO RIO", 0.3, Color("c93a2b")))
 	_boat.position = Vector3(PirateRace.PIRATE_SPOT.x, WorldLayout.WATER_Y, PirateRace.PIRATE_SPOT.y)
+	_crew()
+
+
+## Three playful pirates ride the lancha: captain aft, two lookouts.
+## No weapons, no fighting; they idle and pause when far away.
+func _crew() -> void:
+	var spots: Array = [
+		["pirata-a", Vector3(-2.9, 1.03, 0.0), PI / 2.0, 1.12, 1.02],
+		["pirata-b", Vector3(2.6, 1.03, 0.55), PI / 2.0, 0.98, 1.0],
+		["pirata-c", Vector3(1.4, 1.03, -0.6), PI / 2.0 + 0.4, 1.05, 0.95],
+	]
+	for spot: Array in spots:
+		var pirate: KenneyFigure = KenneyFigure.new(
+			spot[0] as String, spot[3] as float, spot[4] as float, false
+		)
+		pirate.position = spot[1] as Vector3
+		pirate.rotation.y = spot[2] as float
+		pirate.set_draw_distance(120.0)
+		_boat.add_child(pirate)
 
 
 func _process(delta: float) -> void:
