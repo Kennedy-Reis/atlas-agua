@@ -81,8 +81,8 @@ func _add_light() -> void:
 	_environment.background_mode = Environment.BG_SKY
 	_environment.sky = sky
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_environment.ambient_light_color = Color("cbdcf1")
-	_environment.ambient_light_energy = 0.50
+	_environment.ambient_light_color = Color("a8c4dc")
+	_environment.ambient_light_energy = 0.46
 	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_environment.fog_enabled = true
 	_environment.fog_mode = Environment.FOG_MODE_DEPTH
@@ -97,10 +97,11 @@ func _add_light() -> void:
 	_sun = DirectionalLight3D.new()
 	_sun.rotation_degrees = Vector3(-46, 32, 0)
 	_sun.light_color = Color("fff0d6")
-	_sun.light_energy = 0.73
+	_sun.light_energy = 0.84
 	_sun.light_angular_distance = 1.2
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	_sun.directional_shadow_max_distance = 34.0
+	_sun.directional_shadow_max_distance = 48.0
+	_sun.shadow_opacity = 0.72
 	_sun.directional_shadow_split_1 = 0.34
 	_sun.directional_shadow_blend_splits = true
 	_sun.shadow_bias = 0.07
@@ -124,11 +125,35 @@ func _add_ground() -> void:
 	_street(builder, Rect2(23.4, -63, 7.2, 93), Palette.ASPHALT)
 	_street(builder, Rect2(-4, -63, 6, 93), Palette.COBBLE)
 	_add_waterfront_paving()
+	add_child(_ground_patches())
 	add_child(builder.instance("Ground"))
 	# Plain houses past the limits, so that every street leads somewhere.
 	var beyond: MeshBuilder = MeshBuilder.new()
 	_plain_blocks(beyond, WorldLayout.BLOCKS_BEYOND)
 	add_child(beyond.instance("HousesBeyond"))
+
+
+## Worn patches, leaf litter under the quay trees and shallow puddles by
+## the fair: the ground stops reading as one flat colour.
+func _ground_patches() -> MeshInstance3D:
+	var worn: Color = Color("8a7c68")
+	var leaves: Color = Color("75502e")
+	var puddle: Color = Color("4a666e")
+	return GroundDetail.patches([
+		[Vector3(-11.4, 0.045, 30.6), Vector2(1.7, 1.0), worn, 0.34],
+		[Vector3(11.5, 0.045, 18.8), Vector2(2.2, 1.2), worn, 0.34],
+		[Vector3(11.5, 0.045, 25.2), Vector2(2.0, 1.0), worn, 0.34],
+		[Vector3(-20, 0.045, 34.5), Vector2(2.1, 1.1), worn, 0.34],
+		[Vector3(27, 0.045, 36.5), Vector2(1.9, 1.05), worn, 0.34],
+		[Vector3(-40, 0.045, 36.4), Vector2(2.2, 1.5), leaves, 0.42],
+		[Vector3(-28, 0.045, 36.3), Vector2(2.4, 1.6), leaves, 0.42],
+		[Vector3(-1, 0.045, 36.5), Vector2(2.2, 1.5), leaves, 0.42],
+		[Vector3(10, 0.045, 36.3), Vector2(2.3, 1.5), leaves, 0.42],
+		[Vector3(36, 0.045, 36.4), Vector2(2.2, 1.5), leaves, 0.42],
+		[Vector3(7.8, 0.05, 20.4), Vector2(1.15, 0.7), puddle, 0.52],
+		[Vector3(-8.6, 0.05, 33.8), Vector2(1.3, 0.75), puddle, 0.52],
+		[Vector3(16.8, 0.05, 29.6), Vector2(1.0, 0.62), puddle, 0.52],
+	])
 
 
 func _add_waterfront_paving() -> void:
