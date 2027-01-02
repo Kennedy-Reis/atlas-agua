@@ -112,6 +112,16 @@ static func _detail(builder: MeshBuilder, parent: Node3D) -> void:
 		builder, Vector3(stand.end.x + 1.15, 0, stand.end.y + 0.55),
 		Palette.MOSAIC_YELLOW, Palette.MOSAIC_BLUE
 	)
+	# Balance, cooler, fish on ice, farinha sack and an açaí basin.
+	GroundDetail.scale(builder, Vector3(stand.end.x + 0.55, 0.86, middle.y - 0.15))
+	GroundDetail.cooler(builder, Vector3(stand.end.x + 0.85, 0, stand.position.y + 0.25), Palette.BOAT_BLUE)
+	GroundDetail.fish_crate(builder, Vector3(middle.x - 0.4, 0, stand.end.y + 0.85))
+	GroundDetail.sack(builder, Vector3(stand.position.x - 0.85, 0, stand.end.y + 0.55), Color("c9b18a"))
+	builder.prism(Vector3(middle.x + 0.85, 0, stand.end.y + 0.80), 0.34, 0.42, 0.30, 12, Color("b08446"))
+	builder.ellipsoid(Vector3(middle.x + 0.85, 0.32, stand.end.y + 0.80), Vector3(0.36, 0.13, 0.36), Palette.ACAI, 4, 10)
+	GroundDetail.cooler(builder, Vector3(8.3, 0, 19.0), Palette.MOSAIC_RED)
+	GroundDetail.sack(builder, Vector3(14.9, 0, 19.1), Color("b7a27e"))
+	GroundDetail.fish_crate(builder, Vector3(16.1, 0, 25.9))
 	# Fair umbrellas and crate stacks between the stalls.
 	GroundDetail.umbrella(builder, Vector3(11.5, 0, 19.2), Palette.MOSAIC_RED, Palette.WHITE)
 	GroundDetail.umbrella(builder, Vector3(4.6, 0, 25.6), Palette.MOSAIC_BLUE, Palette.WHITE)
