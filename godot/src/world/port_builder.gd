@@ -123,6 +123,17 @@ static func _detail(builder: MeshBuilder, parent: Node3D) -> void:
 			parent.add_child(SignLabel.board(
 				builder, frame, board[0] as String, Vector2(3.1, 0.52), 0.32, Palette.BOAT_BLUE
 			))
+	# Drums, rope coils, tools, cooler and a life ring on a post.
+	GroundDetail.drum(builder, Vector3(15.6, y, 51.8), Palette.BOAT_BLUE)
+	GroundDetail.drum(builder, Vector3(16.35, y, 51.7), Palette.MOSAIC_RED)
+	GroundDetail.drum(builder, Vector3(45.2, y, 55.6), Color("2e8b57"))
+	GroundDetail.rope_coil(builder, Vector3(21.2, y + 0.02, 56.2))
+	GroundDetail.rope_coil(builder, Vector3(33.2, y + 0.02, 56.3))
+	GroundDetail.rope_coil(builder, Vector3(27.0, y + 0.02, 50.9))
+	GroundDetail.tools(builder, Vector3(35.2, y, 55.8))
+	GroundDetail.cooler(builder, Vector3(24.2, y, 51.4), Palette.MOSAIC_RED)
+	builder.box(Vector3(26.0, y, 56.4), Vector3(0.14, 1.7, 0.14), Palette.DARK_WOOD)
+	GroundDetail.life_ring(builder, Vector3(26.0, y + 1.25, 56.55))
 	# Contact shadows on the deck.
 	parent.add_child(GroundDetail.blobs([
 		[Vector3(39, y + 0.02, 52.3), Vector2(3.6, 2.1), 0.34],
