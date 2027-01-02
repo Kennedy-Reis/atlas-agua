@@ -30,12 +30,9 @@ static func build(parent: Node3D) -> void:
 	_sign(mesh, parent, Vector3(center.x, height, deck.end.y - 2.5), "NOVO AIRÃO", 7.8)
 	_sign(mesh, parent, Vector3(center.x, height, 21.7), "ANAVILHANAS", 7.2, 4.8)
 	parent.add_child(mesh.instance("NovoAiraoBoardwalk"))
-	var look: FigureBuilder.Look = FigureBuilder.Look.new()
-	look.shirt = Palette.MOSAIC_BLUE
-	look.trousers = Palette.COBBLE
-	look.skin = Palette.SKINS[1]
-	look.has_hat = true
-	var fisher: Figure = Figure.new(look)
+	var fisher: KenneyFigure = KenneyFigure.new("iara", 0.94, 1.0)
+	fisher.add_hat(Color("e3c98a"))
+	fisher.set_draw_distance(70.0)
 	fisher.name = "IaraFisher"
 	fisher.position = Vector3(WorldLayout.NOVO_FISH.x, height, WorldLayout.NOVO_FISH.y - 1.4)
 	parent.add_child(fisher)

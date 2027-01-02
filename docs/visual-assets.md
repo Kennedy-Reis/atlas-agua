@@ -19,9 +19,19 @@ Jimin is original procedural geometry, animation and sound in
 `godot/src/actors/jimin_builder.gd` and `godot/src/actors/jimin.gd`. The supplied
 cat portrait informed the coat, ears and bow tie. It is used as a visual reference.
 
-Adopted 2027-01-02 for three street/fair walkers: Kenney Animated
-Characters Protagonists v1.2 (kenney.nl/assets/animated-characters-protagonists),
-CC0, walk GLB in `godot/assets/characters/` with the pack License.txt.
-Skins in `godot/assets/characters/skins/` are locally repainted from the
-pack skin (shirt, bermuda, chinelo and skin-tone variants in regional
-açaí/tucumã/festival colours). The protagonist remains procedural.
+Adopted 2027-01-02, first for three street/fair walkers and then for every
+humanoid: Kenney Animated Characters Protagonists v1.2
+(kenney.nl/assets/animated-characters-protagonists), CC0, walk and idle
+GLBs in `godot/assets/characters/` with the pack License.txt. The idle
+clip is retargeted onto the walk model (one shared skeleton), so named
+figures stand and breathe instead of freezing mid-step. Skins in
+`godot/assets/characters/skins/` are locally repainted from the pack skin:
+ten crowd variants plus named ones (market vendor with apron, dotted scarf
+and skirt; stall attendants; port guard; fisher; checker; three pirates;
+the protagonist in orange shirt and teal bermuda), all with bermuda and
+chinelo instead of the pack trousers and sneakers. Straw hats, caps and
+the protagonist backpack are original procedural meshes riding the head
+and chest bones. Figures pause their animation beyond draw distance and
+freeze in a neutral idle pose at the low quality level. The cat remains
+original procedural geometry (see above); a ready-made CC0 cat was
+rejected for its oversized toy head.

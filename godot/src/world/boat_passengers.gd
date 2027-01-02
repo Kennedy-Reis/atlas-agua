@@ -25,12 +25,12 @@ func _ready() -> void:
 			BoatBuilder.hammock_fabric(fixed_hammocks, center, HAMMOCK_COLORS[i])
 	add_child(fixed_hammocks.instance("Hammocks"))
 	for i: int in 2:
-		var walker: Figure = _figure(Palette.AWNINGS[i + 1], i + 2)
+		var walker: Figure = _figure(KenneyFigure.SKINS[3 + i * 4], 0.96 + i * 0.12, 1.0)
 		walker.name = "DeckWalker%d" % i
 		walker.position = Vector3(-2.5 + 4.0 * i, BoatBuilder.UPPER + 0.07, (i * 2.0 - 1.0) * 0.76)
 		add_child(walker)
 		_walkers.append(walker)
-		var lookout: Figure = _figure(Palette.AWNINGS[i], i + 1)
+		var lookout: Figure = _figure(KenneyFigure.SKINS[5 + i * 3], 1.0, 1.03 - i * 0.06, true)
 		lookout.name = "BowLookout%d" % i
 		lookout.position = Vector3(8.2 + 0.4 * i, BoatBuilder.FLOOR, (1.0 - i * 2.0) * 0.62)
 		lookout.rotation.y = PI / 2.0
@@ -62,18 +62,18 @@ func _add_swing(center: Vector3, color: Color, skin: int) -> void:
 	var cloth: MeshBuilder = MeshBuilder.new()
 	BoatBuilder.hammock_fabric(cloth, Vector3.ZERO, color)
 	pivot.add_child(cloth.instance("Fabric"))
-	var passenger: Figure = _figure(Palette.WHITE if skin == 1 else Palette.MOSAIC_YELLOW, skin, false)
+	# Lying along the hammock: the idle clip reads as resting, and the
+	# fabric hides the stiff legs. No floor shadow inside a hammock.
+	var passenger: Figure = _figure(KenneyFigure.SKINS[8] if skin == 1 else KenneyFigure.SKINS[5], 0.95, 0.97, false)
 	passenger.name = "RestingPassenger"
-	passenger.transform = Transform3D(Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP), Vector3(-0.8, -0.47, 0))
+	passenger.transform = Transform3D(Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP), Vector3(-0.82, -0.42, 0))
 	pivot.add_child(passenger)
 
 
-func _figure(shirt: Color, skin: int, floor_shadow: bool = true) -> Figure:
-	var look: FigureBuilder.Look = FigureBuilder.Look.new()
-	look.shirt = shirt
-	look.trousers = Palette.BOAT_BLUE.darkened(0.3)
-	look.skin = Palette.SKINS[skin]
-	look.has_hat = floor_shadow and skin % 2 == 0
-	var passenger: Figure = Figure.new(look, floor_shadow)
+## Lookouts wear a straw hat and keep a contact shadow on the bow deck.
+func _figure(skin: String, width: float, stature: float, hat: bool = false) -> Figure:
+	var passenger: KenneyFigure = KenneyFigure.new(skin, width, stature, hat)
+	if hat:
+		passenger.add_hat(Color("e3c98a"))
 	passenger.set_draw_distance(DRAW_DISTANCE)
 	return passenger

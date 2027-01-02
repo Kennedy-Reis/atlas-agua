@@ -114,14 +114,10 @@ func _lighthouse(builder: MeshBuilder) -> void:
 
 
 func _guard() -> void:
-	var look: FigureBuilder.Look = FigureBuilder.Look.new()
-	look.shirt = Palette.IRON
-	look.trousers = Color("33413a")
-	look.skin = Palette.SKINS[1]
-	look.has_hat = true
-	var guard: Figure = Figure.new(look)
+	var guard: KenneyFigure = KenneyFigure.new("guarda", 1.05, 1.03)
+	guard.add_hat(Color("2c3831"), true)
 	guard.name = "PortGuard"
-	guard.animated = false
+	guard.set_draw_distance(60.0)
 	guard.position = Vector3(
 		ManausChapter.GUARD_SPOT.x, WorldLayout.PIER_Y, ManausChapter.GUARD_SPOT.y
 	)

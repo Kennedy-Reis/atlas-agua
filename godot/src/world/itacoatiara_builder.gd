@@ -32,12 +32,9 @@ static func build(parent: Node3D) -> void:
 	_sign(mesh, parent, Vector3(center.x, height, deck.end.y - 2.5), "ITACOATIARA", 8.4)
 	_sign(mesh, parent, Vector3(928, height, 37.2), "PEDRA PINTADA", 6.4, 3.2)
 	parent.add_child(mesh.instance("ItacoatiaraBoardwalk"))
-	var look: FigureBuilder.Look = FigureBuilder.Look.new()
-	look.shirt = Color("e5a93c")
-	look.trousers = Palette.COBBLE
-	look.skin = Palette.SKINS[2]
-	look.has_hat = true
-	var checker: Figure = Figure.new(look)
+	var checker: KenneyFigure = KenneyFigure.new("conferente", 1.0, 1.02)
+	checker.add_hat(Color("e3c98a"))
+	checker.set_draw_distance(70.0)
 	checker.name = "PortChecker"
 	checker.position = Vector3(WorldLayout.ITA_PORT.x, height, WorldLayout.ITA_PORT.y - 1.4)
 	parent.add_child(checker)
