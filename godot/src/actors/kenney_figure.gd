@@ -21,8 +21,7 @@ var _meshes: Array[MeshInstance3D] = []
 func _init(variant: int) -> void:
 	super(FigureBuilder.varied(variant), false)
 	_model.visible = false
-	var packed: PackedScene = load(MODEL)
-	var inst: Node3D = packed.instantiate()
+	var inst: Node3D = _load_model()
 	inst.scale = Vector3.ONE * MODEL_SCALE
 	add_child(inst)
 	_apply_skin(inst, SKINS[variant % SKINS.size()])
@@ -53,7 +52,7 @@ func set_draw_distance(distance: float) -> void:
 
 func _apply_skin(root: Node, skin_path: String) -> void:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = load(skin_path)
+	mat.albedo_texture = _load_skin(skin_path)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
@@ -74,3 +73,38 @@ func _find_player(node: Node) -> AnimationPlayer:
 		if found != null:
 			return found
 	return null
+
+## Assets ship as base64 parts (the repository write path is text-only);
+## they are decoded once here. See docs/visual-assets.md.
+static var _model_cache: Node3D
+static var _skin_cache: Dictionary = {}
+
+
+func _read_parts(base_path: String) -> PackedByteArray:
+	var text: String = ""
+	for i: int in 16:
+		var part: String = "res://%s.b64part%d" % [base_path, i]
+		if not FileAccess.file_exists(part):
+			break
+		text += FileAccess.get_file_as_string(part)
+	return Marshalls.base64_to_raw(text)
+
+
+func _load_model() -> Node3D:
+	if _model_cache != null:
+		return _model_cache.duplicate() as Node3D
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	doc.append_from_buffer(_read_parts("assets/characters/walk.glb"), "", state)
+	_model_cache = doc.generate_scene(state) as Node3D
+	return _model_cache.duplicate() as Node3D
+
+
+func _load_skin(skin_path: String) -> Texture2D:
+	if _skin_cache.has(skin_path):
+		return _skin_cache[skin_path]
+	var image := Image.new()
+	image.load_png_from_buffer(_read_parts(skin_path.trim_prefix("res://")))
+	var texture := ImageTexture.create_from_image(image)
+	_skin_cache[skin_path] = texture
+	return texture
