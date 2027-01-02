@@ -225,3 +225,119 @@ static func canoe(builder: MeshBuilder, at: Vector3, yaw: float, color: Color) -
 	builder.prism(Vector3(-0.7, 0.20, 0), 0.24, 0.30, 0.26, 9, Color("b08446"))
 	builder.ellipsoid(Vector3(-0.7, 0.48, 0), Vector3(0.24, 0.10, 0.24), Palette.TUCUMA, 4, 8)
 	builder.frame = held
+
+
+## Foam cooler with a coloured lid, fair and boat staple.
+static func cooler(builder: MeshBuilder, at: Vector3, lid: Color) -> void:
+	var held: Transform3D = builder.frame
+	builder.frame = Transform3D(Basis.IDENTITY, at)
+	builder.box(Vector3(0, 0, 0), Vector3(0.62, 0.44, 0.42), Color("e8eef2"))
+	builder.box(Vector3(0, 0.44, 0), Vector3(0.66, 0.10, 0.46), lid)
+	builder.box(Vector3(0, 0.20, 0.215), Vector3(0.20, 0.07, 0.03), lid.darkened(0.15))
+	builder.frame = held
+
+
+## Fuel/water drum with ribs.
+static func drum(builder: MeshBuilder, at: Vector3, color: Color) -> void:
+	var held: Transform3D = builder.frame
+	builder.frame = Transform3D(Basis.IDENTITY, at)
+	builder.prism(Vector3(0, 0, 0), 0.30, 0.30, 0.88, 12, color)
+	for y: float in [0.18, 0.46, 0.74]:
+		builder.prism(Vector3(0, y, 0), 0.315, 0.315, 0.055, 12, color.darkened(0.16))
+	builder.prism(Vector3(0, 0.88, 0), 0.27, 0.27, 0.035, 12, color.lightened(0.10))
+	builder.frame = held
+
+
+## Coiled mooring rope lying flat.
+static func rope_coil(builder: MeshBuilder, at: Vector3) -> void:
+	var held: Transform3D = builder.frame
+	builder.frame = Transform3D(Basis.IDENTITY, at)
+	for ring: int in 3:
+		var radius: float = 0.34 - ring * 0.085
+		var y: float = 0.035 + ring * 0.055
+		for i: int in 12:
+			var a: float = TAU * i / 12.0
+			var b: float = TAU * (i + 1) / 12.0
+			builder.beam(
+				Vector3(cos(a) * radius, y, sin(a) * radius),
+				Vector3(cos(b) * radius, y, sin(b) * radius),
+				0.032, 0.032, 5, Color("b89862").darkened(ring * 0.08)
+			)
+	builder.frame = held
+
+
+## Life ring in red and cream segments, facing +z.
+static func life_ring(builder: MeshBuilder, at: Vector3) -> void:
+	var held: Transform3D = builder.frame
+	builder.frame = Transform3D(Basis.IDENTITY, at)
+	for i: int in 12:
+		var a: float = TAU * i / 12.0
+		var b: float = TAU * (i + 1) / 12.0
+		var dye: Color = Palette.MOSAIC_RED if i % 3 == 0 else Color("f4ecdc")
+		builder.beam(
+			Vector3(cos(a) * 0.34, sin(a) * 0.34, 0),
+			Vector3(cos(b) * 0.34, sin(b) * 0.34, 0),
+			0.105, 0.105, 7, dye
+		)
+	builder.frame = held
+
+
+## Crate of regional fish on ice: silvery bodies, red fins.
+static func fish_crate(builder: MeshBuilder, at: Vector3) -> void:
+	crate(builder, at, Vector3(0.95, 0.42, 0.68), Color("dfe9ec"))
+	var held: Transform3D = builder.frame
+	builder.frame = Transform3D(Basis.IDENTITY, at)
+	for i: int in 4:
+		var z: float = -0.20 + i * 0.135
+		var y: float = 0.46 + (i % 2) * 0.035
+		builder.ellipsoid(Vector3(-0.04, y, z), Vector3(0.34, 0.055, 0.062), Color("8fa1ab"), 4, 9)
+		builder.prism(Vector3(0.33, y - 0.01, z), 0.085, 0.012, 0.035, 5, Color("b84a39"))
+		builder.ellipsoid(Vector3(-0.30, y + 0.025, z + 0.045), Vector3.ONE * 0.016, Color("1a1210"), 3, 6)
+	builder.frame = held
+
+
+## Open sack of farinha with the pale meal heaped on top.
+static func sack(builder: MeshBuilder, at: Vector3, color: Color) -> void:
+	var held: Transform3D = builder.frame
+	builder.frame = Transform3D(Basis.IDENTITY, at)
+	builder.prism(Vector3(0, 0, 0), 0.30, 0.24, 0.58, 9, color)
+	builder.prism(Vector3(0, 0.52, 0), 0.26, 0.29, 0.10, 9, color.darkened(0.14))
+	builder.ellipsoid(Vector3(0, 0.62, 0), Vector3(0.22, 0.09, 0.22), Color("e6c25c"), 4, 9)
+	builder.frame = held
+
+
+## Market balance: post, beam, hanging pans and a round dial.
+static func scale(builder: MeshBuilder, at: Vector3) -> void:
+	var held: Transform3D = builder.frame
+	builder.frame = Transform3D(Basis.IDENTITY, at)
+	builder.box(Vector3(0, 0, 0), Vector3(0.44, 0.10, 0.34), Palette.IRON)
+	builder.beam(Vector3(0, 0.08, 0), Vector3(0, 0.92, 0), 0.035, 0.028, 6, Palette.IRON)
+	builder.box(Vector3(0, 0.90, 0), Vector3(1.05, 0.045, 0.045), Palette.GOLD)
+	builder.disc(Vector3(0, 0.66, 0.055), 0.15, Palette.WHITE, 14)
+	builder.disc(Vector3(0, 0.66, 0.062), 0.115, Palette.SIGN_GREEN, 14)
+	builder.beam(Vector3(0, 0.66, 0.07), Vector3(0.07, 0.73, 0.07), 0.012, 0.012, 4, Palette.MOSAIC_RED)
+	for side: float in [-1.0, 1.0]:
+		var pan: Vector3 = Vector3(side * 0.48, 0.52, 0)
+		for corner: Vector2 in [Vector2(-0.13, -0.10), Vector2(0.13, -0.10), Vector2(0, 0.14)]:
+			builder.beam(
+				Vector3(side * 0.48, 0.90, 0), pan + Vector3(corner.x, 0.03, corner.y),
+				0.008, 0.008, 4, Palette.IRON
+			)
+		builder.prism(pan, 0.19, 0.13, 0.055, 10, Palette.GOLD)
+	builder.frame = held
+
+
+## Toolbox with a hammer and a leaning oar: port work tools.
+static func tools(builder: MeshBuilder, at: Vector3) -> void:
+	var held: Transform3D = builder.frame
+	builder.frame = Transform3D(Basis.IDENTITY, at)
+	builder.box(Vector3(0, 0, 0), Vector3(0.58, 0.30, 0.30), Palette.MOSAIC_RED)
+	builder.box(Vector3(0, 0.30, 0), Vector3(0.62, 0.07, 0.34), Palette.MOSAIC_RED.darkened(0.18))
+	builder.beam(Vector3(-0.16, 0.40, 0), Vector3(0.16, 0.40, 0), 0.025, 0.025, 5, Palette.IRON)
+	# Hammer resting on top.
+	builder.beam(Vector3(-0.05, 0.42, 0.10), Vector3(0.30, 0.46, 0.16), 0.022, 0.022, 5, Palette.WOOD)
+	builder.box(Vector3(0.30, 0.42, 0.16), Vector3(0.16, 0.075, 0.075), Palette.STEEL)
+	# Oar leaning against the box.
+	builder.beam(Vector3(0.42, 0.0, 0.05), Vector3(0.72, 1.45, 0.05), 0.028, 0.028, 6, Palette.WOOD)
+	builder.ellipsoid(Vector3(0.40, 0.10, 0.05), Vector3(0.055, 0.20, 0.025), Palette.WOOD, 4, 7)
+	builder.frame = held

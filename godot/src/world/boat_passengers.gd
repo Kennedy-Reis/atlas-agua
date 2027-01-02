@@ -24,6 +24,7 @@ func _ready() -> void:
 		else:
 			BoatBuilder.hammock_fabric(fixed_hammocks, center, HAMMOCK_COLORS[i])
 	add_child(fixed_hammocks.instance("Hammocks"))
+	_items()
 	for i: int in 2:
 		var walker: Figure = _figure(KenneyFigure.SKINS[3 + i * 4], 0.96 + i * 0.12, 1.0)
 		walker.name = "DeckWalker%d" % i
@@ -35,6 +36,23 @@ func _ready() -> void:
 		lookout.position = Vector3(8.2 + 0.4 * i, BoatBuilder.FLOOR, (1.0 - i * 2.0) * 0.62)
 		lookout.rotation.y = PI / 2.0
 		add_child(lookout)
+
+
+## Cargo and gear that travel with the boat: crates, drums, cooler,
+## rope coil and a life ring on the upper-deck rail.
+func _items() -> void:
+	var builder: MeshBuilder = MeshBuilder.new()
+	GroundDetail.crate(builder, Vector3(-7.6, BoatBuilder.FLOOR, 1.55), Vector3(0.9, 0.55, 0.9), Palette.TUCUMA)
+	GroundDetail.crate(builder, Vector3(-7.5, BoatBuilder.FLOOR + 0.55, 1.5), Vector3(0.8, 0.48, 0.8), Palette.ACAI)
+	GroundDetail.drum(builder, Vector3(-8.6, BoatBuilder.FLOOR, -1.5), Palette.BOAT_BLUE)
+	GroundDetail.cooler(builder, Vector3(5.6, BoatBuilder.FLOOR, -1.65), Palette.BOAT_BLUE)
+	GroundDetail.rope_coil(builder, Vector3(7.4, BoatBuilder.FLOOR + 0.02, 1.5))
+	GroundDetail.sack(builder, Vector3(-6.4, BoatBuilder.FLOOR, -1.6), Color("c9b18a"))
+	GroundDetail.life_ring(builder, Vector3(2.2, BoatBuilder.UPPER + 1.05, 2.28))
+	GroundDetail.life_ring(builder, Vector3(-3.4, BoatBuilder.UPPER + 1.05, -2.28))
+	var node: MeshInstance3D = builder.instance("BoatItems")
+	node.visibility_range_end = DRAW_DISTANCE
+	add_child(node)
 
 
 func animate(delta: float, time: float) -> void:
